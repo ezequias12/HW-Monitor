@@ -1,0 +1,462 @@
+//! Everything that lives on the event-loop thread: panel, popup and tray.
+use crate::{
+    Panel, Preferences, Toggle, ToggleGroup, files,
+    instance::Instance,
+    metrics::{Metric, Reading, Section},
+    popup::{self, Hover},
+    sensors::INTEL_ABSENT,
+    settings::{INTERVALS, Level, Settings},
+    startup,
+    tray::Tray,
+    view::{self, Sections},
+    worker::{self, Request, Shared},
+};
+use slint::{
+    ComponentHandle, ModelRc, PhysicalPosition, PhysicalSize, Timer, TimerMode, VecModel,
+    winit_030::{WinitWindowAccessor, winit::window::ResizeDirection},
+};
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    sync::mpsc::Sender,
+    time::{Duration, SystemTime},
+};
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+fn on_ui(f: impl FnOnce(&mut App)) {
+    APP.with_borrow_mut(|app| {
+        if let Some(app) = app {
+            f(app);
+        }
+    });
+}
+
+/// Queues an action from any thread or callback.
+pub fn post(action: &str) {
+    let action = action.to_owned();
+    let _ = slint::invoke_from_event_loop(move || on_ui(|app| app.action(&action)));
+}
+
+/// Called by the worker after every sample.
+pub fn tick() {
+    let _ = slint::invoke_from_event_loop(|| on_ui(App::sampled));
+}
+
+struct Open {
+    ui: Panel,
+    sections: Sections,
+}
+
+struct App {
+    config: PathBuf,
+    /// When `config` was last read or written by the app.
+    stamp: Option<SystemTime>,
+    settings: Settings,
+    /// Last configuration problem, shown in the panel.
+    error: Option<String>,
+    state: Shared,
+    worker: Sender<Request>,
+    tray: Option<Tray>,
+    panel: Option<Open>,
+    hover: Option<Hover>,
+    hover_timer: Timer,
+    /// A click closes the popup until the pointer leaves the icon.
+    dismissed: bool,
+    paused: bool,
+    level: Level,
+    candidate: Level,
+}
+
+impl App {
+    fn new(config: PathBuf, settings: Settings, worker: Sender<Request>, state: Shared) -> Self {
+        Self {
+            stamp: files::modified(&config),
+            config,
+            settings,
+            error: None,
+            state,
+            worker,
+            tray: None,
+            panel: None,
+            hover: None,
+            hover_timer: Timer::default(),
+            dismissed: false,
+            paused: false,
+            level: Level::None,
+            candidate: Level::None,
+        }
+    }
+
+    fn sampled(&mut self) {
+        self.reload();
+        let level = view::tray_level(&self.state.lock().readings, &self.settings);
+        // Two equal samples in a row, so a one-off spike does not blink.
+        if level == self.candidate {
+            self.level = level;
+        }
+        self.candidate = level;
+        self.refresh();
+    }
+
+    /// Repaints whatever is visible from the current state.
+    fn refresh(&mut self) {
+        if let Some(tray) = &mut self.tray {
+            let level = if self.settings.dynamic_icon {
+                self.level
+            } else {
+                Level::None
+            };
+            tray.update(level, self.paused);
+        }
+        let state = self.state.lock();
+        if let Some(hover) = &mut self.hover {
+            hover.update(&state, &self.settings, self.paused);
+        }
+        if let Some(Open { ui, sections }) = &mut self.panel
+            && !ui.window().is_minimized()
+        {
+            sections.update(&state, &self.settings, |p| p.panel);
+            ui.set_paused(self.paused);
+            let absent = state.readings[Metric::IgpuLoad] == Reading::missing(INTEL_ABSENT);
+            ui.set_warning(match &self.error {
+                Some(e) => e.into(),
+                None if absent => INTEL_ABSENT.into(),
+                None => "".into(),
+            });
+        }
+    }
+
+    /// Picks up changes made to `config.json` by hand. A broken file is reported
+    /// and a deleted one is ignored: the current settings stay in both cases.
+    fn reload(&mut self) {
+        let stamp = files::modified(&self.config);
+        if stamp == self.stamp {
+            return;
+        }
+        self.stamp = stamp;
+        self.error = None;
+        if stamp.is_none() {
+            return;
+        }
+        match Settings::load(&self.config) {
+            Err(e) => self.error = Some(e),
+            Ok(next) if next != self.settings => {
+                if next.start_with_windows != self.settings.start_with_windows
+                    && let Err(e) = startup::set(next.start_with_windows)
+                {
+                    self.error = Some(startup_error(e));
+                }
+                self.settings = next;
+                self.apply();
+            }
+            Ok(_) => {}
+        }
+    }
+
+    /// Applies a settings change at once and then stores it.
+    fn change(&mut self, edit: impl FnOnce(&mut Settings)) {
+        self.reload();
+        edit(&mut self.settings);
+        self.error = self.settings.save(&self.config).err();
+        self.stamp = files::modified(&self.config);
+        self.apply();
+        self.refresh();
+    }
+
+    fn apply(&self) {
+        let _ = self
+            .worker
+            .send(Request::Settings(Box::new(self.settings.clone())));
+        self.show_settings();
+    }
+
+    fn show_settings(&self) {
+        if let Some(Open { ui, .. }) = &self.panel {
+            ui.set_prefs(preferences(&self.settings));
+            ui.set_groups(groups(&self.settings));
+        }
+    }
+
+    fn flag(&mut self, name: &str, on: bool) {
+        if name == "startup"
+            && let Err(e) = startup::set(on)
+        {
+            self.error = Some(startup_error(e));
+            self.refresh();
+            return;
+        }
+        self.change(|s| match name {
+            "startup" => s.start_with_windows = on,
+            "minimized" => s.start_minimized = on,
+            "dynamic-icon" => s.dynamic_icon = on,
+            "fahrenheit" => s.fahrenheit = on,
+            _ => {}
+        });
+    }
+
+    fn show(&mut self) -> Result<(), slint::PlatformError> {
+        if self.panel.is_none() {
+            let ui = Panel::new()?;
+            connect(&ui);
+            let sections = Sections::default();
+            ui.set_sections(sections.model.clone().into());
+            let handle = ui.clone_strong();
+            self.panel = Some(Open { ui, sections });
+            self.show_settings();
+            self.refresh();
+            // The native window is created later, so it is placed beforehand.
+            if let Some((work, scale)) = popup::pointer_monitor() {
+                let (w, h) = (work.right - work.left, work.bottom - work.top);
+                let width = (880. * scale).min(w as f32 * 0.94) as i32;
+                let height = (704. * scale).min(h as f32 * 0.94) as i32;
+                handle
+                    .window()
+                    .set_size(PhysicalSize::new(width as u32, height as u32));
+                handle.window().set_position(PhysicalPosition::new(
+                    work.left + (w - width) / 2,
+                    work.top + (h - height) / 2,
+                ));
+            }
+            handle.show()?;
+        }
+        if let Some(Open { ui, .. }) = &self.panel {
+            ui.window().set_minimized(false);
+            ui.window().with_winit_window(|win| win.focus_window());
+        }
+        self.refresh();
+        Ok(())
+    }
+
+    /// Dropping the window frees its buffers. Sampling continues.
+    fn close_panel(&mut self) {
+        if let Some(Open { ui, .. }) = self.panel.take() {
+            let _ = ui.hide();
+        }
+    }
+
+    fn close_hover(&mut self) {
+        self.hover_timer.stop();
+        self.hover = None;
+    }
+
+    /// Waits a moment before opening so that crossing the taskbar does not
+    /// flash the popup, then keeps checking that the pointer is still there.
+    fn watch_hover(&mut self) {
+        if self.dismissed || self.hover_timer.running() {
+            return;
+        }
+        self.hover_timer
+            .start(TimerMode::Repeated, Duration::from_millis(120), || {
+                on_ui(|app| {
+                    let rect = app.tray.as_ref().and_then(Tray::rect);
+                    match rect.filter(popup::pointer_over) {
+                        None => app.close_hover(),
+                        Some(rect) if app.hover.is_none() => {
+                            let state = app.state.lock();
+                            app.hover = Hover::open(rect, &state, &app.settings, app.paused)
+                                .inspect_err(|e| eprintln!("HW Monitor: {e}"))
+                                .ok();
+                        }
+                        Some(_) => {}
+                    }
+                })
+            });
+    }
+
+    fn action(&mut self, action: &str) {
+        match action {
+            "show" | "settings" => {
+                if let Err(e) = self.show() {
+                    eprintln!("HW Monitor: {e}");
+                } else if action == "settings"
+                    && let Some(panel) = &self.panel
+                {
+                    panel.ui.set_settings_open(true);
+                }
+            }
+            "close" => self.close_panel(),
+            "pause" => {
+                self.paused = !self.paused;
+                let _ = self.worker.send(Request::Pause(self.paused));
+                self.refresh();
+            }
+            "enter" => {
+                self.dismissed = false;
+                self.watch_hover();
+            }
+            "hover" => self.watch_hover(),
+            "leave" => self.dismissed = false,
+            "dismiss" => {
+                self.dismissed = true;
+                self.close_hover();
+            }
+            "quit" => {
+                self.close_hover();
+                self.close_panel();
+                let _ = slint::quit_event_loop();
+            }
+            _ => {
+                if let Some(Open { ui, .. }) = &self.panel {
+                    let window = ui.window();
+                    match action {
+                        "minimize" => window.set_minimized(true),
+                        "maximize" => window.set_maximized(!window.is_maximized()),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn startup_error(e: std::io::Error) -> String {
+    format!("No se pudo cambiar el inicio con Windows: {e}")
+}
+
+fn preferences(s: &Settings) -> Preferences {
+    let t = &s.thresholds;
+    let limits: Vec<i32> = [t.load, t.temperature, t.memory]
+        .iter()
+        .flatten()
+        .map(|v| *v as i32)
+        .collect();
+    Preferences {
+        interval: s.interval_ms as i32,
+        fahrenheit: s.fahrenheit,
+        startup: s.start_with_windows,
+        minimized: s.start_minimized,
+        dynamic_icon: s.dynamic_icon,
+        limits: ModelRc::new(VecModel::from(limits)),
+    }
+}
+
+fn groups(s: &Settings) -> ModelRc<ToggleGroup> {
+    let group = |section: Section| {
+        let items: Vec<_> = Metric::ALL
+            .iter()
+            .filter(|m| m.section() == section)
+            .map(|&m| Toggle {
+                id: m as i32,
+                label: m.label().into(),
+                panel: s.metrics[m].panel,
+                tray: s.metrics[m].tray,
+            })
+            .collect();
+        ToggleGroup {
+            title: section.title().into(),
+            items: ModelRc::new(VecModel::from(items)),
+        }
+    };
+    ModelRc::new(VecModel::from(Section::ALL.map(group).to_vec()))
+}
+
+fn connect(ui: &Panel) {
+    ui.window().on_close_requested(|| {
+        post("close");
+        slint::CloseRequestResponse::KeepWindowShown
+    });
+    let weak = ui.as_weak();
+    ui.on_action(move |action| {
+        // Dragging has to start while the button is still down.
+        if action == "drag" {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().with_winit_window(|w| {
+                    let _ = w.drag_window();
+                });
+            }
+        } else {
+            post(&action);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_resize(move |direction| {
+        let direction = match direction.as_str() {
+            "w" => ResizeDirection::West,
+            "e" => ResizeDirection::East,
+            "n" => ResizeDirection::North,
+            "s" => ResizeDirection::South,
+            "nw" => ResizeDirection::NorthWest,
+            "ne" => ResizeDirection::NorthEast,
+            "sw" => ResizeDirection::SouthWest,
+            _ => ResizeDirection::SouthEast,
+        };
+        if let Some(ui) = weak.upgrade() {
+            ui.window().with_winit_window(|w| {
+                let _ = w.drag_resize_window(direction);
+            });
+        }
+    });
+    ui.on_toggle(|id, tray, on| {
+        if let Some(&m) = Metric::ALL.get(id as usize) {
+            on_ui(|app| {
+                app.change(|s| {
+                    let place = &mut s.metrics[m];
+                    *(if tray {
+                        &mut place.tray
+                    } else {
+                        &mut place.panel
+                    }) = on;
+                })
+            });
+        }
+    });
+    ui.on_interval(|ms| {
+        if INTERVALS.contains(&(ms as u64)) {
+            on_ui(|app| app.change(|s| s.interval_ms = ms as u64));
+        }
+    });
+    ui.on_flag(|name, on| on_ui(|app| app.flag(&name, on)));
+    ui.on_limit(|index, delta| {
+        on_ui(|app| app.change(|s| s.thresholds.step(index as usize, delta as f64)))
+    });
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Launch {
+    /// Opened by the user.
+    Panel,
+    /// Opened by Windows: the settings decide.
+    Startup,
+    Tray,
+}
+
+pub fn run(config: PathBuf, launch: Launch) -> Result<(), Box<dyn std::error::Error>> {
+    let (settings, error) = match Settings::load(&config) {
+        Ok(s) => (s, None),
+        Err(e) => (Settings::default(), Some(e)),
+    };
+    let hidden = launch == Launch::Tray || launch == Launch::Startup && settings.start_minimized;
+    let Some(instance) = Instance::acquire(hidden)? else {
+        return Ok(());
+    };
+    if settings.start_with_windows
+        && let Err(e) = startup::set(true)
+    {
+        eprintln!("HW Monitor: {e}");
+    }
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(popup::window_attributes)
+        .select()?;
+    let state = Shared::new();
+    let worker = worker::start(&settings, state.clone());
+    let mut app = App::new(config, settings, worker, state);
+    app.error = error;
+    app.tray = Some(Tray::install()?);
+    APP.set(Some(app));
+    instance.listen();
+    if !hidden {
+        post("show");
+    }
+    slint::run_event_loop_until_quit()?;
+    APP.set(None);
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "desktop_tests.rs"]
+mod tests;

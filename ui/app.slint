@@ -1,0 +1,123 @@
+import "fonts/geist-mono.ttf";
+import { Palette } from "std-widgets.slint";
+import { Theme, Label, Note, Button, ScrollPane } from "common.slint";
+import { SectionView, ToggleGroup, Preferences } from "types.slint";
+import { SectionCard } from "metrics.slint";
+import { Settings } from "settings.slint";
+export { Popup } from "popup.slint";
+export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences } from "types.slint";
+
+component ResizeHandle inherits TouchArea {
+    in property <string> direction;
+    callback resize(string);
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.resize(root.direction); }
+    }
+}
+
+export component Panel inherits Window {
+    title: "HW Monitor";
+    icon: @image-url("../assets/icon.svg");
+    background: Theme.base;
+    no-frame: true;
+    preferred-width: 880px; preferred-height: 704px;
+    min-width: 400px; min-height: 320px;
+    default-font-family: "Geist Mono"; default-font-size: 13px;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    in property <[SectionView]> sections;
+    in property <[ToggleGroup]> groups;
+    in property <Preferences> prefs;
+    in property <string> warning;
+    in property <bool> paused;
+    in-out property <bool> settings-open;
+    callback action(string);
+    callback resize(string);
+    callback toggle(int, bool, bool);
+    callback interval(int);
+    callback flag(string, bool);
+    callback limit(int, int);
+    private property <length> pad: 16px;
+    private property <length> top: 48px + (warning == "" ? 0px : 44px);
+
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.settings-open { root.settings-open = false; return accept; }
+            if event.text == Key.PageDown { pane.scroll-to(pane.height); return accept; }
+            if event.text == Key.PageUp { pane.scroll-to(0px); return accept; }
+            return reject;
+        }
+    }
+    TouchArea {
+        y: 0; height: 48px;
+        property <bool> moving;
+        pointer-event(e) => { if e.kind == PointerEventKind.down { self.moving = false; } }
+        moved => {
+            if self.pressed && !self.moving && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 3px {
+                self.moving = true;
+                root.action("drag");
+            }
+        }
+        double-clicked => { root.action("maximize"); }
+    }
+    Label { x: root.pad; y: 0; height: 48px; text: "hw-monitor"; font-weight: 600; font-size: 14px; }
+    Rectangle { x: root.pad + 100px; y: 21px; width: 6px; height: 6px; background: root.paused ? Theme.warn : Theme.good; }
+    Note {
+        x: root.pad + 114px; y: 0; height: 48px; width: max(0px, buttons.x - self.x - 8px);
+        text: root.paused ? "en pausa" : "en vivo · " + (root.prefs.interval < 1000 ? root.prefs.interval + " ms" : root.prefs.interval / 1000 + " s");
+    }
+    buttons := HorizontalLayout {
+        x: root.width - self.width - 10px; y: 10px; height: 28px; width: self.preferred-width; spacing: 6px;
+        Button { width: 84px; title: root.paused ? "Reanudar" : "Pausar"; clicked => { root.action("pause"); } }
+        Button {
+            width: root.settings-open ? 76px : 34px; title: root.settings-open ? "Volver" : "";
+            icon: root.settings-open ? @image-url("") : @image-url("icons/Settings2.svg");
+            hint: root.settings-open ? "Volver" : "Configuración";
+            clicked => { root.settings-open = !root.settings-open; }
+        }
+        Button { width: 30px; plain: true; hint: "Minimizar"; icon: @image-url("icons/minimize.svg"); clicked => { root.action("minimize"); } }
+        Button { width: 30px; plain: true; danger: true; hint: "Cerrar a la bandeja"; icon: @image-url("icons/close.svg"); clicked => { root.action("close"); } }
+    }
+    if root.warning != "": Rectangle {
+        x: root.pad; y: 48px; width: root.width - 2 * root.pad; height: 32px;
+        border-width: 1px; border-color: Theme.warn;
+        Label { x: 12px; width: parent.width - 24px; text: root.warning; color: Theme.warn; font-size: 12px; }
+    }
+    pane := ScrollPane {
+        visible: !root.settings-open;
+        y: root.top; height: root.height - self.y;
+        content-height: cards.preferred-height + root.pad;
+        cards := VerticalLayout {
+            x: root.pad; y: 0; width: root.width - 2 * root.pad; height: self.preferred-height; spacing: 12px;
+            for section in root.sections: SectionCard { section: section; }
+            if root.sections.length == 0: Note {
+                height: 80px; horizontal-alignment: center;
+                text: "No hay métricas activas para el panel. Activalas en Configuración.";
+            }
+        }
+    }
+    if root.settings-open: Settings {
+        y: root.top; height: root.height - self.y; pad: root.pad;
+        groups: root.groups; prefs: root.prefs;
+        toggle(id, tray, on) => { root.toggle(id, tray, on); }
+        interval(ms) => { root.interval(ms); }
+        flag(name, on) => { root.flag(name, on); }
+        limit(i, d) => { root.limit(i, d); }
+    }
+    Rectangle { border-width: 1px; border-color: Theme.line; }
+    if !root.maximized: Rectangle {
+        for dir[i] in ["w", "e"]: ResizeHandle {
+            x: i * (parent.width - self.width); width: 4px; direction: dir; mouse-cursor: ew-resize;
+            resize(d) => { root.resize(d); }
+        }
+        for dir[i] in ["n", "s"]: ResizeHandle {
+            y: i * (parent.height - self.height); height: 4px; direction: dir; mouse-cursor: ns-resize;
+            resize(d) => { root.resize(d); }
+        }
+        for dir[i] in ["nw", "ne", "sw", "se"]: ResizeHandle {
+            x: mod(i, 2) * (parent.width - self.width); y: floor(i / 2) * (parent.height - self.height);
+            width: 9px; height: 9px; direction: dir; mouse-cursor: i == 0 || i == 3 ? nwse-resize : nesw-resize;
+            resize(d) => { root.resize(d); }
+        }
+    }
+}

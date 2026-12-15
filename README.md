@@ -1,0 +1,104 @@
+# HW Monitor
+
+Monitor de hardware para Windows 10/11 x64: panel, ícono en la bandeja y popup al pasar el mouse. Rust + Slint con render por software. No envía datos a ningún lado.
+
+![Panel con el CPU en estado crítico](docs/panel.png)
+
+| Popup de la bandeja | Al superar un umbral |
+|---|---|
+| ![Popup en reposo](docs/popup.png) | ![Popup con el CPU al 100 %](docs/popup-alerta.png) |
+
+- **CPU, GPU NVIDIA, GPU Intel integrada y RAM:** uso, memoria, temperatura y frecuencia, con curva de los últimos 60 s.
+- **Opcionales:** consumo, ventilador, memoria comprometida, discos, red, tiempo encendida y los 3 programas que más CPU, GPU o RAM usan.
+- **Alertas por color:** los valores y el ícono de la bandeja pasan a ámbar o rojo al superar los umbrales que elijas.
+- **Liviano:** en la bandeja, cerca de 0,1 % de CPU y 55 MB de RAM (medido en un i3-10100, leyendo cada 1 s).
+
+## Usar
+
+1. Compilá los dos ejecutables (ver [Compilar](#compilar)).
+2. Ejecutá `instalar-sensores.bat` una vez (pide administrador). Habilita la temperatura del CPU y la temperatura y frecuencia de la GPU Intel. Sin esto la app funciona igual y muestra `N/D` en esas tres métricas.
+3. Abrí `hw-monitor.exe`.
+
+Cerrar la ventana la manda a la bandeja. Para terminar: clic derecho en el ícono, **Salir**. Si el ícono quedó oculto, arrastralo desde la flecha `^` hasta la barra.
+
+| Argumento | Efecto |
+|---|---|
+| (ninguno) | Abre el panel. Si ya está corriendo, lo trae al frente |
+| `--tray` | Arranca solo en la bandeja |
+| `--once` | Imprime todas las métricas y sale. Cerrá antes la app: el lector de sensores atiende a un programa por vez. En PowerShell: `.\hw-monitor.exe --once \| Out-String` |
+
+## Compilar
+
+Requiere Rust con toolchain MSVC o GNU x64 (`https://rustup.rs`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1        # deja los dos .exe en esta carpeta
+powershell -ExecutionPolicy Bypass -File build.ps1 -Test  # además corre las pruebas
+```
+
+`cargo run --example icon` regenera `assets/icon.ico` y `assets/icon.svg`.
+
+## Permisos
+
+`hw-monitor.exe` corre siempre **sin** privilegios. La temperatura del CPU está en registros que Windows solo deja leer desde el kernel, por eso hay dos piezas aparte:
+
+- **PawnIO 2.2.0**, driver firmado. El instalador lo baja de su release oficial y comprueba hash SHA-256 y firma antes de ejecutarlo.
+- **`hw-sensors.exe`**, copiado a `C:\Program Files\HW Monitor`, donde solo un administrador puede reemplazarlo. Lo inicia la tarea programada `HW Monitor Sensors`, sin horario: el monitor la ejecuta cuando la necesita, sin volver a pedir permiso. Solo lee, publica tres números por un pipe local de solo lectura y se cierra 20 s después de quedarse sin clientes.
+
+"Iniciar con Windows" escribe el valor `HWMonitor` en la clave `Run` del usuario. No requiere administrador.
+
+Para quitar todo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-sensors.ps1 -Uninstall
+```
+
+PawnIO se desinstala desde Configuración > Aplicaciones, porque otros programas pueden usarlo.
+
+## De dónde sale cada dato
+
+| Dato | Fuente |
+|---|---|
+| CPU: uso, frecuencia, consumo | Contadores de rendimiento de Windows (PDH) |
+| CPU: temperatura del paquete | MSR `0x1A2` y `0x1B1`, vía PawnIO |
+| NVIDIA: todo | NVML, incluida en el driver |
+| Intel: uso | `D3DKMTQueryStatistics`, la misma base que el Administrador de tareas |
+| Intel: memoria compartida, consumo | PDH |
+| Intel: temperatura y frecuencia | MCHBAR `0x5980` y `0x5948`, vía PawnIO |
+| RAM, disco, red, procesos | API de Windows |
+| GPU por programa | PDH (`GPU Engine`): el motor más cargado de cada uno, como el Administrador de tareas |
+
+Los registros de Intel se comprobaron en un i3-10100 con UHD 630 y solo se leen en esa familia de CPU (modelo `0xA5`). En otra, esas métricas muestran `N/D`.
+
+## `N/D`
+
+El panel muestra el motivo debajo del valor.
+
+- **Falta ejecutar instalar-sensores.bat**: no está la tarea programada.
+- **Lector viejo o CPU sin soporte**: volvé a ejecutar `instalar-sensores.bat` después de actualizar la app. Si sigue igual, el CPU no es compatible.
+- **GPU integrada no detectada**: activala en la BIOS (suele llamarse *iGPU Multi-Monitor*).
+
+## Configuración
+
+![Configuración](docs/configuracion.png)
+
+Se edita desde la app y se guarda en `config.json`, junto al ejecutable. Los cambios hechos a mano en el archivo se aplican solos en la siguiente lectura (si está en pausa, al reanudar). `config.example.json` muestra los valores de fábrica. Un campo inválido usa su valor de fábrica, y un archivo que no es JSON válido nunca se sobrescribe. Los umbrales de temperatura están siempre en °C.
+
+Solo se leen los sensores de las métricas activas en el panel o en la bandeja.
+
+## Código
+
+```
+src/metrics.rs     catálogo de métricas: agregar una empieza acá
+src/sensors/       un archivo por fuente, todos con el mismo trait Provider
+src/worker.rs      hilo de muestreo
+src/state.rs       últimas lecturas e historial de 60 s
+src/view.rs        convierte lecturas en textos, niveles y curvas
+src/desktop.rs     ventanas y acciones; tray.rs y popup.rs, la bandeja
+ui/                interfaz Slint
+helper/            lector con privilegios y su protocolo
+```
+
+## Licencias de terceros
+
+Slint (licencia royalty-free, atribución en Configuración > Acerca de), Geist Mono (`ui/fonts/OFL.txt`), íconos Lucide y Feather (`ui/icons/LICENSE.txt`), módulos de PawnIO (LGPL-2.1, `helper/modules/COPYING`).

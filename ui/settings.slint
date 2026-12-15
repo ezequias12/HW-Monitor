@@ -1,0 +1,138 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Theme, Label, Note, Button, Check, ScrollPane } from "common.slint";
+import { Toggle, ToggleGroup, Preferences } from "types.slint";
+
+component Row inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    height: 40px;
+    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    VerticalLayout {
+        x: 14px; width: parent.width * 0.55; alignment: center;
+        Label { text: root.title; wrap: no-wrap; }
+        if root.note != "": Note { text: root.note; font-size: 11px; }
+    }
+    @children
+}
+
+component Switch inherits Row {
+    in property <bool> checked;
+    callback toggled(bool);
+    Check {
+        x: parent.width - self.width; height: parent.height;
+        checked: root.checked; hint: root.title; toggled(v) => { root.toggled(v); }
+    }
+}
+
+component Stepper inherits Rectangle {
+    in property <int> value;
+    in property <string> unit;
+    in property <string> hint;
+    callback step(int);
+    width: 108px; height: 26px;
+    Button { x: 0; width: 26px; height: 26px; title: "−"; hint: root.hint + ": bajar"; clicked => { root.step(-5); } }
+    Label { x: 26px; width: 56px; horizontal-alignment: center; text: root.value + " " + root.unit; font-size: 12px; }
+    Button { x: 82px; width: 26px; height: 26px; title: "+"; hint: root.hint + ": subir"; clicked => { root.step(5); } }
+}
+
+component Block inherits Rectangle {
+    in property <string> title;
+    border-width: 1px; border-color: Theme.line;
+    Label { x: 14px; y: 0; height: 32px; text: root.title; font-weight: 600; }
+}
+
+export component Settings inherits ScrollPane {
+    in property <[ToggleGroup]> groups;
+    in property <Preferences> prefs;
+    in property <length> pad;
+    callback toggle(int, bool, bool);
+    callback interval(int);
+    callback flag(string, bool);
+    callback limit(int, int);
+    private property <length> frame: self.width - 2 * pad;
+    private property <bool> wide: frame >= 760px;
+    private property <length> column: wide ? (frame - 12px) / 2 : frame;
+    content-height: max(left.y + left.preferred-height, right.y + right.preferred-height) + pad;
+
+    left := VerticalLayout {
+        x: root.pad; y: 0; width: root.column; height: self.preferred-height; spacing: 12px;
+        Block {
+            title: "Métricas";
+            height: 32px + list.preferred-height;
+            Note { x: parent.width - 128px; width: 60px; y: 0; height: 32px; text: "Panel"; horizontal-alignment: center; }
+            Note { x: parent.width - 66px; width: 60px; y: 0; height: 32px; text: "Bandeja"; horizontal-alignment: center; }
+            list := VerticalLayout {
+                y: 32px; height: self.preferred-height;
+                for group in root.groups: VerticalLayout {
+                    Rectangle {
+                        x: 1px; width: parent.width - 2px; height: 26px; background: Theme.raised;
+                        Note { x: 14px; text: group.title; font-size: 11px; }
+                    }
+                    for item in group.items: Rectangle {
+                        height: 26px;
+                        Label { x: 14px; width: parent.width - 150px; text: item.label; font-size: 12px; }
+                        Check {
+                            x: parent.width - 128px; checked: item.panel;
+                            hint: group.title + " " + item.label + " en el panel";
+                            toggled(v) => { root.toggle(item.id, false, v); }
+                        }
+                        Check {
+                            x: parent.width - 66px; checked: item.tray;
+                            hint: group.title + " " + item.label + " en la bandeja";
+                            toggled(v) => { root.toggle(item.id, true, v); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    right := VerticalLayout {
+        x: root.wide ? root.pad + root.column + 12px : root.pad;
+        y: root.wide ? 0px : left.preferred-height + 12px;
+        width: root.column; height: self.preferred-height; spacing: 12px;
+        Block {
+            title: "General"; height: 32px + 5 * 40px;
+            Row {
+                y: 32px; title: "Actualizar cada";
+                for ms[i] in [500, 1000, 2000, 5000]: Button {
+                    x: parent.width - 12px - (4 - i) * 52px; width: 53px; height: 26px;
+                    title: ms < 1000 ? ms + "ms" : ms / 1000 + "s";
+                    selected: root.prefs.interval == ms; clicked => { root.interval(ms); }
+                }
+            }
+            Row {
+                y: 72px; title: "Temperatura";
+                for unit[i] in ["°C", "°F"]: Button {
+                    x: parent.width - 12px - (2 - i) * 52px; width: 53px; height: 26px; title: unit;
+                    selected: root.prefs.fahrenheit == (i == 1); clicked => { root.flag("fahrenheit", i == 1); }
+                }
+            }
+            Switch { y: 112px; title: "Iniciar con Windows"; checked: root.prefs.startup; toggled(v) => { root.flag("startup", v); } }
+            Switch { y: 152px; title: "Arrancar minimizada"; note: "Al iniciar con Windows"; checked: root.prefs.minimized; toggled(v) => { root.flag("minimized", v); } }
+            Switch { y: 192px; title: "Ícono según estado"; note: "Ámbar o rojo al superar un umbral"; checked: root.prefs.dynamic-icon; toggled(v) => { root.flag("dynamic-icon", v); } }
+        }
+        Block {
+            title: "Umbrales"; height: 32px + 3 * 40px;
+            Note { x: parent.width - 240px; width: 108px; y: 0; height: 32px; text: "Alto"; color: Theme.warn; horizontal-alignment: center; }
+            Note { x: parent.width - 120px; width: 108px; y: 0; height: 32px; text: "Crítico"; color: Theme.danger; horizontal-alignment: center; }
+            for title[i] in ["Uso", "Temperatura", "Memoria"]: Row {
+                y: 32px + i * 40px; title: title;
+                for limit[j] in ["alto", "crítico"]: Stepper {
+                    x: parent.width - 240px + j * 120px;
+                    value: root.prefs.limits[i * 2 + j]; unit: i == 1 ? "°C" : "%";
+                    hint: title + " " + limit;
+                    step(d) => { root.limit(i * 2 + j, d); }
+                }
+            }
+        }
+        Note {
+            wrap: word-wrap; font-size: 11px;
+            text: "Los cambios se aplican y se guardan al instante en config.json.";
+        }
+        // Required by the Slint royalty-free licence.
+        Block {
+            title: "Acerca de"; height: 160px;
+            AboutSlint { y: 34px; width: min(290px, parent.width - 28px); height: 118px; }
+        }
+    }
+}

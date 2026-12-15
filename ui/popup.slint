@@ -1,0 +1,122 @@
+import { Theme, Label, Note } from "common.slint";
+import { SectionView, MetricView } from "types.slint";
+
+// One figure, readable at a glance: name, big value and a thin level bar.
+component Tile inherits Rectangle {
+    in property <MetricView> metric;
+    // Alone in its row: there is room for the remark.
+    in property <bool> solo;
+    Note { x: 8px; y: 5px; height: 11px; width: parent.width - 20px - tag.width; font-size: 9px; text: root.metric.label; }
+    tag := Note {
+        x: parent.width - self.width - 8px; y: 5px; height: 11px; width: self.preferred-width;
+        font-size: 8px; font-weight: 600;
+        text: Theme.tag(root.metric.level); color: Theme.ink(root.metric.level);
+    }
+    value := Label {
+        x: 8px; y: 15px; height: 22px; width: min(self.preferred-width, parent.width - 16px);
+        font-size: 17px; letter-spacing: -0.4px; text: root.metric.value;
+        color: root.metric.reason != "" ? Theme.muted : Theme.ink(root.metric.level);
+    }
+    Note {
+        x: value.x + value.width + 4px; y: 19px; height: 17px; width: max(0px, parent.width - self.x - 4px);
+        font-size: 9px;
+        text: root.metric.unit;
+    }
+    if root.solo: Note {
+        x: 8px; y: 19px; height: 17px; width: parent.width - 16px;
+        horizontal-alignment: right; font-size: 9px; text: root.metric.detail;
+    }
+    if root.metric.fill >= 0: Rectangle {
+        x: 8px; y: parent.height - 6px; width: parent.width - 16px; height: 2px; background: Theme.line;
+        Rectangle { x: 0; width: parent.width * clamp(root.metric.fill, 0, 1); background: Theme.curve(root.metric.level); }
+    }
+}
+
+// Lists and texts: drives, processes, uptime.
+component TextTile inherits Rectangle {
+    in property <MetricView> metric;
+    Note { x: 8px; y: 5px; height: 11px; width: parent.width - 16px; font-size: 9px; text: root.metric.label; }
+    if root.metric.value != "": Note { x: 8px; y: 17px; height: 14px; font-size: 10px; text: root.metric.value; }
+    for line[i] in root.metric.lines: Rectangle {
+        x: 8px; y: 17px + i * 14px; height: 14px; width: root.width - 16px;
+        Label { x: 0; width: parent.width - right.width - 8px; font-size: 10px; text: line.left; }
+        right := Note { x: parent.width - self.width; width: self.preferred-width; font-size: 10px; text: line.right; }
+    }
+}
+
+component Block inherits Rectangle {
+    in property <SectionView> section;
+    in property <int> per-row;
+    in property <length> gutter;
+    private property <length> tile-height: 44px;
+    private property <int> rows: ceil(section.tiles / per-row);
+    private property <image> glyph:
+        section.id == 0 ? @image-url("icons/section-cpu.svg")
+        : section.id == 1 ? @image-url("icons/section-dgpu.svg")
+        : section.id == 2 ? @image-url("icons/section-igpu.svg")
+        : section.id == 3 ? @image-url("icons/section-memory.svg")
+        : section.id == 4 ? @image-url("icons/section-disk.svg")
+        : section.id == 5 ? @image-url("icons/section-network.svg")
+        : @image-url("icons/section-system.svg");
+    height: rows * tile-height + texts.preferred-height;
+    // Sectors are told apart by tone, icon and name. Colour means state.
+    Rectangle {
+        x: 0; width: root.gutter; background: Theme.hover;
+        Image { y: parent.height / 2 - 16px; width: 14px; height: 14px; source: root.glyph; colorize: Theme.text; }
+        Label {
+            y: parent.height / 2 + 1px; height: 15px; width: parent.width; horizontal-alignment: center;
+            // "Sistema" is the only long one.
+            font-size: root.section.short.character-count > 5 ? 10px : 12px; font-weight: 600; text: root.section.short;
+        }
+    }
+    for metric[i] in root.section.metrics: Rectangle {
+        property <int> line: floor(i / root.per-row);
+        property <int> in-row: max(1, min(root.per-row, root.section.tiles - self.line * root.per-row));
+        visible: !metric.wide;
+        width: (root.width - root.gutter) / self.in-row; height: root.tile-height;
+        x: root.gutter + mod(i, root.per-row) * self.width;
+        y: self.line * root.tile-height;
+        if self.line > 0: Rectangle { x: 0; y: 0; height: 1px; background: Theme.line; }
+        if mod(i, root.per-row) > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
+        Tile { metric: metric; solo: parent.in-row == 1; }
+    }
+    texts := VerticalLayout {
+        x: root.gutter; y: root.rows * root.tile-height; width: root.width - root.gutter; height: self.preferred-height;
+        for metric[i] in root.section.metrics: Rectangle {
+            visible: metric.wide;
+            height: metric.wide ? 22px + max(1, metric.lines.length) * 14px : 0px;
+            if i > 0: Rectangle { y: 0; height: 1px; background: Theme.line; }
+            TextTile { metric: metric; }
+        }
+    }
+    Rectangle { border-width: 1px; border-color: Theme.line; }
+}
+
+export component Popup inherits Window {
+    title: "HW Monitor popup";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.base;
+    default-font-family: "Geist Mono"; default-font-size: 10px;
+    in property <[SectionView]> sections;
+    in property <bool> paused;
+    // Doubled when the enabled metrics do not fit the screen height.
+    in property <int> per-row: 2;
+    private property <length> gutter: 46px;
+    out property <length> content-width: 12px + gutter + per-row * 112px;
+    out property <length> content-height: body.preferred-height;
+    width: content-width; height: content-height;
+    body := VerticalLayout {
+        x: 0; y: 0; width: parent.width; height: self.preferred-height; padding: 6px; spacing: 5px;
+        if root.paused: Rectangle {
+            height: 18px;
+            Note { text: "en pausa"; color: Theme.warn; }
+        }
+        for section in root.sections: Block { section: section; per-row: root.per-row; gutter: root.gutter; }
+        if root.sections.length == 0: Rectangle {
+            height: 40px;
+            Note { text: "Sin métricas para la bandeja"; }
+        }
+    }
+    Rectangle { border-width: 1px; border-color: #3d3d3d; }
+}

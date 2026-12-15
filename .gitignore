@@ -1,0 +1,7 @@
+/target/
+/dist/
+/*.exe
+/config.json
+*.lnk
+*.zip
+*.tmp

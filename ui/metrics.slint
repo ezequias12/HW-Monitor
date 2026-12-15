@@ -1,0 +1,76 @@
+import { Theme, Label, Note, Sparkline } from "common.slint";
+import { MetricView, SectionView } from "types.slint";
+
+export component Cell inherits Rectangle {
+    in property <MetricView> metric;
+    private property <bool> missing: metric.reason != "";
+    accessible-role: text;
+    accessible-label: metric.label + " " + metric.value + " " + metric.unit + " " + Theme.tag(metric.level) + " " + metric.reason;
+
+    Note { x: 14px; y: 10px; height: 18px; width: parent.width - 28px; text: root.metric.label; }
+    Note {
+        x: 14px; y: 10px; height: 18px; width: parent.width - 28px;
+        horizontal-alignment: right; font-size: 10px; font-weight: 600;
+        text: Theme.tag(root.metric.level); color: Theme.ink(root.metric.level);
+    }
+    if root.metric.value != "": Rectangle {
+        x: 14px; y: 30px; height: 36px; width: parent.width - 28px;
+        value := Label {
+            x: 0; width: min(self.preferred-width, parent.width); height: parent.height;
+            text: root.metric.value; font-size: 28px; letter-spacing: -1px;
+            color: root.missing ? Theme.muted : Theme.ink(root.metric.level);
+        }
+        unit := Note {
+            x: value.width + 7px; y: 10px; height: 22px;
+            width: min(self.preferred-width, max(0px, parent.width - self.x));
+            text: root.metric.unit;
+        }
+        Note {
+            x: unit.x + unit.width + 8px; y: 10px; height: 22px;
+            width: max(0px, parent.width - self.x);
+            horizontal-alignment: right; text: root.metric.detail;
+        }
+    }
+    if root.missing: Note {
+        x: 14px; y: 68px; width: parent.width - 28px; height: parent.height - 76px;
+        vertical-alignment: top; wrap: word-wrap; font-size: 11px; text: root.metric.reason;
+    }
+    if root.metric.value != "" && !root.missing: Sparkline {
+        x: 14px; y: 74px; width: parent.width - 28px; height: parent.height - 86px;
+        path: root.metric.path; level: root.metric.level;
+    }
+    for line[i] in root.metric.lines: Rectangle {
+        x: 14px; y: 34px + i * 20px; height: 20px; width: root.width - 28px;
+        Label {
+            x: 0; width: parent.width - right.width - 8px; text: line.left; font-size: 12px;
+        }
+        right := Note {
+            x: parent.width - self.width; width: self.preferred-width; text: line.right;
+        }
+    }
+}
+
+export component SectionCard inherits Rectangle {
+    in property <SectionView> section;
+    private property <int> per-row: self.width < 560px ? 2 : 4;
+    private property <int> count: section.metrics.length;
+    private property <int> rows: ceil(count / per-row);
+    private property <length> cell-height: 118px;
+    height: 32px + rows * cell-height;
+    border-width: 1px; border-color: Theme.line;
+    Label { x: 14px; y: 0; height: 32px; width: 160px; text: root.section.title; font-weight: 600; }
+    Note {
+        x: 150px; y: 0; height: 32px; width: parent.width - 164px;
+        horizontal-alignment: right; text: root.section.name;
+    }
+    for metric[i] in root.section.metrics: Rectangle {
+        property <int> line: floor(i / root.per-row);
+        property <int> in-row: min(root.per-row, root.count - self.line * root.per-row);
+        width: root.width / self.in-row; height: root.cell-height;
+        x: mod(i, root.per-row) * self.width;
+        y: 32px + self.line * root.cell-height;
+        Rectangle { x: 0; y: 0; height: 1px; background: Theme.line; }
+        if mod(i, root.per-row) > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
+        Cell { metric: metric; }
+    }
+}

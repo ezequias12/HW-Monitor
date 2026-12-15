@@ -1,0 +1,136 @@
+{
+  "dynamic_icon": true,
+  "interval_ms": 1000,
+  "metrics": {
+    "cpu.clock": {
+      "panel": false,
+      "tray": false
+    },
+    "cpu.load": {
+      "panel": true,
+      "tray": true
+    },
+    "cpu.power": {
+      "panel": false,
+      "tray": false
+    },
+    "cpu.temp": {
+      "panel": true,
+      "tray": true
+    },
+    "dgpu.clock": {
+      "panel": true,
+      "tray": true
+    },
+    "dgpu.fan": {
+      "panel": false,
+      "tray": false
+    },
+    "dgpu.limit": {
+      "panel": false,
+      "tray": false
+    },
+    "dgpu.load": {
+      "panel": true,
+      "tray": true
+    },
+    "dgpu.memory": {
+      "panel": true,
+      "tray": true
+    },
+    "dgpu.memory_clock": {
+      "panel": false,
+      "tray": false
+    },
+    "dgpu.power": {
+      "panel": false,
+      "tray": false
+    },
+    "dgpu.temp": {
+      "panel": true,
+      "tray": true
+    },
+    "disk.free": {
+      "panel": false,
+      "tray": false
+    },
+    "disk.read": {
+      "panel": false,
+      "tray": false
+    },
+    "disk.write": {
+      "panel": false,
+      "tray": false
+    },
+    "igpu.clock": {
+      "panel": true,
+      "tray": true
+    },
+    "igpu.load": {
+      "panel": true,
+      "tray": true
+    },
+    "igpu.memory": {
+      "panel": true,
+      "tray": true
+    },
+    "igpu.power": {
+      "panel": false,
+      "tray": false
+    },
+    "igpu.temp": {
+      "panel": true,
+      "tray": true
+    },
+    "memory.commit": {
+      "panel": false,
+      "tray": false
+    },
+    "memory.ram": {
+      "panel": true,
+      "tray": true
+    },
+    "net.down": {
+      "panel": false,
+      "tray": false
+    },
+    "net.up": {
+      "panel": false,
+      "tray": false
+    },
+    "system.top_cpu": {
+      "panel": false,
+      "tray": false
+    },
+    "system.top_gpu": {
+      "panel": false,
+      "tray": false
+    },
+    "system.top_ram": {
+      "panel": false,
+      "tray": false
+    },
+    "system.uptime": {
+      "panel": false,
+      "tray": false
+    }
+  },
+  "start_minimized": true,
+  "start_with_windows": false,
+  "temperature_unit": "C",
+  "thresholds": {
+    "load": [
+      70.0,
+      90.0
+    ],
+    "memory": [
+      75.0,
+      90.0
+    ],
+    "temperature": [
+      70.0,
+      85.0
+    ]
+  },
+  "version": 1
+}

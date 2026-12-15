@@ -1,0 +1,24 @@
+export struct Line { left: string, right: string }
+
+export struct MetricView {
+    label: string, value: string, unit: string, detail: string,
+    // 0 no thresholds, 1 normal, 2 high, 3 critical.
+    level: int,
+    path: string, reason: string, lines: [Line],
+    // Text metrics take a whole row in the popup.
+    wide: bool,
+    // 0 to 1 for the level bar, negative when the metric has no scale.
+    fill: float,
+}
+
+// `tiles` counts the metrics that are not wide; they come first.
+export struct SectionView { id: int, title: string, short: string, name: string, tiles: int, metrics: [MetricView] }
+
+export struct Toggle { id: int, label: string, panel: bool, tray: bool }
+export struct ToggleGroup { title: string, items: [Toggle] }
+
+export struct Preferences {
+    interval: int, fahrenheit: bool, startup: bool, minimized: bool, dynamic-icon: bool,
+    // load, temperature, memory; high and critical of each.
+    limits: [int],
+}
