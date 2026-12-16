@@ -127,7 +127,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-**v1.0.0 (16/12/2026) es la línea base**, en `main`. Incluye F1 a F5 y 7.3, con el visto bueno visual del usuario. F6 espera las skins que elija. Queda:
+**v1.0.0 (16/12/2026) es la línea base**, en `main`. Incluye F1 a F5 y 7.3, con el visto bueno visual del usuario. F6 espera las skins que elija. **v1.1.0** agregó instalador, ARM64 nativo y actualizaciones, probados en máquinas de GitHub x64 y ARM64; falta verla en una PC ARM real. Queda:
 
 - **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa y segundo monitor.
 - **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
