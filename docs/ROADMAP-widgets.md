@@ -155,12 +155,12 @@ El reparto de tareas y el avance están en `CLAUDE.md`.
 
 Es la fase con más riesgo técnico, por eso va primera y con un solo widget escrito a mano en el código.
 
-- [ ] Ventana layered sin foco, fuera de la barra de tareas y de Alt+Tab.
-- [ ] Dibujo con Direct2D por software, con la escala del monitor.
-- [ ] Arrastre propio, sin el bucle modal de Windows, para que los demás widgets no se congelen.
-- [ ] Imán a los bordes del área de trabajo y a otros widgets. Ctrl lo desactiva.
-- [ ] Guardado de posición por ancla y monitor, para que sobreviva a un cambio de resolución.
-- [ ] Cuatro capas: escritorio, detrás de todo, normal y siempre encima.
+- [x] Ventana layered sin foco, fuera de la barra de tareas y de Alt+Tab.
+- [x] Dibujo con Direct2D por software, con la escala del monitor.
+- [x] Arrastre propio, sin el bucle modal de Windows, para que los demás widgets no se congelen.
+- [x] Imán a los bordes del área de trabajo y a otros widgets. Ctrl lo desactiva.
+- [x] Guardado de posición por ancla y monitor, para que sobreviva a un cambio de resolución.
+- [x] Cuatro capas: escritorio, detrás de todo, normal y siempre encima.
 - [ ] Win+D: la capa escritorio sigue visible. Desde 24H2 los íconos cuelgan de `Progman` y no de `WorkerW`. En esta PC ya se comprobó que es así.
 - [ ] Reinicio del Explorador, suspensión, conexión y desconexión de monitores.
 - [ ] Con un juego o video a pantalla completa, los widgets "siempre encima" se ocultan y dejan de dibujar.
@@ -171,16 +171,16 @@ Es la fase con más riesgo técnico, por eso va primera y con un solo widget esc
 
 ### F2. Motor de skins y primeras skins propias
 
-- [ ] Lectura de `skin.toml` con errores claros: archivo, línea y motivo.
-- [ ] Elementos: `text`, `box`, `bar`, `line` e `image`.
-- [ ] Datos de las métricas actuales, hora y fecha en español.
-- [ ] Colores por nivel, con los umbrales ya configurados.
-- [ ] Fuentes del sistema y fuentes dentro de la carpeta de la skin.
-- [ ] Recarga al guardar. Si el archivo quedó roto, sigue la última versión válida con un aviso.
-- [ ] `--skin-check <carpeta>`: valida sin abrir la app.
-- [ ] `--skin-shot <carpeta> <salida.png>`: dibuja la skin con datos de ejemplo. Me permite diseñar y corregir viendo el resultado.
-- [ ] Submenú Widgets en la bandeja: abrir y cerrar cada skin.
-- [ ] Tres skins: **Reloj** (hora y fecha), **Sistema** (CPU, GPU y RAM en recuadros de valores grandes, como el popup) y **Red** (bajada y subida con curva).
+- [x] Lectura de `skin.toml` con errores claros: archivo, línea y motivo.
+- [x] Elementos: `text`, `box`, `bar`, `line` e `image`.
+- [x] Datos de las métricas actuales, hora y fecha en español.
+- [x] Colores por nivel, con los umbrales ya configurados.
+- [x] Fuentes del sistema y fuentes dentro de la carpeta de la skin.
+- [x] Recarga al guardar. Si el archivo quedó roto, sigue la última versión válida con un aviso.
+- [x] `--skin-check <carpeta>`: valida sin abrir la app.
+- [x] `--skin-shot <carpeta> <salida.png>`: dibuja la skin con datos de ejemplo. Me permite diseñar y corregir viendo el resultado.
+- [x] Submenú Widgets en la bandeja: abrir y cerrar cada skin.
+- [x] Tres skins: **Reloj** (hora y fecha), **Sistema** (CPU, GPU y RAM en recuadros de valores grandes, como el popup) y **Red** (bajada y subida con curva).
 
 **Se acepta si:** editar un color y guardar se ve en menos de 2 s, una skin rota no afecta a las otras, y con 4 widgets la app suma como máximo 20 MB de RAM y 0,1 % de CPU.
 
@@ -188,25 +188,25 @@ Es la fase con más riesgo técnico, por eso va primera y con un solo widget esc
 
 ### F3. Manejo desde la app
 
-- [ ] Sección Widgets en Configuración: lista de skins con vista previa, abrir, cerrar y duplicar.
-- [ ] Por widget: capa, opacidad, escala, bloqueo y click-through.
-- [ ] Editor de `vars`: colores y textos que la skin expone.
-- [ ] Menú con clic derecho sobre el widget: capa, opacidad, bloquear, recargar, abrir carpeta y cerrar.
-- [ ] "Editar disposición" en la bandeja: desbloquea todo a la vez y muestra los bordes. Es también la salida para un widget con click-through, que no recibe clics.
-- [ ] Perfiles de disposición, por ejemplo Trabajo y Juego.
-- [ ] Acciones al hacer clic, de una lista cerrada: abrir el panel, abrir una dirección `https`, control de música.
+- [x] Sección Widgets en Configuración: lista de skins con vista previa, abrir, cerrar y duplicar.
+- [x] Por widget: capa, opacidad, escala, bloqueo y click-through.
+- [x] Editor de `vars`: colores y textos que la skin expone.
+- [x] Menú con clic derecho sobre el widget: capa, opacidad, bloquear, recargar, abrir carpeta y cerrar.
+- [x] "Editar disposición" en la bandeja: desbloquea todo a la vez y muestra los bordes. Es también la salida para un widget con click-through, que no recibe clics.
+- [x] Perfiles de disposición, por ejemplo Trabajo y Juego.
+- [x] Acciones al hacer clic, de una lista cerrada: abrir el panel, abrir una dirección `https`, control de música.
 
 **Se acepta si:** todo lo que guarda `config.json` sobre widgets se puede cambiar sin abrir el archivo.
 
 ### F4. Elementos avanzados y cálculos
 
-- [ ] `ring` (anillo o arco), `needle` (aguja o imagen que rota), `histogram` y `shape` (trazo libre).
-- [ ] Degradados, contornos y recorte con forma.
-- [ ] Sombra y desenfoque. A comprobar primero: el destino de dibujo elegido puede no admitir efectos de Direct2D. Alternativa: sombra precalculada.
-- [ ] Cálculos: `{= (net.down + net.up) / 1048576 :1}`, con aritmética, comparación, mínimo, máximo y redondeo.
-- [ ] Condiciones: `show = "cpu.temp > 80"`.
-- [ ] Suavizado opcional de barras y agujas entre lecturas, apagado de fábrica porque consume más.
-- [ ] Tres skins: **Reloj analógico**, **Anillos** y **Tablero** completo.
+- [x] `ring` (anillo o arco), `needle` (aguja o imagen que rota), `histogram` y `shape` (trazo libre).
+- [x] Degradados, contornos y recorte con forma.
+- [x] Sombra y desenfoque. A comprobar primero: el destino de dibujo elegido puede no admitir efectos de Direct2D. Alternativa: sombra precalculada.
+- [x] Cálculos: `{= (net.down + net.up) / 1048576 :1}`, con aritmética, comparación, mínimo, máximo y redondeo.
+- [x] Condiciones: `show = "cpu.temp > 80"`.
+- [x] Suavizado opcional de barras y agujas entre lecturas, apagado de fábrica porque consume más.
+- [x] Tres skins: **Reloj analógico**, **Anillos** y **Tablero** completo.
 
 **Se acepta si:** los dibujos de referencia pasan las pruebas y ningún cálculo mal escrito puede cerrar la app.
 
