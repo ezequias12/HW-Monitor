@@ -218,8 +218,10 @@ pub fn valid_skin(name: &str) -> bool {
 pub struct Settings {
     pub interval_ms: u64,
     pub fahrenheit: bool,
-    /// Where the weather is asked for. Without one the app never connects.
+    /// Where the weather is asked for. Without one nobody is asked.
     pub city: String,
+    /// Looks for a new version once a day.
+    pub check_updates: bool,
     pub start_with_windows: bool,
     pub start_minimized: bool,
     pub dynamic_icon: bool,
@@ -250,6 +252,7 @@ impl Default for Settings {
             interval_ms: 1000,
             fahrenheit: false,
             city: String::new(),
+            check_updates: false,
             start_with_windows: false,
             start_minimized: true,
             dynamic_icon: true,
@@ -344,6 +347,7 @@ impl Settings {
                 .unwrap_or(base.interval_ms),
             fahrenheit: raw["temperature_unit"] == "F",
             city: city(raw["weather_city"].as_str().unwrap_or_default()),
+            check_updates: flag(&raw["check_updates"], base.check_updates),
             start_with_windows: flag(&raw["start_with_windows"], base.start_with_windows),
             start_minimized: flag(&raw["start_minimized"], base.start_minimized),
             dynamic_icon: flag(&raw["dynamic_icon"], base.dynamic_icon),
@@ -369,6 +373,7 @@ impl Settings {
         raw["interval_ms"] = json!(self.interval_ms);
         raw["temperature_unit"] = json!(if self.fahrenheit { "F" } else { "C" });
         raw["weather_city"] = json!(self.city);
+        raw["check_updates"] = json!(self.check_updates);
         raw["start_with_windows"] = json!(self.start_with_windows);
         raw["start_minimized"] = json!(self.start_minimized);
         raw["dynamic_icon"] = json!(self.dynamic_icon);

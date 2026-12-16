@@ -2,8 +2,13 @@
 
 Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
-## Sin publicar
+## [1.1.0] - 2026-12-16
 
+- Instalador para x64 y ARM64, sin permiso de administrador y con desinstalador.
+- Versión nativa para Windows en ARM64. Ahí no hay temperatura del CPU.
+- Actualización desde Configuración > Acerca de, con un aviso diario opcional.
+- `actualizar.bat` para quien usa el repositorio, y `build.ps1` cierra y reabre la app.
+- Argumentos `--quit` y `--version`.
 - Licencia MIT.
 
 ## [1.0.0] - 2026-12-16
@@ -28,4 +33,5 @@ Primera versión publicada, línea base del proyecto.
 
 - `instalar.bat` agrega HW Monitor al menú Inicio.
 
+[1.1.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.0.0

@@ -1,5 +1,5 @@
-//! The weather of a city, from open-meteo.com. It is the only part of the app
-//! that uses the internet, and only once the user has written a city.
+//! The weather of a city, from open-meteo.com. It only uses the internet once
+//! the user has written a city.
 use super::{
     Outlet,
     web::{self, Failure},
@@ -212,6 +212,8 @@ fn sky(code: u16) -> &'static str {
 
 const SEARCH: &str = "geocoding-api.open-meteo.com";
 const FORECAST: &str = "api.open-meteo.com";
+/// Bytes. No answer that is useful here comes close.
+const LARGEST: usize = 256 * 1024;
 /// Seconds between two questions, which is how often it changes there.
 const EVERY: u64 = 30 * 60;
 /// Seconds before trying again after each failure in a row.
@@ -296,7 +298,7 @@ fn moment() -> [u16; 6] {
 
 fn ask(city: &str, saved: &mut Saved) -> Result<(), String> {
     let get = |host, path: String| {
-        let data = web::get(host, &path).map_err(|failure| match failure {
+        let data = web::get(host, &path, LARGEST).map_err(|failure| match failure {
             Failure::Unreachable => "Sin conexión con open-meteo.com.".to_owned(),
             Failure::Status(code) => format!("open-meteo.com respondió con el error {code}."),
             Failure::TooBig => UNEXPECTED.to_owned(),
@@ -642,12 +644,15 @@ mod tests {
         println!("{:#?}", saved.report(moment()).unwrap());
         assert!(ask("xqzzk", &mut Saved::default()).is_err());
         assert_eq!(
-            web::get(FORECAST, "/v1/forecast"),
+            web::get(FORECAST, "/v1/forecast", LARGEST),
             Err(Failure::Status(400))
         );
-        assert_eq!(web::get("no.invalid", "/"), Err(Failure::Unreachable));
         assert_eq!(
-            web::get("expired.badssl.com", "/"),
+            web::get("no.invalid", "/", LARGEST),
+            Err(Failure::Unreachable)
+        );
+        assert_eq!(
+            web::get("expired.badssl.com", "/", LARGEST),
             Err(Failure::Unreachable)
         );
     }

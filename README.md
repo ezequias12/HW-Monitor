@@ -1,6 +1,8 @@
 # HW Monitor
 
-Monitor de hardware para Windows 10/11 x64: panel, ícono en la bandeja y popup al pasar el mouse. Rust + Slint con render por software. No envía datos a ningún lado, salvo el nombre de una ciudad si [activás el clima](#widgets).
+Monitor de hardware para Windows 10/11, x64 y ARM64: panel, ícono en la bandeja y popup al pasar el mouse. Rust + Slint con render por software. No envía datos a ningún lado, salvo el nombre de una ciudad si [activás el clima](#widgets).
+
+**[Descargar el instalador](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Setup.exe)** o [compilarlo vos](#compilar).
 
 ![Panel con el CPU en estado crítico](docs/panel.png)
 
@@ -21,15 +23,33 @@ Lecturas, reloj, música, sonido y clima directamente sobre el escritorio. Se ab
 
 Cada diseño es una *skin*: una carpeta en `skins/` con un archivo de texto, `skin.toml`. Los cambios se ven al guardar. Para hacer una: [docs/crear-skin.md](docs/crear-skin.md). La referencia completa: [docs/formato-skin.md](docs/formato-skin.md).
 
-**Clima:** viene apagado. Al escribir una ciudad y abrir un widget que lo use, la app consulta [open-meteo.com](https://open-meteo.com) cada media hora. Le llegan el nombre de la ciudad, sus coordenadas y, como en cualquier conexión, tu IP. Sin ciudad, o sin un widget de clima abierto, no hay ninguna conexión. Es la única parte de la app que usa internet.
+**Clima:** viene apagado. Al escribir una ciudad y abrir un widget que lo use, la app consulta [open-meteo.com](https://open-meteo.com) cada media hora. Le llegan el nombre de la ciudad, sus coordenadas y, como en cualquier conexión, tu IP. Sin ciudad, o sin un widget de clima abierto, no hay ninguna conexión. Fuera de esto, la app solo usa internet para [buscar versiones nuevas](#actualizar), si se lo pedís.
 
 **Música y sonido:** el título y la tapa vienen de los controles multimedia de Windows. El espectro escucha la salida de sonido, no el micrófono, y no guarda nada. Los dos se detienen al cerrar el widget.
 
 ## Usar
 
-1. Compilá los dos ejecutables (ver [Compilar](#compilar)).
-2. Ejecutá `instalar-sensores.bat` una vez (pide administrador). Habilita la temperatura del CPU y la temperatura y frecuencia de la GPU Intel. Sin esto la app funciona igual y muestra `N/D` en esas tres métricas.
-3. Ejecutá `instalar.bat` para tener **HW Monitor** en el menú Inicio, o abrí `hw-monitor.exe` directamente.
+Hay dos formas, y las dos dejan **HW Monitor** en el menú Inicio:
+
+| | Instalador | Clonar el repositorio |
+|---|---|---|
+| Para quién | Quien solo la quiere usar | Quien quiere ver o cambiar el código |
+| Qué hacer | Abrir [`HW-Monitor-Setup.exe`](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Setup.exe) | `git clone` y ejecutar `instalar.bat`, que compila si hace falta (ver [Compilar](#compilar)) |
+| Dónde queda | `%LOCALAPPDATA%\Programs\HW Monitor` | La carpeta clonada |
+| Cómo se quita | Configuración de Windows > Aplicaciones | Ver [Permisos](#permisos) y borrar la carpeta |
+
+El instalador es uno solo: elige la versión x64 o ARM64 según el equipo y no pide administrador. Como no tiene una firma paga, Windows puede avisar que el editor es desconocido: **Más información > Ejecutar de todas formas**. Su SHA-256 está en `SHA256SUMS.txt`, junto a cada versión.
+
+**Temperatura del CPU:** necesita un driver firmado y permiso de administrador una sola vez. Se marca en el instalador o se ejecuta `instalar-sensores.bat`. También habilita la temperatura y frecuencia de la GPU Intel. Sin esto la app funciona igual y muestra `N/D` en esas tres métricas.
+
+**En ARM64** no hay temperatura del CPU, porque el driver lee registros de Intel. El resto funciona igual.
+
+### Actualizar
+
+- **Con el instalador:** en **Configuración > Acerca de**, "Buscar" consulta github.com y "Actualizar" baja la versión nueva, comprueba su SHA-256 y la instala. Se puede activar un aviso diario, que viene apagado. Tu configuración y las skins que agregaste se conservan; las incluidas se reemplazan, así que para cambiar una conviene copiarla con otro nombre.
+- **Con el repositorio:** `actualizar.bat` baja los cambios, compila y reemplaza la app.
+
+### Ventana y bandeja
 
 Cerrar la ventana la manda a la bandeja. Para terminar: clic derecho en el ícono, **Salir**. Si el ícono quedó oculto, arrastralo desde la flecha `^` hasta la barra.
 
@@ -37,16 +57,20 @@ Cerrar la ventana la manda a la bandeja. Para terminar: clic derecho en el ícon
 |---|---|
 | (ninguno) | Abre el panel. Si ya está corriendo, lo trae al frente |
 | `--tray` | Arranca solo en la bandeja |
+| `--quit` | Cierra la que está corriendo |
+| `--version` | Imprime la versión |
 | `--once` | Imprime todas las métricas y sale. Cerrá antes la app: el lector de sensores atiende a un programa por vez. En PowerShell: `.\hw-monitor.exe --once \| Out-String` |
 
 ## Compilar
 
-Requiere Rust con toolchain MSVC o GNU x64 (`https://rustup.rs`).
+Requiere Rust (`https://rustup.rs`) con toolchain MSVC, x64 o ARM64, o GNU x64.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1        # deja los dos .exe en esta carpeta
 powershell -ExecutionPolicy Bypass -File build.ps1 -Test  # además corre las pruebas
 ```
+
+Si la app está abierta, `build.ps1` la cierra y la vuelve a abrir. El instalador se arma y se prueba en GitHub, en máquinas x64 y ARM64, con `.github/workflows/build.yml`.
 
 `cargo run --example icon` regenera `assets/icon.ico` y `assets/icon.svg`.
 
@@ -107,12 +131,14 @@ src/sensors/       un archivo por fuente, todos con el mismo trait Provider
 src/worker.rs      hilo de muestreo
 src/state.rs       últimas lecturas e historial de 60 s
 src/view.rs        convierte lecturas en textos, niveles y curvas
+src/update.rs      búsqueda e instalación de versiones nuevas
 src/desktop.rs     ventanas y acciones; tray.rs y popup.rs, la bandeja
 src/widgets/       widgets de escritorio: skins, dibujo con Direct2D y ventanas
 src/sources/       música, sonido y clima, solo mientras un widget los usa
 skins/             diseños incluidos; los ajenos van en skins/local/, fuera de git
 ui/                interfaz Slint
 helper/            lector con privilegios y su protocolo
+packaging/         instalador
 ```
 
 ## Licencia

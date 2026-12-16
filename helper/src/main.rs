@@ -7,7 +7,7 @@ mod pipe;
 
 use hw_sensors::Sample;
 use pawnio::Module;
-use std::{arch::x86_64::__cpuid, env, io, process::ExitCode, thread, time::Duration};
+use std::{env, io, process::ExitCode, thread, time::Duration};
 
 const PACKAGE_THERM_STATUS: u64 = 0x1b1;
 const TEMPERATURE_TARGET: u64 = 0x1a2;
@@ -27,11 +27,18 @@ struct Sensors {
 }
 
 /// Family 6, model 0xA5: the only processor where the offsets were verified.
+#[cfg(target_arch = "x86_64")]
 fn comet_lake() -> bool {
-    let id = __cpuid(1).eax;
+    let id = std::arch::x86_64::__cpuid(1).eax;
     let family = id >> 8 & 0xf;
     let model = id >> 4 & 0xf | id >> 12 & 0xf0;
     family == 6 && model == 0xa5
+}
+
+/// It compiles for ARM, but there is nothing that it can read there.
+#[cfg(not(target_arch = "x86_64"))]
+fn comet_lake() -> bool {
+    false
 }
 
 impl Sensors {

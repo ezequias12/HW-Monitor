@@ -8,6 +8,8 @@ Una skin es una carpeta con un `skin.toml` que dibuja un widget. Acá armás uno
 
 Creá la carpeta `skins/mi-cpu/` al lado de `hw-monitor.exe` y, dentro, un `skin.toml`. Son cuatro pasos. Cada `[[meter]]` es un elemento y se dibuja en el orden del archivo. La referencia de cada clave está en [formato-skin.md](formato-skin.md).
 
+Si preferís partir de una incluida, copiá su carpeta con otro nombre: al actualizar la app, las incluidas se reemplazan.
+
 ### Paso 1: el fondo
 
 ```toml

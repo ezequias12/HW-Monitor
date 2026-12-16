@@ -1,6 +1,6 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Theme, Label, Note, Button, Check, ScrollPane } from "common.slint";
-import { Toggle, ToggleGroup, Preferences } from "types.slint";
+import { Toggle, ToggleGroup, Preferences, About } from "types.slint";
 
 export component Row inherits Rectangle {
     in property <string> title;
@@ -48,8 +48,10 @@ export component Block inherits Rectangle {
 export component Settings inherits ScrollPane {
     in property <[ToggleGroup]> groups;
     in property <Preferences> prefs;
+    in property <About> about;
     in property <length> pad;
     callback toggle(int, bool, bool);
+    callback update();
     callback interval(int);
     callback flag(string, bool);
     callback limit(int, int);
@@ -135,8 +137,19 @@ export component Settings inherits ScrollPane {
         }
         // Required by the Slint royalty-free licence.
         Block {
-            title: "Acerca de"; height: 160px;
-            AboutSlint { y: 34px; width: min(290px, parent.width - 28px); height: 118px; }
+            title: "Acerca de"; height: 32px + 2 * 40px + 130px;
+            Row {
+                y: 32px; title: "Versión " + root.about.version; note: root.about.note;
+                text-width: self.width - 130px;
+                if root.about.button != "": Button {
+                    x: parent.width - 12px - self.width; width: 100px; height: 26px;
+                    title: root.about.button; hint: root.about.button + (root.about.button == "Buscar" ? " una versión nueva" : "");
+                    clicked => { root.update(); }
+                }
+            }
+            Switch { y: 72px; title: "Avisar si hay una nueva"; note: "Consulta github.com una vez por día"; checked: root.prefs.updates; toggled(v) => { root.flag("updates", v); } }
+            Rectangle { y: 112px; height: 1px; background: Theme.line; }
+            AboutSlint { y: 118px; width: min(290px, parent.width - 28px); height: 118px; }
         }
     }
 }

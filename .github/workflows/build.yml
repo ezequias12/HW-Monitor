@@ -1,0 +1,125 @@
+# Checks every change on x64 and ARM64. A tag vX.Y.Z also publishes the installer.
+name: build
+on:
+  push:
+    branches: [main, "feature/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  RUST: "1.100.1"
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    name: app ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST"
+          rustc -vV
+      - name: Check
+        shell: bash
+        run: bash scripts/check.sh
+      - name: Build
+        shell: bash
+        env:
+          # Otherwise it would need the Visual C++ runtime.
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --locked --release --workspace
+          mkdir -p "out/${{ matrix.arch }}"
+          cp target/release/hw-monitor.exe target/release/hw-sensors.exe "out/${{ matrix.arch }}/"
+          if [ "${{ matrix.arch }}" = x64 ]; then python packaging/licenses.py out/Rust.txt; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "app-${{ matrix.arch }}", path: out, if-no-files-found: error }
+
+  installer:
+    needs: app
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs: { version: "${{ steps.version.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' helper/Cargo.toml | head -1)"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "app-*", path: target/installer, merge-multiple: true }
+      - name: Pack
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=${{ steps.version.outputs.version }}" "/DBuilt=$PWD\target\installer" packaging\installer.iss
+          if ($LASTEXITCODE) { throw "ISCC failed." }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: installer, path: target/installer/HW-Monitor-Setup.exe, if-no-files-found: error }
+
+  try:
+    needs: installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    name: try ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: installer, path: setup }
+      - shell: powershell
+        run: packaging\test-installer.ps1 -Setup setup\HW-Monitor-Setup.exe -Version ${{ needs.installer.outputs.version }} -Arch ${{ matrix.arch }}
+      - if: failure()
+        shell: bash
+        run: tail -60 "$RUNNER_TEMP/setup.log" || true
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [installer, try]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: installer, path: setup }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.installer.outputs.version }}
+        run: |
+          # The part of this version, with links that work outside of the repository.
+          awk -v start="## [$VERSION]" 'index($0, start) == 1 { on = 1; next } /^## \[|^\[/ { on = 0 } on' CHANGELOG.md \
+            | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/#g" > notes.md
+          grep -q '[^[:space:]]' notes.md
+          cd setup && sha256sum HW-Monitor-Setup.exe > SHA256SUMS.txt && cd ..
+          gh release create "v$VERSION" --verify-tag --title "HW Monitor $VERSION" --notes-file notes.md \
+            setup/HW-Monitor-Setup.exe setup/SHA256SUMS.txt

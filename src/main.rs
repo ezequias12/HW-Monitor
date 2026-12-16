@@ -16,6 +16,7 @@ mod sources;
 mod startup;
 mod state;
 mod tray;
+mod update;
 mod view;
 mod widgets;
 mod worker;
@@ -59,7 +60,7 @@ fn print_readings() {
     }
 }
 
-const USAGE: &str = "Uso: hw-monitor.exe [--tray | --once | --skin-check <carpeta> | \
+const USAGE: &str = "Uso: hw-monitor.exe [--tray | --quit | --version | --once | --skin-check <carpeta> | \
     --skin-shot <carpeta> <salida.png> [escala]]";
 
 fn skin(command: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -82,6 +83,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         None => Launch::Panel,
         Some("--tray") => Launch::Tray,
         Some(startup::FLAG) => Launch::Startup,
+        // For the installer, which cannot replace a program in use.
+        Some("--quit") if instance::quit() => return Ok(()),
+        Some("--quit") => return Err("La app no se cerró.".into()),
+        Some("--version") => {
+            println!("{}", update::VERSION);
+            return Ok(());
+        }
         Some("--once") => {
             print_readings();
             return Ok(());

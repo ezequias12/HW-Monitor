@@ -1,4 +1,5 @@
 {
+  "check_updates": false,
   "dynamic_icon": true,
   "interval_ms": 1000,
   "metrics": {

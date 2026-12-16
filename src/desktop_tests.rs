@@ -298,3 +298,17 @@ fn edits_made_to_the_file_by_hand_are_applied() {
     assert_eq!(ui.get_prefs().interval, 500);
     APP.set(None);
 }
+
+#[test]
+fn new_versions_are_announced_but_only_looked_for_when_asked() {
+    let (dir, ui, _rx) = init();
+    on_ui(App::sampled);
+    assert_eq!(ui.get_about().version, update::VERSION);
+    assert_eq!(ui.get_about().button, "Buscar");
+    assert!(ui.get_warning().is_empty());
+    on_ui(|app| assert!(app.looked.is_none()));
+    ui.invoke_flag("updates".into(), true);
+    let saved = Settings::load(&dir.path().join("config.json")).unwrap();
+    assert!(saved.check_updates);
+    APP.set(None);
+}

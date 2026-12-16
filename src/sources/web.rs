@@ -14,8 +14,6 @@ use windows_sys::{
 
 /// Milliseconds for each step.
 const PATIENCE: i32 = 10_000;
-/// Bytes. No answer that is useful here comes close.
-const LARGEST: usize = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -44,8 +42,9 @@ impl Drop for Handle {
     }
 }
 
-/// The answer to `https://host/path`. Blocks for several seconds at worst.
-pub fn get(host: &str, path: &str) -> Result<Vec<u8>, Failure> {
+/// The answer to `https://host/path`, of up to `largest` bytes. Blocks until it
+/// is complete, or for several seconds if the other side says nothing.
+pub fn get(host: &str, path: &str, largest: usize) -> Result<Vec<u8>, Failure> {
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
     let (host, path) = (wide(host), wide(path));
     let without: u32 = WINHTTP_DISABLE_COOKIES;
@@ -61,7 +60,7 @@ pub fn get(host: &str, path: &str) -> Result<Vec<u8>, Failure> {
     // come from them.
     unsafe {
         let session = Handle::new(WinHttpOpen(
-            w!("weather-widget/1.0"),
+            w!("desktop-app/1.0"),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             null(),
             null(),
@@ -116,7 +115,7 @@ pub fn get(host: &str, path: &str) -> Result<Vec<u8>, Failure> {
                 return Ok(data);
             }
             data.extend_from_slice(&part[..read as usize]);
-            if data.len() > LARGEST {
+            if data.len() > largest {
                 return Err(Failure::TooBig);
             }
         }

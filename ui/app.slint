@@ -1,7 +1,7 @@
 import "fonts/geist-mono.ttf";
 import { Palette } from "std-widgets.slint";
 import { Theme, Label, Note, Button, ScrollPane } from "common.slint";
-import { SectionView, ToggleGroup, Preferences, SkinView, WidgetView } from "types.slint";
+import { SectionView, ToggleGroup, Preferences, About, SkinView, WidgetView } from "types.slint";
 import { SectionCard } from "metrics.slint";
 import { Settings } from "settings.slint";
 import { WidgetSettings } from "widgets.slint";
@@ -28,6 +28,7 @@ export component Panel inherits Window {
     in property <[SectionView]> sections;
     in property <[ToggleGroup]> groups;
     in property <Preferences> prefs;
+    in property <About> about;
     in property <string> warning;
     in property <bool> paused;
     in-out property <bool> settings-open;
@@ -143,7 +144,8 @@ export component Panel inherits Window {
         }
         if root.settings-open && !root.widgets-open: Settings {
             y: root.top + 40px; height: root.height - self.y; pad: root.pad;
-            groups: root.groups; prefs: root.prefs;
+            groups: root.groups; prefs: root.prefs; about: root.about;
+            update => { root.action("update"); }
             toggle(id, tray, on) => { root.toggle(id, tray, on); }
             interval(ms) => { root.interval(ms); }
             flag(name, on) => { root.flag(name, on); }

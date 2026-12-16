@@ -1,6 +1,6 @@
 //! Everything that lives on the event-loop thread: panel, popup and tray.
 use crate::{
-    Panel, Preferences, SkinView, Toggle, ToggleGroup, files, gallery,
+    About, Panel, Preferences, SkinView, Toggle, ToggleGroup, files, gallery,
     instance::Instance,
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
@@ -10,6 +10,7 @@ use crate::{
     sources::{Source, Sources},
     startup,
     tray::{SkinItem, Tray, WidgetMenu},
+    update,
     view::{self, Sections},
     widgets::{self, Event, Widgets, skin::Click, value::Clock},
     worker::{self, Request, Shared},
@@ -23,12 +24,15 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::mpsc::Sender,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
 };
+
+/// Between two looks for a new version.
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -67,6 +71,17 @@ pub fn live(source: Source) {
             app.widgets.advance(&state, settings, &live, Some(source));
             drop(state);
             animate(&app.widgets, &app.frame);
+        })
+    });
+}
+
+/// Called when there is news about the new version.
+pub fn updated(state: update::State) {
+    let _ = slint::invoke_from_event_loop(move || {
+        on_ui(|app| {
+            app.update = state;
+            app.show_settings();
+            app.refresh();
         })
     });
 }
@@ -112,6 +127,9 @@ struct App {
     /// A click closes the popup until the pointer leaves the icon.
     dismissed: bool,
     paused: bool,
+    update: update::State,
+    /// When a new version was last looked for without being asked.
+    looked: Option<Instant>,
     level: Level,
     candidate: Level,
 }
@@ -135,6 +153,8 @@ impl App {
             hover_timer: Timer::default(),
             dismissed: false,
             paused: false,
+            update: Default::default(),
+            looked: None,
             level: Level::None,
             candidate: Level::None,
             config,
@@ -150,6 +170,13 @@ impl App {
         }
         self.candidate = level;
         self.widgets.sampled();
+        if self.settings.check_updates && self.looked.is_none_or(|at| at.elapsed() > DAY) {
+            self.looked = Some(Instant::now());
+            // Otherwise it would install the one that was already found.
+            if !matches!(self.update, update::State::Available(_)) {
+                self.action("update");
+            }
+        }
         self.refresh();
     }
 
@@ -179,7 +206,7 @@ impl App {
             ui.set_warning(match &self.error {
                 Some(e) => e.into(),
                 None if absent => INTEL_ABSENT.into(),
-                None => "".into(),
+                None => self.update.notice().unwrap_or_default().into(),
             });
         }
     }
@@ -416,6 +443,12 @@ impl App {
     fn show_settings(&self) {
         if let Some(Open { ui, .. }) = &self.panel {
             ui.set_prefs(preferences(&self.settings));
+            let (note, button) = self.update.text(update::installed());
+            ui.set_about(About {
+                version: update::VERSION.into(),
+                note: note.into(),
+                button: button.into(),
+            });
             ui.set_groups(groups(&self.settings));
             let names = self.settings.layouts.keys().map(Into::into);
             ui.set_profiles(ModelRc::new(names.collect::<VecModel<_>>()));
@@ -437,6 +470,7 @@ impl App {
             "minimized" => s.start_minimized = on,
             "dynamic-icon" => s.dynamic_icon = on,
             "fahrenheit" => s.fahrenheit = on,
+            "updates" => s.check_updates = on,
             _ => {}
         });
     }
@@ -541,6 +575,10 @@ impl App {
                 }
             }
             "close" => self.close_panel(),
+            "update" => {
+                self.update = update::advance(&self.update);
+                self.show_settings();
+            }
             "pause" => {
                 self.paused = !self.paused;
                 let _ = self.worker.send(Request::Pause(self.paused));
@@ -623,6 +661,7 @@ fn preferences(s: &Settings) -> Preferences {
         interval: s.interval_ms as i32,
         fahrenheit: s.fahrenheit,
         startup: s.start_with_windows,
+        updates: s.check_updates,
         minimized: s.start_minimized,
         dynamic_icon: s.dynamic_icon,
         limits: ModelRc::new(VecModel::from(limits)),
@@ -756,6 +795,7 @@ pub fn run(config: PathBuf, launch: Launch) -> Result<(), Box<dyn std::error::Er
         .renderer_name("software".into())
         .with_winit_window_attributes_hook(popup::window_attributes)
         .select()?;
+    update::clean();
     let state = Shared::new();
     let worker = worker::start(&settings, state.clone());
     let mut app = App::new(config, settings, worker, state);

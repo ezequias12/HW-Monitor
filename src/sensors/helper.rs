@@ -27,6 +27,7 @@ const RETRY: Duration = Duration::from_secs(30);
 const NOT_INSTALLED: &str = "Falta ejecutar instalar-sensores.bat";
 const STARTING: &str = "Iniciando el lector de sensores";
 const NO_DRIVER: &str = "PawnIO no responde. Ejecutá instalar-sensores.bat";
+const NO_ARM: &str = "No disponible en procesadores ARM";
 const NO_FIELD: &str = "Lector viejo o CPU sin soporte. Ver README";
 
 #[derive(Default)]
@@ -99,6 +100,11 @@ fn listen(shared: &Weak<Shared>) {
 impl Helper {
     pub fn new() -> Self {
         let shared = Arc::new(Shared::default());
+        // The driver and its modules read registers of Intel processors.
+        if cfg!(target_arch = "aarch64") {
+            shared.store(Err(NO_ARM));
+            return Self(shared);
+        }
         let weak = Arc::downgrade(&shared);
         thread::spawn(move || listen(&weak));
         Self(shared)

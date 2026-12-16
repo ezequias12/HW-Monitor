@@ -18,10 +18,13 @@ export struct Toggle { id: int, label: string, panel: bool, tray: bool }
 export struct ToggleGroup { title: string, items: [Toggle] }
 
 export struct Preferences {
-    interval: int, fahrenheit: bool, startup: bool, minimized: bool, dynamic-icon: bool,
+    interval: int, fahrenheit: bool, startup: bool, minimized: bool, dynamic-icon: bool, updates: bool,
     // load, temperature, memory; high and critical of each.
     limits: [int],
 }
+
+// `note` is the news about the last version, and `button` is empty while it works.
+export struct About { version: string, note: string, button: string }
 
 // A skin of the `skins` folder. `preview` is drawn at the size it is shown, one
 // image pixel per screen pixel, and is empty when `error` is not.
