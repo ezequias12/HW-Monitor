@@ -172,9 +172,9 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 ### F5. Fuentes nuevas
 
 - [x] 5.1 **O** Contrato de `sources/`: arranque, parada y errores
-- [ ] 5.2 **M** Música
+- [x] 5.2 **M** Música
 - [ ] 5.3 **O** Captura de audio
-- [ ] 5.4 **L** Espectro por bandas. Cálculo puro
+- [x] 5.4 **L** Espectro por bandas. Cálculo puro
 - [ ] 5.5 **M** Clima: pedido por internet, apagado de fábrica
 - [ ] 5.6 **H** Clima: interpretar la respuesta y guardar el último dato
 - [ ] 5.7 **O** Skins Reproductor, Espectro y Clima
