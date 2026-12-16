@@ -1,4 +1,4 @@
-; Installer for the current user, with the x64 and the ARM64 app inside.
+﻿; Installer for the current user, with the x64 and the ARM64 app inside.
 ; ISCC packaging\installer.iss /DVersion=1.2.3 /DBuilt=<folder with x64 and arm64>
 #ifndef Version
   #error Missing /DVersion
