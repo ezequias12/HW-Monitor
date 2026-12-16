@@ -1,16 +1,26 @@
 //! `config.json` beside the executable. Missing or invalid fields fall back to
 //! their defaults, unknown ones are preserved, and a file that is not valid
 //! JSON is never overwritten.
-use crate::metrics::{Kind, Metric, Reading, Table};
+use crate::{
+    metrics::{Kind, Metric, Reading, Table},
+    widgets::place::Anchor,
+};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     io::{self, Read, Write},
+    ops::RangeInclusive,
     path::Path,
 };
 use tempfile::NamedTempFile;
 
 const LIMIT: u64 = 256 * 1024;
 pub const INTERVALS: [u64; 4] = [500, 1000, 2000, 5000];
+pub const OPACITY: RangeInclusive<u8> = 10..=100;
+pub const SCALE: RangeInclusive<u16> = 50..=300;
+pub const MAX_WIDGETS: usize = 32;
+/// Farther than any real desktop, and small enough to scale without overflow.
+const MAX_OFFSET: i64 = 20_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
@@ -70,6 +80,139 @@ impl Thresholds {
     }
 }
 
+/// Where a widget sits relative to other windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Layer {
+    #[default]
+    Desktop,
+    Bottom,
+    Normal,
+    Top,
+}
+
+impl Layer {
+    pub const ALL: [Layer; 4] = [Layer::Desktop, Layer::Bottom, Layer::Normal, Layer::Top];
+
+    /// Stable name for the saved configuration, so it must not change.
+    pub fn key(self) -> &'static str {
+        match self {
+            Layer::Desktop => "desktop",
+            Layer::Bottom => "bottom",
+            Layer::Normal => "normal",
+            Layer::Top => "top",
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|layer| layer.key() == key)
+    }
+}
+
+/// One open widget.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Widget {
+    pub skin: String,
+    /// Device name of the monitor. Empty means the primary one.
+    pub monitor: String,
+    pub anchor: Anchor,
+    /// Logical pixels from the anchor.
+    pub offset: [i32; 2],
+    pub layer: Layer,
+    /// Percent.
+    pub opacity: u8,
+    /// Percent.
+    pub scale: u16,
+    pub locked: bool,
+    pub click_through: bool,
+    /// Values that replace the ones in the skin.
+    pub vars: BTreeMap<String, String>,
+}
+
+impl Widget {
+    pub fn new(skin: &str) -> Self {
+        Self {
+            skin: skin.into(),
+            monitor: String::new(),
+            anchor: Anchor::TopRight,
+            offset: [24, 24],
+            layer: Layer::Desktop,
+            opacity: 100,
+            scale: 100,
+            locked: false,
+            click_through: false,
+            vars: BTreeMap::new(),
+        }
+    }
+
+    /// `None` when the entry does not name a usable skin.
+    fn load(v: &Value) -> Option<Self> {
+        let base = Self::new(v["skin"].as_str().filter(|name| valid_skin(name))?);
+        let flag = |v: &Value, fallback: bool| v.as_bool().unwrap_or(fallback);
+        let offset = |v: &Value| integer(v).map(|n| n.clamp(-MAX_OFFSET, MAX_OFFSET) as i32);
+        Some(Self {
+            monitor: v["monitor"].as_str().unwrap_or(&base.monitor).into(),
+            anchor: v["anchor"]
+                .as_str()
+                .and_then(Anchor::parse)
+                .unwrap_or(base.anchor),
+            offset: match v["offset"].as_array().map(Vec::as_slice) {
+                Some([x, y]) => offset(x).zip(offset(y)).map(|(x, y)| [x, y]),
+                _ => None,
+            }
+            .unwrap_or(base.offset),
+            layer: v["layer"]
+                .as_str()
+                .and_then(Layer::parse)
+                .unwrap_or(base.layer),
+            opacity: integer(&v["opacity"]).map_or(base.opacity, |n| {
+                n.clamp((*OPACITY.start()).into(), (*OPACITY.end()).into()) as u8
+            }),
+            scale: integer(&v["scale"]).map_or(base.scale, |n| {
+                n.clamp((*SCALE.start()).into(), (*SCALE.end()).into()) as u16
+            }),
+            locked: flag(&v["locked"], base.locked),
+            click_through: flag(&v["click_through"], base.click_through),
+            vars: v["vars"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.into())))
+                .collect(),
+            ..base
+        })
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "skin": self.skin,
+            "monitor": self.monitor,
+            "anchor": self.anchor.key(),
+            "offset": self.offset,
+            "layer": self.layer.key(),
+            "opacity": self.opacity,
+            "scale": self.scale,
+            "locked": self.locked,
+            "click_through": self.click_through,
+            "vars": self.vars,
+        })
+    }
+}
+
+/// Folder under `skins`, at most one level deep ("cpu", "local/cpu").
+pub fn valid_skin(name: &str) -> bool {
+    // The name comes from an editable file and becomes a path, so it must not
+    // be able to leave the folder.
+    let valid = |part: &str| {
+        (1..=64).contains(&part.chars().count())
+            && !part.starts_with('.')
+            && !part.ends_with(['.', ' '])
+            && part
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+    };
+    name.split('/').count() <= 2 && name.split('/').all(valid)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub interval_ms: u64,
@@ -79,6 +222,7 @@ pub struct Settings {
     pub dynamic_icon: bool,
     pub metrics: Table<Place>,
     pub thresholds: Thresholds,
+    pub widgets: Vec<Widget>,
 }
 
 impl Default for Settings {
@@ -105,6 +249,7 @@ impl Default for Settings {
                 temperature: [70., 85.],
                 memory: [75., 90.],
             },
+            widgets: Vec::new(),
         }
     }
 }
@@ -133,6 +278,11 @@ fn pair(v: &Value, fallback: [f64; 2]) -> [f64; 2] {
         .ok()
         .filter(|[high, critical]| *high > 0. && high < critical && *critical <= 100.)
         .unwrap_or(fallback)
+}
+
+fn integer(v: &Value) -> Option<i64> {
+    // Integers above i64::MAX are still integers: saturate so they get clamped.
+    v.as_i64().or_else(|| v.as_u64().map(|_| i64::MAX))
 }
 
 impl Settings {
@@ -164,6 +314,13 @@ impl Settings {
                 temperature: pair(&limits["temperature"], base.thresholds.temperature),
                 memory: pair(&limits["memory"], base.thresholds.memory),
             },
+            widgets: raw["widgets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Widget::load)
+                .take(MAX_WIDGETS)
+                .collect(),
         })
     }
 
@@ -185,6 +342,7 @@ impl Settings {
         let t = &self.thresholds;
         raw["thresholds"] =
             json!({ "load": t.load, "temperature": t.temperature, "memory": t.memory });
+        raw["widgets"] = self.widgets.iter().map(Widget::json).collect();
         let data = serde_json::to_string_pretty(&raw).map_err(|e| e.to_string())? + "\n";
         atomic_write(path, data.as_bytes())
             .map_err(|e| format!("No se puede guardar config.json: {e}"))
@@ -295,5 +453,73 @@ mod tests {
             t.step(1, -5.);
         }
         assert_eq!(t.load, [5., 10.]);
+    }
+
+    #[test]
+    fn widgets_survive_a_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let first = Widget {
+            skin: "cpu".into(),
+            monitor: r"\\.\DISPLAY5".into(),
+            anchor: Anchor::BottomLeft,
+            offset: [-8, 300],
+            layer: Layer::Top,
+            opacity: 55,
+            scale: 150,
+            locked: true,
+            click_through: true,
+            vars: BTreeMap::from([("accent".into(), "#5ad1ff".into())]),
+        };
+        let second = Widget {
+            skin: "local/Reloj analógico".into(),
+            monitor: r"\\.\DISPLAY1".into(),
+            anchor: Anchor::Center,
+            offset: [0, -40],
+            layer: Layer::Bottom,
+            opacity: 10,
+            scale: 300,
+            vars: BTreeMap::new(),
+            ..first.clone()
+        };
+        let s = Settings {
+            widgets: vec![first, second],
+            ..Settings::default()
+        };
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).unwrap(), s);
+        assert_eq!(read(&path).unwrap()["widgets"][1]["vars"], json!({}));
+    }
+
+    #[test]
+    fn bad_widgets_are_skipped_and_bad_fields_are_repaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(
+            &path,
+            r#"{"widgets":[7, {"skin":"../x"}, {"skin":"cpu","opacity":0,"scale":9999,
+                "offset":[999999,1],"layer":"x","anchor":3,"vars":{"a":"1","b":2}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Settings::load(&path).unwrap().widgets,
+            [Widget {
+                opacity: 10,
+                scale: 300,
+                offset: [20_000, 1],
+                vars: BTreeMap::from([("a".into(), "1".into())]),
+                ..Widget::new("cpu")
+            }]
+        );
+    }
+
+    #[test]
+    fn skin_names_cannot_leave_the_skins_folder() {
+        for name in ["cpu", "local/Mond", "Reloj analógico"] {
+            assert!(valid_skin(name), "{name}");
+        }
+        for name in ["", "a/b/c", "..", "local/..", "C:/x", "a\\b", "/x", "x/"] {
+            assert!(!valid_skin(name), "{name}");
+        }
     }
 }
