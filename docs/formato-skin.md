@@ -106,6 +106,14 @@ Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser
 
 `file` obligatorio: PNG o JPG dentro de la carpeta de la skin, de hasta 8 MB y 4096 × 4096. `size` (si falta, el tamaño del archivo), `opacity` (0 a 1) y `fit`: `contain` (entera, es el valor de fábrica), `cover` (llena y recorta) o `fill` (deforma).
 
+### `cover`
+
+La tapa de la música que suena. `size` obligatorio, `opacity` (1) y `fit`, que acá vale `cover` si falta. Sin tapa no se ve nada: poné un `box` detrás para que no quede un hueco.
+
+### `spectrum`
+
+El sonido de la PC en barras, de graves a agudos, unas 30 veces por segundo. `size` obligatorio, `bars` (32, de 2 a 64), `gap` entre barras (1), `color` (`#ffffff`) y `radius` (0). Un degradado abarca el elemento entero.
+
 ### `ring`
 
 Anillo, o parte de uno, en el círculo más grande que entra en `size`. Los ángulos van en grados: 0 es arriba y crecen en el sentido del reloj.
@@ -172,6 +180,23 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `time.weekday`, `time.weekday_short` | `martes`, `mar` |
 | `time.day`, `time.month`, `time.month_short`, `time.month_number`, `time.year` | `5`, `diciembre`, `dic`, `12`, `2026` |
 
+Música, sonido y clima. Cada fuente funciona solo mientras hay un widget abierto que la usa.
+
+| Dato | Ejemplo |
+|---|---|
+| `music.title`, `music.artist`, `music.album` | Vacíos si no hay nada |
+| `music.position`, `music.length`, `music.progress` | `1:23`, `3:47`, `37 %`. Faltan si el reproductor no los informa |
+| `music.active`, `music.playing` | 1 o 0: hay algo para mostrar, y además está sonando |
+| `audio.level` | `62 %`, el volumen de lo que suena |
+| `weather.city`, `weather.time` | `Córdoba`, y la hora del dato: `14:30` |
+| `weather.temp`, `weather.feels`, `weather.humidity`, `weather.wind` | `24 °C`, `25 °C`, `58 %`, `14 km/h` |
+| `weather.text`, `weather.code`, `weather.day` | `algo nublado`, su [código WMO](https://open-meteo.com/en/docs) y 1 de día o 0 de noche |
+| `weather.max`, `weather.min`, `weather.rain` | Máxima, mínima y probabilidad de lluvia de hoy |
+| `weather.day1_max`, `_min`, `_rain`, `_text`, `_code`, `_name` | Lo mismo para mañana, y el nombre del día. Hasta `day3` |
+| `weather.problem` | Por qué no hay datos nuevos, o vacío |
+
+El clima se consulta en open-meteo.com y solo si el usuario escribió una ciudad en Configuración → Widgets.
+
 | Formato | Resultado |
 |---|---|
 | (ninguno) | Valor y unidad |
@@ -181,7 +206,7 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `upper`, `title` | En mayúsculas, o con la primera letra en mayúscula |
 | `left1`, `right1`... `left9`, `right9` | Una celda de un dato con varias líneas, como `system.top_cpu` |
 
-Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour` y 0 a 12 en `time.hour12`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.
+Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour`, 0 a 12 en `time.hour12` y 0 a 100 en `music.progress`, `audio.level`, `weather.humidity` y `weather.rain`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.
 
 ## Movimiento
 

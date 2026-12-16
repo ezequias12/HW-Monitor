@@ -6,7 +6,12 @@ use super::{
     skin::{Direction, Fit, Gauge, Hand, Ink, Meter, Shape, Skin},
     value::Data,
 };
-use crate::{metrics::Metric, settings::Level, view};
+use crate::{
+    metrics::Metric,
+    settings::Level,
+    sources::{music::Cover, spectrum::BANDS},
+    view,
+};
 use std::{path::PathBuf, sync::Arc};
 
 /// Straight alpha.
@@ -168,6 +173,13 @@ pub enum Figure {
     Image {
         area: Area,
         file: PathBuf,
+        opacity: f32,
+        fit: Fit,
+    },
+    /// An image that comes from a player. Nothing is drawn if it is not valid.
+    Cover {
+        area: Area,
+        cover: Arc<Cover>,
         opacity: f32,
         fit: Fit,
     },
@@ -390,6 +402,30 @@ fn shape(
             opacity: *opacity,
             fit: *fit,
         }),
+        Shape::Cover { opacity, fit } => {
+            let cover = data.live.music.cover.clone();
+            figures.extend(cover.map(|cover| Figure::Cover {
+                area,
+                cover,
+                opacity: *opacity,
+                fit: *fit,
+            }));
+        }
+        Shape::Spectrum {
+            bars,
+            gap,
+            color,
+            radius,
+        } => {
+            if let Some(color) = visible(*color, data) {
+                figures.push(Figure::Columns {
+                    area,
+                    columns: spectrum(area, *bars, *gap, &data.live.spectrum.bands),
+                    radius: *radius,
+                    color,
+                });
+            }
+        }
     }
 }
 
@@ -560,20 +596,42 @@ fn columns(area: Area, bars: u16, gap: f32, metric: Metric, data: &Data) -> Vec<
         let top = &mut tops[i.clamp(1, bars.into()) - 1];
         *top = Some(top.map_or(point.y, |y| y.min(point.y)));
     }
+    let column = column(area, bars, gap);
+    let tops = tops.into_iter().enumerate();
+    tops.filter_map(|(i, top)| Some(column(i, (100. - top?) / 100.)))
+        .collect()
+}
+
+/// Gives the area of each one of these bars from the part of it that is full.
+fn column(area: Area, bars: u16, gap: f32) -> impl Fn(usize, f32) -> Area {
+    let count = f32::from(bars);
     // With a gap that takes everything the columns would disappear.
     let gap = gap.min((area.w - count / 2.).max(0.) / (count - 1.));
     let width = (area.w - gap * (count - 1.)) / count;
-    let column = |(i, top): (usize, Option<f32>)| {
+    move |i, part| {
         // Even a zero is seen, which tells it apart from a missing sample.
-        let height = ((100. - top?) / 100. * area.h).max(1.).min(area.h);
-        Some(Area {
+        let height = (part * area.h).max(1.).min(area.h);
+        Area {
             x: area.x + i as f32 * (width + gap),
             y: area.y + area.h - height,
             w: width,
             h: height,
+        }
+    }
+}
+
+/// Each bar shows the loudest of its bands.
+fn spectrum(area: Area, bars: u16, gap: f32, bands: &[f32; BANDS]) -> Vec<Area> {
+    let count = usize::from(bars);
+    let column = column(area, bars, gap);
+    (0..count)
+        .map(|i| {
+            let own = &bands[i * BANDS / count..((i + 1) * BANDS).div_ceil(count)];
+            // A tenth of a pixel is not worth a new drawing.
+            let part = own.iter().copied().fold(0., f32::max);
+            column(i, (part * area.h * 2.).round() / 2. / area.h)
         })
-    };
-    tops.into_iter().enumerate().filter_map(column).collect()
+        .collect()
 }
 
 #[cfg(test)]
@@ -582,6 +640,7 @@ mod tests {
     use crate::{
         metrics::Reading,
         settings::Settings,
+        sources::Live,
         state::{History, State},
         widgets::{
             expr::Expr,
@@ -591,6 +650,27 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const WHITE: Rgba = Rgba([255; 4]);
+
+    #[test]
+    fn each_bar_shows_the_loudest_of_its_bands() {
+        let area = Area {
+            x: 0.,
+            y: 0.,
+            w: 40.,
+            h: 10.,
+        };
+        let mut bands = [0.; BANDS];
+        (bands[0], bands[31], bands[63]) = (0.2, 1., 0.5);
+        let heights = |bars| -> Vec<f32> {
+            let columns = spectrum(area, bars, 0., &bands);
+            columns.iter().map(|c| c.h).collect()
+        };
+        assert_eq!(heights(2), [10., 5.]);
+        assert_eq!(heights(4), [2., 10., 1., 5.]);
+        assert_eq!(heights(64)[31..33], [10., 1.]);
+        // Every band is in some bar even if they cannot be shared evenly.
+        assert_eq!(heights(3), [2., 10., 5.]);
+    }
     const BACK: Rgba = Rgba([40, 40, 40, 255]);
     const CLEAR: Rgba = Rgba([0; 4]);
     const AREA: Area = Area {
@@ -642,6 +722,7 @@ mod tests {
             &Data {
                 state,
                 settings: &Settings::default(),
+                live: &Live::default(),
                 clock,
                 now,
             },

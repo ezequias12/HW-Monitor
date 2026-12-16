@@ -38,6 +38,8 @@ export component Panel inherits Window {
     // Saved layouts, and the one in use or "".
     in property <[string]> profiles;
     in property <string> profile;
+    // Where the weather is asked for, or "".
+    in property <string> city;
     // "Editar disposición" is on.
     in property <bool> editing;
     callback action(string);
@@ -56,6 +58,8 @@ export component Panel inherits Window {
     callback variable(int, string, string);
     // "use", "save" the current layout as a new one, or "delete"; and its name.
     callback layout(string, string);
+    // The new city.
+    callback weather(string);
     private property <length> pad: 16px;
     private property <length> top: 48px + (warning == "" ? 0px : 44px);
 
@@ -148,11 +152,12 @@ export component Panel inherits Window {
         if root.widgets-visible: WidgetSettings {
             y: root.top + 40px; height: root.height - self.y; pad: root.pad;
             skins: root.skins; widgets: root.widgets;
-            profiles: root.profiles; profile: root.profile; editing: root.editing;
+            profiles: root.profiles; profile: root.profile; editing: root.editing; city: root.city;
             skin(what, folder) => { root.skin(what, folder); }
             widget(row, option, value) => { root.widget(row, option, value); }
             variable(row, name, value) => { root.variable(row, name, value); }
             layout(what, name) => { root.layout(what, name); }
+            weather(city) => { root.weather(city); }
             edit-layout => { root.action("edit-layout"); }
         }
         Rectangle { border-width: 1px; border-color: Theme.line; }

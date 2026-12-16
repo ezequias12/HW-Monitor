@@ -218,6 +218,8 @@ pub fn valid_skin(name: &str) -> bool {
 pub struct Settings {
     pub interval_ms: u64,
     pub fahrenheit: bool,
+    /// Where the weather is asked for. Without one the app never connects.
+    pub city: String,
     pub start_with_windows: bool,
     pub start_minimized: bool,
     pub dynamic_icon: bool,
@@ -247,6 +249,7 @@ impl Default for Settings {
         Self {
             interval_ms: 1000,
             fahrenheit: false,
+            city: String::new(),
             start_with_windows: false,
             start_minimized: true,
             dynamic_icon: true,
@@ -287,6 +290,12 @@ fn pair(v: &Value, fallback: [f64; 2]) -> [f64; 2] {
         .ok()
         .filter(|[high, critical]| *high > 0. && high < critical && *critical <= 100.)
         .unwrap_or(fallback)
+}
+
+/// The name of a city, without what could not be part of one.
+pub fn city(text: &str) -> String {
+    let text: String = text.chars().filter(|c| !c.is_control()).collect();
+    text.trim().chars().take(80).collect()
 }
 
 fn integer(v: &Value) -> Option<i64> {
@@ -334,6 +343,7 @@ impl Settings {
                 .filter(|n| INTERVALS.contains(n))
                 .unwrap_or(base.interval_ms),
             fahrenheit: raw["temperature_unit"] == "F",
+            city: city(raw["weather_city"].as_str().unwrap_or_default()),
             start_with_windows: flag(&raw["start_with_windows"], base.start_with_windows),
             start_minimized: flag(&raw["start_minimized"], base.start_minimized),
             dynamic_icon: flag(&raw["dynamic_icon"], base.dynamic_icon),
@@ -358,6 +368,7 @@ impl Settings {
         raw["version"] = json!(1);
         raw["interval_ms"] = json!(self.interval_ms);
         raw["temperature_unit"] = json!(if self.fahrenheit { "F" } else { "C" });
+        raw["weather_city"] = json!(self.city);
         raw["start_with_windows"] = json!(self.start_with_windows);
         raw["start_minimized"] = json!(self.start_minimized);
         raw["dynamic_icon"] = json!(self.dynamic_icon);
@@ -454,6 +465,8 @@ mod tests {
         s.metrics[CpuLoad].panel = false;
         s.metrics[CpuPower].tray = true;
         s.fahrenheit = true;
+        s.city = city(" Río Cuarto\n");
+        assert_eq!(s.city, "Río Cuarto");
         s.interval_ms = 500;
         s.save(&path).unwrap();
         let loaded = Settings::load(&path).unwrap();

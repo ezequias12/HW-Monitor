@@ -346,6 +346,7 @@ mod tests {
     use crate::{
         metrics::{Metric, Reading},
         settings::Settings,
+        sources::Live,
         state::State,
         widgets::value::Clock,
     };
@@ -358,6 +359,7 @@ mod tests {
         let data = Data {
             state: &state,
             settings: &Settings::default(),
+            live: &Live::default(),
             clock: Clock {
                 year: 2026,
                 month: 12,

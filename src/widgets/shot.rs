@@ -9,12 +9,19 @@ use super::{
 use crate::{
     metrics::{Kind, Metric, Reading, Section},
     settings::Settings,
+    sources::{
+        Live,
+        music::{Cover, Music},
+        spectrum::Spectrum,
+        weather::{Day, Report, Weather},
+    },
     state::State,
 };
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     collections::BTreeMap,
     path::Path,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -75,6 +82,7 @@ fn render(
         &Data {
             state: &state,
             settings: &Settings::default(),
+            live: &live(),
             clock: CLOCK,
             now: Instant::now(),
         },
@@ -107,6 +115,60 @@ const CLOCK: Clock = Clock {
     second: 36,
     millisecond: 0,
 };
+
+/// Something that plays and a cloudy day.
+fn live() -> Live {
+    let mut spectrum = Spectrum {
+        loudness: 0.62,
+        ..Spectrum::default()
+    };
+    for (i, band) in spectrum.bands.iter_mut().enumerate() {
+        let t = i as f32;
+        let wave = 0.55 + 0.3 * (t / 2.3).sin() + 0.15 * (t * 1.9).cos();
+        *band = (wave * (1. - t / 110.)).clamp(0.02, 1.);
+    }
+    let day = |max, min, rain, code, weekday| Day {
+        max,
+        min,
+        rain,
+        code,
+        weekday,
+    };
+    Live {
+        music: Music {
+            title: "Canción de ejemplo".into(),
+            artist: "Artista".into(),
+            album: "Álbum".into(),
+            playing: true,
+            position: 83.,
+            length: 227.,
+            cover: Some(Arc::new(Cover {
+                id: 0,
+                data: include_bytes!("../../assets/cover.png").into(),
+            })),
+        },
+        spectrum,
+        weather: Weather {
+            report: Some(Report {
+                city: "Córdoba".into(),
+                temp: 24.3,
+                feels: 25.1,
+                humidity: 58.,
+                wind: 14.,
+                code: 2,
+                day: true,
+                days: [
+                    day(29., 17., 10., 2, 2),
+                    day(31., 19., 5., 0, 3),
+                    day(26., 18., 80., 95, 4),
+                    day(22., 14., 45., 61, 5),
+                ],
+                time: "10:00".into(),
+            }),
+            problem: String::new(),
+        },
+    }
+}
 
 /// Believable readings and a minute of history, always the same.
 fn sample() -> State {

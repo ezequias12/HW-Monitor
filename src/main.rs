@@ -12,6 +12,7 @@ mod popup;
 mod sensors;
 mod settings;
 mod shell;
+mod sources;
 mod startup;
 mod state;
 mod tray;

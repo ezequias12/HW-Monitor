@@ -171,7 +171,7 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 
 ### F5. Fuentes nuevas
 
-- [ ] 5.1 **O** Contrato de `sources/`: arranque, parada y errores
+- [x] 5.1 **O** Contrato de `sources/`: arranque, parada y errores
 - [ ] 5.2 **M** Música
 - [ ] 5.3 **O** Captura de audio
 - [ ] 5.4 **L** Espectro por bandas. Cálculo puro

@@ -16,6 +16,7 @@ use crate::{
     files,
     metrics::Table,
     settings::{Layer, Settings, Widget, valid_skin},
+    sources::{Live, Source, Wanted},
     state::State,
 };
 use motion::Motion;
@@ -67,6 +68,8 @@ struct Open {
     /// What can be clicked now, in the order it is drawn.
     clicks: Vec<(Area, Click)>,
     motion: Motion,
+    /// What the skin shows besides metrics.
+    sources: Wanted,
     /// The window no longer matches `figures`.
     stale: bool,
 }
@@ -129,6 +132,7 @@ impl Open {
             figures: Vec::new(),
             clicks: Vec::new(),
             motion: Motion::default(),
+            sources: Wanted::default(),
             stale: true,
         };
         open.load();
@@ -138,6 +142,7 @@ impl Open {
     fn load(&mut self) {
         match Skin::load(&self.dir, &self.config.vars) {
             Ok(skin) => {
+                self.sources = skin.sources();
                 self.skin = Some(skin);
                 self.error = None;
                 // The meters may be others.
@@ -266,6 +271,17 @@ impl Widgets {
             wanted[metric] = true;
         }
         wanted
+    }
+
+    /// The same for music, sound and weather.
+    pub fn sources(&self) -> Wanted {
+        let open = self.open.iter().filter(|o| !self.hidden(o));
+        open.map(|o| o.sources).fold(Wanted::default(), Wanted::or)
+    }
+
+    /// Something in full screen would be under it.
+    fn hidden(&self, open: &Open) -> bool {
+        open.config.layer == Layer::Top && self.covered.as_ref() == Some(&open.monitor)
     }
 
     pub fn editing(&self) -> bool {
@@ -416,12 +432,12 @@ impl Widgets {
     }
 
     /// Recomputes every widget and repaints those that look different.
-    pub fn update(&mut self, state: &State, settings: &Settings) {
+    pub fn update(&mut self, state: &State, settings: &Settings, live: &Live) {
         if self.open.is_empty() {
             return;
         }
         self.restack();
-        self.build(state, settings, |_| true);
+        self.build(state, settings, live, |_| true);
     }
 
     /// Something is on its way to a new value: call `advance` soon.
@@ -429,15 +445,30 @@ impl Widgets {
         self.open.iter().any(|o| o.motion.moving())
     }
 
-    /// Draws the next step of what is moving.
-    pub fn advance(&mut self, state: &State, settings: &Settings) {
-        self.build(state, settings, |open| open.motion.moving());
+    /// Draws the next step of what is moving, and what uses this source.
+    pub fn advance(
+        &mut self,
+        state: &State,
+        settings: &Settings,
+        live: &Live,
+        source: Option<Source>,
+    ) {
+        self.build(state, settings, live, |open| {
+            open.motion.moving() || source.is_some_and(|s| open.sources.has(s))
+        });
     }
 
-    fn build(&mut self, state: &State, settings: &Settings, which: impl Fn(&Open) -> bool) {
+    fn build(
+        &mut self,
+        state: &State,
+        settings: &Settings,
+        live: &Live,
+        which: impl Fn(&Open) -> bool,
+    ) {
         let data = Data {
             state,
             settings,
+            live,
             clock: Clock::now(),
             now: self.sampled.unwrap_or_else(Instant::now),
         };
@@ -724,6 +755,7 @@ mod tests {
         open.clicks = open.clicks(&Data {
             state: &State::new(),
             settings: &Settings::default(),
+            live: &Live::default(),
             clock: Clock::now(),
             now: Instant::now(),
         });

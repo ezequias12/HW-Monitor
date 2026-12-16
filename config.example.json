@@ -118,6 +118,7 @@
   "start_minimized": true,
   "start_with_windows": false,
   "temperature_unit": "C",
+  "weather_city": "",
   "thresholds": {
     "load": [
       70.0,

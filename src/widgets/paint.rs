@@ -78,8 +78,10 @@ use windows::{
             },
             Imaging::{
                 CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_ContainerFormatPng,
-                GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapCacheOnLoad,
-                WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnLoad,
+                GUID_WICPixelFormat32bppPBGRA, IWICBitmapDecoder, IWICBitmapSource,
+                IWICImagingFactory, WICBitmapCacheOnLoad, WICBitmapDitherTypeNone,
+                WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
+                WICDecodeMetadataCacheOnLoad,
             },
         },
         System::Com::{
@@ -106,6 +108,8 @@ const BITMAP: D2D1_BITMAP_PROPERTIES1 = D2D1_BITMAP_PROPERTIES1 {
 };
 /// Longest side of an image, in pixels.
 const MAX_IMAGE: u32 = 4096;
+/// Longest side of the image of a player once it is in memory.
+const MAX_COVER: u32 = 512;
 /// Side of the warning shown instead of a broken image without a size.
 const BROKEN: f32 = 32.;
 
@@ -262,6 +266,8 @@ pub struct Painter {
     /// By path. The ones that cannot be read are kept as `None`, so that the
     /// disk is not read again on every drawing.
     images: HashMap<PathBuf, Option<ID2D1Bitmap1>>,
+    /// The last one of the player, by its number. `None` if it is not valid.
+    cover: Option<(u64, Option<ID2D1Bitmap1>)>,
     /// Typefaces of the skins, by their list of files.
     collections: HashMap<Vec<PathBuf>, Option<IDWriteFontCollection1>>,
 }
@@ -327,6 +333,7 @@ impl Painter {
                 stroke,
                 flat,
                 images: HashMap::new(),
+                cover: None,
                 collections: HashMap::new(),
             })
         }
@@ -341,6 +348,7 @@ impl Painter {
     /// Drops images and typefaces, so that they are read from disk again.
     pub fn forget(&mut self) {
         self.images.clear();
+        self.cover = None;
         self.collections.clear();
     }
 
@@ -427,6 +435,11 @@ impl Painter {
                     if !self.images.contains_key(file) {
                         let image = self.load(file).ok();
                         self.images.insert(file.clone(), image);
+                    }
+                }
+                Figure::Cover { cover, .. } => {
+                    if self.cover.as_ref().is_none_or(|(id, _)| *id != cover.id) {
+                        self.cover = Some((cover.id, self.load_cover(&cover.data).ok()));
                     }
                 }
                 Figure::Styled { figures, .. } => self.load_all(figures),
@@ -576,7 +589,7 @@ impl Painter {
                     ..*area
                 }
             }
-            Figure::Image { area, .. } => *area,
+            Figure::Image { area, .. } | Figure::Cover { area, .. } => *area,
             Figure::Styled { figures, look } => {
                 for figure in figures {
                     children.push(self.prepare(figure, skin)?);
@@ -875,7 +888,30 @@ impl Painter {
                     file,
                     opacity,
                     fit,
-                } => self.image(area, file, *opacity, *fit),
+                } => match self.images.get(file).and_then(Option::as_ref) {
+                    Some(image) => self.image(area, image, *opacity, *fit),
+                    None => {
+                        let side = |v| {
+                            if area.w > 0. && area.h > 0. {
+                                v
+                            } else {
+                                BROKEN
+                            }
+                        };
+                        let area = Area {
+                            w: side(area.w),
+                            h: side(area.h),
+                            ..*area
+                        };
+                        self.shape(&area, 0., None, Some((CRITICAL.into(), 1.)))
+                    }
+                },
+                Figure::Cover {
+                    area, opacity, fit, ..
+                } => match &self.cover {
+                    Some((_, Some(image))) => self.image(area, image, *opacity, *fit),
+                    _ => Ok(()),
+                },
                 Figure::Styled { look, .. } if item.layers.is_empty() => {
                     self.clipped(&item.children, look)
                 }
@@ -1095,20 +1131,17 @@ impl Painter {
         }
     }
 
-    unsafe fn image(&self, area: &Area, file: &Path, opacity: f32, fit: Fit) -> Result<()> {
+    unsafe fn image(
+        &self,
+        area: &Area,
+        image: &ID2D1Bitmap1,
+        opacity: f32,
+        fit: Fit,
+    ) -> Result<()> {
         let sized = area.w > 0. && area.h > 0.;
         // SAFETY: called between BeginDraw and EndDraw, with live resources. The
         // rectangles outlive the call that reads them.
         unsafe {
-            let Some(image) = self.images.get(file).and_then(Option::as_ref) else {
-                let side = |v| if sized { v } else { BROKEN };
-                let area = Area {
-                    w: side(area.w),
-                    h: side(area.h),
-                    ..*area
-                };
-                return self.shape(&area, 0., None, Some((CRITICAL.into(), 1.)));
-            };
             let size = image.GetSize();
             let (mut to, mut from) = (
                 *area,
@@ -1288,6 +1321,39 @@ impl Painter {
                 GENERIC_READ,
                 WICDecodeMetadataCacheOnLoad,
             )?;
+            self.decode(&wic, &decoder, None)
+        }
+    }
+
+    /// The same for an image that is already in memory. It is made smaller,
+    /// because players may send enormous ones.
+    fn load_cover(&self, data: &[u8]) -> Result<ID2D1Bitmap1> {
+        // SAFETY: as in `load`. The stream reads `data`, and everything that
+        // uses it is gone when this returns.
+        unsafe {
+            let wic: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let stream = wic.CreateStream()?;
+            stream.InitializeFromMemory(data)?;
+            let decoder = wic.CreateDecoderFromStream(
+                &stream,
+                std::ptr::null(),
+                WICDecodeMetadataCacheOnLoad,
+            )?;
+            self.decode(&wic, &decoder, Some(MAX_COVER))
+        }
+    }
+
+    /// `most` is the longest side that is kept.
+    unsafe fn decode(
+        &self,
+        wic: &IWICImagingFactory,
+        decoder: &IWICBitmapDecoder,
+        most: Option<u32>,
+    ) -> Result<ID2D1Bitmap1> {
+        // SAFETY: called with live objects, and every argument outlives the call
+        // that reads it.
+        unsafe {
             // The extension says nothing about the content, and Windows may have
             // codecs for many other formats.
             let format = decoder.GetContainerFormat()?;
@@ -1300,9 +1366,16 @@ impl Painter {
             if w.max(h) > MAX_IMAGE {
                 return Err(WINCODEC_ERR_IMAGESIZEOUTOFRANGE.into());
             }
+            let mut source: IWICBitmapSource = frame.cast()?;
+            if let Some(most) = most.filter(|most| w.max(h) > *most) {
+                let scaler = wic.CreateBitmapScaler()?;
+                let side = |v: u32| (v * most / w.max(h)).max(1);
+                scaler.Initialize(&source, side(w), side(h), WICBitmapInterpolationModeFant)?;
+                source = scaler.cast()?;
+            }
             let converter = wic.CreateFormatConverter()?;
             converter.Initialize(
-                &frame,
+                &source,
                 &GUID_WICPixelFormat32bppPBGRA,
                 WICBitmapDitherTypeNone,
                 None,
@@ -1769,6 +1842,43 @@ mod tests {
 
     /// Premultiplied BGRA of the warning.
     const WARNING: [u8; 4] = [105, 99, 255, 255];
+
+    #[test]
+    fn covers_are_decoded_once_and_bad_ones_are_not_seen() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        let green = image::Rgba([0, 255, 0, 255]);
+        image::RgbaImage::from_pixel(1024, 512, green)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let area = Area {
+            x: 0.,
+            y: 0.,
+            w: 8.,
+            h: 8.,
+        };
+        let figure = |id, data: &[u8]| Figure::Cover {
+            area,
+            cover: std::sync::Arc::new(crate::sources::music::Cover {
+                id,
+                data: data.into(),
+            }),
+            opacity: 1.,
+            fit: Fit::Cover,
+        };
+        let mut painter = Painter::new().unwrap();
+        let mut surface = painter.surface((8, 8)).unwrap();
+        let mut draw = |figure: Figure| {
+            painter.draw(&mut surface, 1., &[figure], &[]).unwrap();
+            let size = painter.cover.as_ref().and_then(|(_, image)| image.clone());
+            // SAFETY: no pointers involved.
+            let size = size.map(|image| unsafe { image.GetPixelSize() });
+            let pixel = surface.canvas().pixels()[..4].to_vec();
+            (size.map(|s| (s.width, s.height)), pixel)
+        };
+        let good = figure(1, png.get_ref());
+        assert_eq!(draw(good), (Some((512, 256)), vec![0, 255, 0, 255]));
+        assert_eq!(draw(figure(2, b"no")), (None, vec![0; 4]));
+    }
 
     #[test]
     fn unreadable_images_show_a_red_border() {

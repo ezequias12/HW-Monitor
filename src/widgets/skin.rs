@@ -6,7 +6,11 @@ use super::{
     scene::{Align, Area, Font, Gradient, Look, MAX_STOPS, Rgba, Shadow},
     value::{Data, Key, Template},
 };
-use crate::{files::linked, metrics::Metric};
+use crate::{
+    files::linked,
+    metrics::Metric,
+    sources::{Source, Wanted, spectrum::BANDS},
+};
 use std::{
     collections::BTreeMap,
     fs,
@@ -178,6 +182,15 @@ pub enum Shape {
         opacity: f32,
         fit: Fit,
     },
+    /// Bars with the sound of this moment.
+    Spectrum {
+        bars: u16,
+        gap: f32,
+        color: Ink,
+        radius: f32,
+    },
+    /// The image of the music that is playing.
+    Cover { opacity: f32, fit: Fit },
     Ring {
         source: Gauge,
         width: f32,
@@ -216,21 +229,42 @@ pub enum Shape {
 impl Skin {
     /// Metrics that have to be read while this skin is on screen.
     pub fn metrics(&self) -> impl Iterator<Item = Metric> + '_ {
-        let ink = |ink: &Ink| match ink {
-            Ink::Level(metric, _) => Some(*metric),
-            Ink::Fixed(_) | Ink::Blend(_) => None,
-        };
-        let key = |key: Key| match key {
+        self.keys().filter_map(|key| match key {
             Key::Metric(metric) => Some(metric),
             _ => None,
+        })
+    }
+
+    /// The same for the rest of the sources.
+    pub fn sources(&self) -> Wanted {
+        let mut wanted = Wanted::default();
+        for key in self.keys() {
+            if let Key::Live(key) = key {
+                wanted.add(key.source());
+            }
+        }
+        for meter in &self.meters {
+            match meter.shape {
+                Shape::Spectrum { .. } => wanted.add(Source::Audio),
+                Shape::Cover { .. } => wanted.add(Source::Music),
+                _ => {}
+            }
+        }
+        wanted
+    }
+
+    fn keys(&self) -> impl Iterator<Item = Key> + '_ {
+        let ink = |ink: &Ink| match ink {
+            Ink::Level(metric, _) => Some(Key::Metric(*metric)),
+            Ink::Fixed(_) | Ink::Blend(_) => None,
         };
         self.meters.iter().flat_map(move |meter| {
             let mut list = Vec::new();
             let show = meter.show.iter().flat_map(Expr::keys);
-            list.extend(show.filter_map(key));
+            list.extend(show);
             match &meter.shape {
                 Shape::Text { text, color, .. } => {
-                    list.extend(text.keys().filter_map(key));
+                    list.extend(text.keys());
                     list.extend(ink(color));
                 }
                 Shape::Box { fill, border, .. } => {
@@ -249,7 +283,7 @@ impl Skin {
                     back,
                     ..
                 } => {
-                    list.extend(source.source.keys().filter_map(key));
+                    list.extend(source.source.keys());
                     list.extend(ink(color));
                     list.extend(back.as_ref().and_then(ink));
                 }
@@ -259,17 +293,18 @@ impl Skin {
                     fill,
                     ..
                 } => {
-                    list.push(*source);
+                    list.push(Key::Metric(*source));
                     list.extend(ink(color));
                     list.extend(fill.as_ref().and_then(ink));
                 }
-                Shape::Image { .. } => {}
+                Shape::Image { .. } | Shape::Cover { .. } => {}
+                Shape::Spectrum { color, .. } => list.extend(ink(color)),
                 Shape::Histogram { source, color, .. } => {
-                    list.push(*source);
+                    list.push(Key::Metric(*source));
                     list.extend(ink(color));
                 }
                 Shape::Needle { source, hand, .. } => {
-                    list.extend(source.source.keys().filter_map(key));
+                    list.extend(source.source.keys());
                     if let Hand::Line { color, .. } = hand {
                         list.extend(ink(color));
                     }
@@ -996,6 +1031,8 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
         "bar" => (bar(&mut fields)?, true),
         "line" => (line(&mut fields)?, true),
         "image" => (image(dir, &mut fields)?, false),
+        "cover" => (cover(&mut fields)?, true),
+        "spectrum" => (spectrum(&mut fields)?, true),
         "ring" => (ring(&mut fields)?, true),
         "histogram" => (histogram(&mut fields)?, true),
         "needle" => (needle(dir, &mut fields)?, true),
@@ -1182,14 +1219,37 @@ fn image(dir: &Path, fields: &mut Fields) -> Checked<Shape> {
     Ok(Shape::Image {
         file: image_file(dir, &file.text()?).map_err(|why| file.fault(why))?,
         opacity: fields.number_or("opacity", (0., 1.), 1.)?,
-        fit: fields.choice(
-            "fit",
-            &[
-                ("contain", Fit::Contain),
-                ("cover", Fit::Cover),
-                ("fill", Fit::Fill),
-            ],
-        )?,
+        fit: fit(fields, Fit::Contain)?,
+    })
+}
+
+fn fit(fields: &mut Fields, usual: Fit) -> Checked<Fit> {
+    if fields.get("fit").is_none() {
+        return Ok(usual);
+    }
+    fields.choice(
+        "fit",
+        &[
+            ("contain", Fit::Contain),
+            ("cover", Fit::Cover),
+            ("fill", Fit::Fill),
+        ],
+    )
+}
+
+fn cover(fields: &mut Fields) -> Checked<Shape> {
+    Ok(Shape::Cover {
+        opacity: fields.number_or("opacity", (0., 1.), 1.)?,
+        fit: fit(fields, Fit::Cover)?,
+    })
+}
+
+fn spectrum(fields: &mut Fields) -> Checked<Shape> {
+    Ok(Shape::Spectrum {
+        bars: fields.whole_or("bars", (2., BANDS as f64), 32)?,
+        gap: fields.number_or("gap", LENGTH, 1.)?,
+        color: fields.ink_or_white("color")?,
+        radius: fields.number_or("radius", LENGTH, 0.)?,
     })
 }
 
@@ -2058,6 +2118,33 @@ max = "$total""#
                 start: -135.,
                 sweep: -270.,
                 round: true,
+            }
+        );
+    }
+
+    #[test]
+    fn covers_and_spectrums_are_read_with_their_defaults() {
+        assert_eq!(
+            shape("cover", ""),
+            Shape::Cover {
+                opacity: 1.,
+                fit: Fit::Cover,
+            }
+        );
+        assert_eq!(
+            shape("cover", "opacity = 0.5\nfit = 'contain'"),
+            Shape::Cover {
+                opacity: 0.5,
+                fit: Fit::Contain,
+            }
+        );
+        assert_eq!(
+            shape("spectrum", "bars = 64"),
+            Shape::Spectrum {
+                bars: 64,
+                gap: 1.,
+                color: WHITE,
+                radius: 0.,
             }
         );
     }

@@ -229,12 +229,14 @@ export component WidgetSettings inherits ScrollPane {
     in property <[string]> profiles;
     in property <string> profile;
     in property <bool> editing;
+    in property <string> city;
     in property <length> pad;
     callback skin(string, string);
     callback widget(int, string, int);
     callback variable(int, string, string);
     callback layout(string, string);
     callback edit-layout;
+    callback weather(string);
     private property <length> frame: self.width - 2 * pad;
     private property <bool> wide: frame >= 600px;
     private property <int> columns: max(1, floor((frame - 28px + 12px) / 242px));
@@ -371,6 +373,28 @@ export component WidgetSettings inherits ScrollPane {
                 Switch {
                     title: "Editar disposición"; note: "Muestra los bordes y deja mover todos";
                     checked: root.editing; toggled => { root.edit-layout(); }
+                }
+            }
+        }
+        Block {
+            title: "Clima";
+            height: 32px + weather.preferred-height + 1px;
+            weather := VerticalLayout {
+                y: 32px; height: self.preferred-height;
+                Row {
+                    title: "Ciudad";
+                    Field {
+                        x: parent.width - self.width - 12px; width: min(326px, parent.width * 0.6);
+                        value: root.city; placeholder: "Sin elegir"; hint: "Ciudad del clima";
+                        edited(text) => { root.weather(text); }
+                    }
+                }
+                VerticalLayout {
+                    padding-left: 14px; padding-right: 14px; padding-bottom: 12px;
+                    Note {
+                        wrap: word-wrap; font-size: 11px;
+                        text: "Con una ciudad y un widget de clima abierto, se consulta open-meteo.com cada media hora. Solo se envía la ciudad. Sin ciudad no hay conexión.";
+                    }
                 }
             }
         }

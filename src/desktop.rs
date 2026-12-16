@@ -5,8 +5,10 @@ use crate::{
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
     sensors::INTEL_ABSENT,
-    settings::{INTERVALS, Level, MAX_WIDGETS, Settings},
-    shell, startup,
+    settings::{self, INTERVALS, Level, MAX_WIDGETS, Settings},
+    shell,
+    sources::{Source, Sources},
+    startup,
     tray::{SkinItem, Tray, WidgetMenu},
     view::{self, Sections},
     widgets::{self, Event, Widgets, skin::Click, value::Clock},
@@ -56,6 +58,19 @@ pub fn widgets() {
     let _ = slint::invoke_from_event_loop(|| on_ui(App::widgets_changed));
 }
 
+/// Called by the thread of a source when it has new data.
+pub fn live(source: Source) {
+    let _ = slint::invoke_from_event_loop(move || {
+        on_ui(|app| {
+            let live = app.sources.read();
+            let (state, settings) = (app.state.lock(), &app.settings);
+            app.widgets.advance(&state, settings, &live, Some(source));
+            drop(state);
+            animate(&app.widgets, &app.frame);
+        })
+    });
+}
+
 /// Runs something while the app is borrowed, as Windows does when it calls a
 /// window procedure from inside one of our own calls.
 #[cfg(test)]
@@ -83,6 +98,8 @@ struct App {
     tray: Option<Tray>,
     panel: Option<Open>,
     widgets: Widgets,
+    /// Music, sound and weather.
+    sources: Sources,
     /// Metrics last requested for the widgets.
     demand: Table<bool>,
     /// Fires at every second while there are widgets: clocks advance and
@@ -110,6 +127,7 @@ impl App {
             tray: None,
             panel: None,
             widgets: Widgets::new(config.with_file_name("skins")),
+            sources: Sources::new(config.with_file_name("weather.json")),
             demand: Table::filled(false),
             second: Timer::default(),
             frame: Timer::default(),
@@ -146,7 +164,8 @@ impl App {
             tray.update(level, self.paused);
         }
         let state = self.state.lock();
-        self.widgets.update(&state, &self.settings);
+        self.widgets
+            .update(&state, &self.settings, &self.sources.read());
         if let Some(hover) = &mut self.hover {
             hover.update(&state, &self.settings, self.paused);
         }
@@ -370,7 +389,11 @@ impl App {
             self.demand = wanted.clone();
             let _ = self.worker.send(Request::Widgets(wanted));
         }
-        self.widgets.update(&self.state.lock(), &self.settings);
+        self.sources
+            .want(self.widgets.sources(), &self.settings.city);
+        let live = self.sources.read();
+        self.widgets
+            .update(&self.state.lock(), &self.settings, &live);
         animate(&self.widgets, &self.frame);
         if self.widgets.is_empty() {
             self.second.stop();
@@ -397,6 +420,7 @@ impl App {
             let names = self.settings.layouts.keys().map(Into::into);
             ui.set_profiles(ModelRc::new(names.collect::<VecModel<_>>()));
             ui.set_profile(self.settings.layout.as_str().into());
+            ui.set_city(self.settings.city.as_str().into());
         }
     }
 
@@ -574,7 +598,10 @@ fn animate(widgets: &Widgets, frame: &Timer) {
     if widgets.moving() {
         frame.start(TimerMode::SingleShot, Duration::from_millis(33), || {
             on_ui(|app| {
-                app.widgets.advance(&app.state.lock(), &app.settings);
+                let live = app.sources.read();
+                let state = app.state.lock();
+                app.widgets.advance(&state, &app.settings, &live, None);
+                drop(state);
                 animate(&app.widgets, &app.frame);
             })
         });
@@ -687,6 +714,10 @@ fn connect(ui: &Panel) {
     });
     ui.on_widget(|row, option, value| {
         on_ui(|app| app.change(|s| gallery::edit(&mut s.widgets, row as usize, &option, value)));
+    });
+    ui.on_weather(|city| {
+        let city = settings::city(&city);
+        on_ui(|app| app.change(|s| s.city = city));
     });
     ui.on_layout(|action, name| on_ui(|app| app.layout(&action, &name)));
     ui.on_variable(|row, name, value| {

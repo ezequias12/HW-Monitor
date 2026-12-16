@@ -3,6 +3,7 @@ use super::expr::Expr;
 use crate::{
     metrics::{Kind, Metric, Section},
     settings::Settings,
+    sources::{self, Live},
     state::State,
     view,
 };
@@ -12,7 +13,7 @@ use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetL
 const MISSING: &str = "N/D";
 
 /// From Sunday, like `Clock::weekday`.
-const WEEKDAYS: [&str; 7] = [
+pub const WEEKDAYS: [&str; 7] = [
     "domingo",
     "lunes",
     "martes",
@@ -59,6 +60,8 @@ pub enum Key {
     /// Hardware model behind a section.
     Name(Section),
     Time(Time),
+    /// Music, sound or weather.
+    Live(sources::Key),
 }
 
 impl Key {
@@ -80,7 +83,10 @@ impl Key {
             "time.month_short" => Self::Time(Time::MonthShort),
             "time.month_number" => Self::Time(Time::MonthNumber),
             "time.year" => Self::Time(Time::Year),
-            _ => Self::Metric(Metric::ALL.iter().copied().find(|m| m.key() == name)?),
+            _ => match sources::Key::parse(name) {
+                Some(key) => Self::Live(key),
+                None => Self::Metric(Metric::ALL.iter().copied().find(|m| m.key() == name)?),
+            },
         })
     }
 
@@ -91,6 +97,7 @@ impl Key {
         let numeric = match key {
             Self::Metric(metric) => metric.kind() != Kind::Text,
             Self::Name(_) => false,
+            Self::Live(key) => key.numeric(),
             Self::Time(time) => !matches!(
                 time,
                 Time::AmPm | Time::Weekday | Time::WeekdayShort | Time::Month | Time::MonthShort
@@ -112,6 +119,7 @@ impl Key {
         match self {
             Self::Metric(m) => data.state.readings[m].number(),
             Self::Name(_) => None,
+            Self::Live(key) => key.number(data.live),
             Self::Time(time) => match time {
                 Time::Hour => Some(with_fraction(c.hour, c.minute)),
                 Time::Hour12 => Some(with_fraction(c.hour % 12, c.minute)),
@@ -139,6 +147,7 @@ impl Key {
             Self::Time(Time::Second | Time::Minute) => Some((0., 60.)),
             Self::Time(Time::Hour) => Some((0., 24.)),
             Self::Time(Time::Hour12) => Some((0., 12.)),
+            Self::Live(key) => key.range(),
             _ => None,
         }
     }
@@ -154,6 +163,12 @@ impl Key {
                 name => name.into(),
             },
             Self::Time(time) => time.text(&data.clock),
+            Self::Live(key) => {
+                let (value, unit) = key
+                    .text(data.live, data.settings.fahrenheit)
+                    .unwrap_or_else(|| (MISSING.into(), String::new()));
+                return (value, unit, String::new());
+            }
         };
         (value, String::new(), String::new())
     }
@@ -222,6 +237,7 @@ impl Clock {
 pub struct Data<'a> {
     pub state: &'a State,
     pub settings: &'a Settings,
+    pub live: &'a Live,
     pub clock: Clock,
     pub now: Instant,
 }
@@ -437,6 +453,7 @@ mod tests {
         run(&Data {
             state,
             settings: &Settings::default(),
+            live: &Live::default(),
             clock,
             now: Instant::now(),
         })
