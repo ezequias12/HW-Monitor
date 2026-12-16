@@ -175,8 +175,8 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 - [x] 5.2 **M** Música
 - [ ] 5.3 **O** Captura de audio
 - [x] 5.4 **L** Espectro por bandas. Cálculo puro
-- [ ] 5.5 **M** Clima: pedido por internet, apagado de fábrica
-- [ ] 5.6 **H** Clima: interpretar la respuesta y guardar el último dato
+- [x] 5.5 **M** Clima: pedido por internet, apagado de fábrica
+- [x] 5.6 **H** Clima: interpretar la respuesta y guardar el último dato
 - [ ] 5.7 **O** Skins Reproductor, Espectro y Clima
 
 ### F6. Adaptar skins de Rainmeter

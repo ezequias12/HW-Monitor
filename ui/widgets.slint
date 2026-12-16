@@ -385,7 +385,7 @@ export component WidgetSettings inherits ScrollPane {
                     title: "Ciudad";
                     Field {
                         x: parent.width - self.width - 12px; width: min(326px, parent.width * 0.6);
-                        value: root.city; placeholder: "Sin elegir"; hint: "Ciudad del clima";
+                        value: root.city; placeholder: "Córdoba, Argentina"; hint: "Ciudad del clima";
                         edited(text) => { root.weather(text); }
                     }
                 }

@@ -4,6 +4,7 @@ pub mod audio;
 pub mod music;
 pub mod spectrum;
 pub mod weather;
+mod web;
 
 use crate::desktop;
 use music::Music;
