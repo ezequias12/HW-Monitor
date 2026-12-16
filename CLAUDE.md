@@ -128,7 +128,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 **v1.0.0 (16/12/2026) es la línea base**, en `main`. Incluye F1 a F5 y 7.3, con el visto bueno visual del usuario. F6 espera las skins que elija. Queda:
 
-- **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa, segundo monitor y licencia.
+- **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa y segundo monitor.
 - **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
 - **7.2:** skins a 125 % y 150 % y panel a 150 % revisados con capturas. Falta en un monitor real con esa escala.
 
@@ -204,4 +204,4 @@ Se repite por cada skin que pase el usuario.
 - [ ] 7.1 **L** Medición de 24 h: memoria y recursos gráficos
 - [ ] 7.2 **O** Escalas de 125 % y 150 %, dos monitores
 - [x] 7.3 **H** README y guía de skins
-- [ ] 7.4 **O** Licencia del repositorio, a decidir por el usuario. v1.0.0 se publicó solo con el código; los ejecutables, después de elegir la licencia
+- [ ] 7.4 **O** Licencia MIT, elegida por el usuario. v1.0.0 se publicó solo con el código; faltan los ejecutables

@@ -115,6 +115,8 @@ ui/                interfaz Slint
 helper/            lector con privilegios y su protocolo
 ```
 
-## Licencias de terceros
+## Licencia
+
+[MIT](LICENSE). Los componentes de terceros conservan la suya:
 
 Slint (licencia royalty-free, atribución en Configuración > Acerca de), Geist Mono (`ui/fonts/OFL.txt`), íconos Lucide y Feather (`ui/icons/LICENSE.txt`), módulos de PawnIO (LGPL-2.1, `helper/modules/COPYING`). Datos del clima de [Open-Meteo](https://open-meteo.com) (CC BY 4.0, gratis para uso no comercial).

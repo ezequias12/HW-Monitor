@@ -4,6 +4,7 @@ members = ["helper"]
 [package]
 name = "hw-monitor"
 version = "1.0.0"
+license = "MIT"
 edition = "2024"
 description = "Real-time CPU, GPU and RAM monitor for the Windows tray"
 publish = false

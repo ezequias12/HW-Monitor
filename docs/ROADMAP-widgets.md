@@ -248,7 +248,7 @@ El flujo cuando veas una que te guste:
 - [ ] Prueba de 24 h: memoria estable y sin recursos gráficos perdidos.
 - [ ] Pruebas con escalas de 125 % y 150 %, y con dos monitores si hay uno disponible.
 - [x] README, capturas y guía para crear una skin.
-- [ ] Elegir licencia para el repositorio. Hoy no tiene.
+- [x] Elegir licencia para el repositorio: MIT.
 - [ ] Publicar una versión con los ejecutables y las skins.
 
 ## 6. Equivalencias con Rainmeter

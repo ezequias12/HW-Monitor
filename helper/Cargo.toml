@@ -1,6 +1,7 @@
 [package]
 name = "hw-sensors"
 version = "1.0.0"
+license = "MIT"
 edition = "2024"
 description = "Elevated read-only sensor helper for HW Monitor"
 publish = false

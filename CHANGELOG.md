@@ -2,6 +2,10 @@
 
 Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
+## Sin publicar
+
+- Licencia MIT.
+
 ## [1.0.0] - 2026-12-16
 
 Primera versión publicada, línea base del proyecto.
