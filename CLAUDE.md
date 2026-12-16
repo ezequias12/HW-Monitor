@@ -119,7 +119,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. **Sigue F2.**
+F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 terminada en `widgets/f2`. **Sigue F3.**
 
 ### F1. Ventana de escritorio
 
@@ -135,18 +135,18 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 
 ### F2. Motor de skins
 
-- [ ] 2.1 **O** Cerrar el formato y los tipos de `skin.rs` y `scene.rs`
-- [ ] 2.2 **M** `skin.rs`: lectura y validación de TOML, errores con línea
-- [ ] 2.3 **H** `view.rs`: separar los puntos de `curve` sin cambiar su resultado
-- [ ] 2.4 **L** `value.rs`: datos, formatos, hora y fecha en español
-- [ ] 2.5 **O** `worker.rs`: métricas pedidas por widgets abiertos
-- [ ] 2.6 **M** `scene.rs`: resolver figuras y detectar cambios
-- [ ] 2.7 **M** `paint.rs`: `text`, `box`, `bar`, `line`, `image` y fuentes de la skin
-- [ ] 2.8 **L** Recarga al guardar, como `App::reload`
-- [ ] 2.9 **L** `--skin-check` y `--skin-shot`
-- [ ] 2.10 **H** `tray.rs`: submenú Widgets
-- [ ] 2.11 **O** Skins Reloj, Sistema y Red
-- [ ] 2.12 **O** Medir RAM y CPU contra los límites del roadmap
+- [x] 2.1 **O** Cerrar el formato y los tipos de `skin.rs` y `scene.rs`
+- [x] 2.2 **M** `skin.rs`: lectura y validación de TOML, errores con línea
+- [x] 2.3 **H** `view.rs`: separar los puntos de `curve` sin cambiar su resultado
+- [x] 2.4 **L** `value.rs`: datos, formatos, hora y fecha en español
+- [x] 2.5 **O** `worker.rs`: métricas pedidas por widgets abiertos
+- [x] 2.6 **M** `scene.rs`: resolver figuras y detectar cambios
+- [x] 2.7 **M** `paint.rs`: `text`, `box`, `bar`, `line`, `image` y fuentes de la skin
+- [x] 2.8 **L** Recarga al guardar, como `App::reload`
+- [x] 2.9 **L** `--skin-check` y `--skin-shot`
+- [x] 2.10 **H** `tray.rs`: submenú Widgets
+- [x] 2.11 **O** Skins Reloj, Sistema y Red
+- [x] 2.12 **O** Medir RAM y CPU contra los límites del roadmap
 
 ### F3. Manejo desde la app
 
