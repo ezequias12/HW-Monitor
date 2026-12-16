@@ -1,13 +1,11 @@
 //! `skin.toml`: reading and validation. A skin is data, never code. The format
 //! is described in `docs/formato-skin.md`.
 use super::{
+    expr::Expr,
     scene::{Align, Area, Font, Gradient, Look, MAX_STOPS, Rgba, Shadow},
-    value::{Key, Template, Time},
+    value::{Data, Key, Template},
 };
-use crate::{
-    files::linked,
-    metrics::{Kind, Metric},
-};
+use crate::{files::linked, metrics::Metric};
 use std::{
     collections::BTreeMap,
     fs,
@@ -63,6 +61,18 @@ pub struct Meter {
     pub shape: Shape,
     pub look: Look,
     pub click: Option<Click>,
+    /// Without one the meter is always drawn.
+    pub show: Option<Expr>,
+}
+
+impl Meter {
+    /// A condition whose data is missing hides the meter.
+    pub fn shown(&self, data: &Data) -> bool {
+        match &self.show {
+            Some(show) => show.value(data).is_some_and(|v| v != 0.),
+            None => true,
+        }
+    }
 }
 
 /// What a click on a meter does. A skin can only choose from this list.
@@ -102,9 +112,9 @@ pub enum Fit {
 }
 
 /// A number and the values that mean empty and full.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Gauge {
-    pub key: Key,
+    pub source: Expr,
     pub min: f64,
     pub max: f64,
 }
@@ -156,6 +166,8 @@ impl Skin {
         };
         self.meters.iter().flat_map(move |meter| {
             let mut list = Vec::new();
+            let show = meter.show.iter().flat_map(Expr::keys);
+            list.extend(show.filter_map(key));
             match &meter.shape {
                 Shape::Text { text, color, .. } => {
                     list.extend(text.keys().filter_map(key));
@@ -171,7 +183,7 @@ impl Skin {
                     back,
                     ..
                 } => {
-                    list.extend(key(source.key));
+                    list.extend(source.source.keys().filter_map(key));
                     list.extend(ink(color));
                     list.extend(back.as_ref().and_then(ink));
                 }
@@ -677,24 +689,22 @@ impl<'a> Field<'a> {
         })
     }
 
-    /// The name of a datum that is a number.
-    fn numeric(&self) -> Checked<Key> {
-        let name = self.text()?;
-        let key =
-            Key::parse(&name).ok_or_else(|| self.fault(format!("dato desconocido `{name}`")))?;
-        let numeric = match key {
-            Key::Metric(metric) => metric.kind() != Kind::Text,
-            Key::Name(_) => false,
-            Key::Time(time) => !matches!(
-                time,
-                Time::AmPm | Time::Weekday | Time::WeekdayShort | Time::Month | Time::MonthShort
-            ),
-        };
-        if numeric {
-            Ok(key)
-        } else {
-            Err(self.fault(format!("`{name}` no es un dato numérico")))
+    /// `text` is the one of this field, or a part of it.
+    fn calculation(&self, text: &str) -> Checked<Expr> {
+        Expr::parse(text).map_err(|why| self.fault(why))
+    }
+
+    /// The name of a datum or, after a `=`, a calculation. Only the former
+    /// returns its key, even if the calculation is nothing else than a datum.
+    fn source(&self) -> Checked<(Expr, Option<Key>)> {
+        let text = self.text()?;
+        if let Some(calculation) = text.strip_prefix('=') {
+            return Ok((self.calculation(calculation)?, None));
         }
+        let key = Key::numeric(&text).map_err(|why| self.fault(why))?;
+        let expr = Expr::from(key);
+        let key = expr.key();
+        Ok((expr, key))
     }
 }
 
@@ -906,12 +916,17 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
         Some(field) => Some(field.click()?),
         None => None,
     };
+    let show = match fields.get("show") {
+        Some(field) => Some(field.calculation(&field.text()?)?),
+        None => None,
+    };
     fields.finish()?;
     Ok(Meter {
         area: Area { x, y, w, h },
         shape,
         look,
         click,
+        show,
     })
 }
 
@@ -1010,8 +1025,8 @@ fn bar(fields: &mut Fields) -> Checked<Shape> {
 
 fn gauge(fields: &mut Fields) -> Checked<Gauge> {
     let source = fields.required("source")?;
-    let key = source.numeric()?;
-    let range = key.range();
+    let (expr, key) = source.source()?;
+    let range = key.and_then(Key::range);
     let (low, high) = (fields.get("min"), fields.get("max"));
     let min = match low {
         Some(field) => field.number()?,
@@ -1038,12 +1053,16 @@ fn gauge(fields: &mut Fields) -> Checked<Gauge> {
         let why = "`min` tiene que ser menor que `max`";
         return Err(culprit.unwrap_or(source).fault(why));
     }
-    Ok(Gauge { key, min, max })
+    Ok(Gauge {
+        source: expr,
+        min,
+        max,
+    })
 }
 
 fn line(fields: &mut Fields) -> Checked<Shape> {
     let source = fields.required("source")?;
-    let Key::Metric(metric) = source.numeric()? else {
+    let (_, Some(Key::Metric(metric))) = source.source()? else {
         return Err(source.fault("`source` tiene que ser una métrica"));
     };
     Ok(Shape::Line {
@@ -1168,6 +1187,7 @@ color = "level:cpu.temp $soft"
             meters: vec![
                 Meter {
                     click: None,
+                    show: None,
                     look: Look::default(),
                     area: area(0., 0., 260., 120.),
                     shape: Shape::Box {
@@ -1178,6 +1198,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    show: None,
                     look: Look::default(),
                     area: area(16., 34., 0., 0.),
                     shape: Shape::Text {
@@ -1190,6 +1211,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    show: None,
                     look: Look::default(),
                     area: area(244., 12.5, 0., 0.),
                     shape: Shape::Text {
@@ -1202,11 +1224,12 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    show: None,
                     look: Look::default(),
                     area: area(16., 80., 228., 6.),
                     shape: Shape::Bar {
                         source: Gauge {
-                            key: Key::Metric(Metric::CpuLoad),
+                            source: Key::Metric(Metric::CpuLoad).into(),
                             min: 0.,
                             max: 100.,
                         },
@@ -1218,6 +1241,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    show: None,
                     look: Look::default(),
                     area: area(16., 90., 228., 24.),
                     shape: Shape::Line {
@@ -1239,10 +1263,10 @@ color = "level:cpu.temp $soft"
         assert_eq!(skin.vars.len(), 2);
         assert_eq!(skin.vars[1].default, "#ff8a3d");
         assert_eq!(skin.vars[1].value, "#00f");
-        let Shape::Bar { color, .. } = skin.meters[3].shape else {
+        let Shape::Bar { color, .. } = &skin.meters[3].shape else {
             panic!("expected a bar");
         };
-        assert_eq!(color, Ink::Fixed(Rgba([0, 0, 255, 255])));
+        assert_eq!(*color, Ink::Fixed(Rgba([0, 0, 255, 255])));
     }
 
     #[test]
@@ -1307,10 +1331,10 @@ max = "$total""#
         let values: Vec<_> = skin.vars.iter().map(|v| v.value.as_str()).collect();
         assert_eq!(values, ["16", "1.5", "1000"]);
         assert_eq!(skin.meters[0].area, area(16., -10., 10., 216.));
-        let Shape::Bar { source, radius, .. } = skin.meters[0].shape else {
+        let Shape::Bar { source, radius, .. } = &skin.meters[0].shape else {
             panic!("expected a bar");
         };
-        assert_eq!((source.min, source.max, radius), (0., 1000., 1.5));
+        assert_eq!((source.min, source.max, *radius), (0., 1000., 1.5));
     }
 
     fn template(text: &str, vars: &[(&str, &str)]) -> Result<Template, String> {
@@ -1341,6 +1365,64 @@ max = "$total""#
                 Template::parse(&format!("{escaped} {{cpu.temp}}"))
             );
         }
+    }
+
+    /// A bar whose own keys begin at line 10.
+    fn bar_with(keys: &str) -> Result<Skin, String> {
+        let text = "[vars]\nlimit = 80\n[[meter]]\ntype = 'bar'\nsize = [9, 9]\n";
+        check(&format!("{HEAD}{text}{keys}"), &[])
+    }
+
+    #[test]
+    fn a_source_may_be_a_calculation() {
+        let gauge = |keys: &str| match bar_with(keys)?.meters.remove(0).shape {
+            Shape::Bar { source, .. } => Ok::<_, String>(source),
+            other => panic!("expected a bar: {other:?}"),
+        };
+        assert_eq!(
+            gauge("source = '= net.down + $limit'\nmax = 5"),
+            Ok(Gauge {
+                source: Expr::parse("net.down + 80").unwrap(),
+                min: 0.,
+                max: 5.,
+            })
+        );
+        for source in ["= net.down + net.up", "= cpu.load"] {
+            assert_eq!(
+                gauge(&format!("source = '{source}'")),
+                Err(format!(
+                    "skin.toml:7: falta `max`: `{source}` no tiene una escala natural"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn any_meter_may_have_a_condition() {
+        let skin = bar_with("source = 'cpu.load'\nshow = 'cpu.temp > $limit'").unwrap();
+        assert_eq!(skin.meters[0].show, Expr::parse("cpu.temp > 80").ok());
+        assert_eq!(
+            bar_with("source = 'cpu.load'\nshow = 'cpu.temp > $limit)'").unwrap_err(),
+            "skin.toml:11: valor inválido en la variable `limit`: \
+             cálculo inválido: no se esperaba `)`"
+        );
+    }
+
+    #[test]
+    fn metrics_include_those_of_the_calculations() {
+        let skin = bar_with(
+            "source = '= net.down + net.up + time.hour'\nmax = 9\nshow = 'cpu.temp > 1'\n\
+             [[meter]]\ntype = 'text'\ntext = '{= disk.read :1}'",
+        );
+        assert_eq!(
+            skin.unwrap().metrics().collect::<Vec<_>>(),
+            [
+                Metric::CpuTemp,
+                Metric::NetDown,
+                Metric::NetUp,
+                Metric::DiskRead
+            ]
+        );
     }
 
     #[test]
@@ -1526,6 +1608,31 @@ max = "$total""#
                 "source = 'cpu.load'\nmin = 100",
                 8,
                 "`min` tiene que ser menor que `max`",
+            ),
+            ("bar", "source = '= sen(1)'", 7, "función desconocida `sen`"),
+            (
+                "text",
+                "text = 'a'\nshow = '(1'",
+                8,
+                "cálculo inválido: falta cerrar un paréntesis",
+            ),
+            (
+                "text",
+                "text = 'a'\nshow = true",
+                8,
+                "`show` tiene que ser un texto",
+            ),
+            (
+                "text",
+                "text = '{= 1 +}'",
+                7,
+                "cálculo inválido: falta un valor",
+            ),
+            (
+                "line",
+                "source = '= cpu.load'",
+                7,
+                "`source` tiene que ser una métrica",
             ),
             (
                 "line",

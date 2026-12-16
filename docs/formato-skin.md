@@ -50,6 +50,7 @@ Cada `[[meter]]` es un elemento. Se dibujan en el orden del archivo. Hasta 256.
 | `at` | `[x, y]` de la esquina superior izquierda. `[0, 0]` si falta |
 | `size` | `[ancho, alto]` |
 | `click` | Qué hace un clic. Necesita `size` |
+| `show` | Condición para que se vea: `"cpu.temp > 80"`. Ver [Cálculos](#cálculos) |
 
 `click` admite `panel` (abre la app), `play`, `next` y `previous` (teclas multimedia) o una dirección que empiece con `https://`. Si dos elementos se superponen, gana el último. Windows no manda los clics que caen en puntos totalmente transparentes: para una zona cómoda, poné detrás un `box` con `fill = "#ffffff02"`.
 
@@ -90,8 +91,8 @@ Sin `size`, `at` marca el comienzo, el centro o el final del texto según `align
 
 | Clave | Valor | Si falta |
 |---|---|---|
-| `size`, `source` | Medida y dato numérico | Obligatorios |
-| `min`, `max` | Valores de los extremos | La escala natural del dato |
+| `size`, `source` | Medida y dato numérico, o un [cálculo](#cálculos) que empiece con `=` | Obligatorios |
+| `min`, `max` | Valores de los extremos | La escala natural del dato. Con un cálculo, `min` es 0 y `max` es obligatorio |
 | `color` | Color de la parte llena | `#ffffff` |
 | `back` | Color del fondo | Sin fondo |
 | `radius` | Redondeo | 0 |
@@ -99,7 +100,7 @@ Sin `size`, `at` marca el comienzo, el centro o el final del texto según `align
 
 ### `line`
 
-Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser una métrica numérica. `color` (`#ffffff`), `width` (1.5) y `fill`, un color para el área de abajo.
+Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser una métrica numérica, no un cálculo. `color` (`#ffffff`), `width` (1.5) y `fill`, un color para el área de abajo.
 
 ### `image`
 
@@ -134,6 +135,42 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `left1`, `right1`... `left9`, `right9` | Una celda de un dato con varias líneas, como `system.top_cpu` |
 
 Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour` y 0 a 12 en `time.hour12`. Los demás datos necesitan `max` en una barra.
+
+## Cálculos
+
+| Dónde | Ejemplo |
+|---|---|
+| En un texto: `{= cálculo }` o `{= cálculo :decimales}`, de 0 a 6 (0 si faltan) | `text = "{= (net.down + net.up) / 1048576 :1} MB/s"` |
+| En `source` de una barra, después de `=` | `source = "= net.down + net.up"` |
+| En `show`, sin `=`: el elemento se ve si el resultado no es 0 | `show = "cpu.temp > 80"` |
+
+Llevan números (`12`, `0.5`, con punto), datos numéricos, paréntesis y estos operadores, del que se aplica primero al último:
+
+| Operadores | Resultado |
+|---|---|
+| `-x`, `!x` | Cambio de signo y negación |
+| `*`, `/`, `%` | Producto, división y resto |
+| `+`, `-` | Suma y resta |
+| `<`, `<=`, `>`, `>=` | 1 si se cumple, 0 si no |
+| `==`, `!=` | Igual y distinto: 1 o 0 |
+| `&&` | Y: 1 o 0 |
+| `\|\|` | O: 1 o 0 |
+
+Todo lo que no es 0 vale como verdadero.
+
+| Función | Resultado |
+|---|---|
+| `min(a, b, ...)`, `max(a, b, ...)` | El menor y el mayor |
+| `round(x)`, `floor(x)`, `ceil(x)` | Redondeo al más cercano, hacia abajo y hacia arriba |
+| `abs(x)` | Sin signo |
+| `clamp(x, mínimo, máximo)` | `x` dentro de esos límites |
+| `if(condición, sí, no)` | Uno de los dos valores |
+
+Los datos entran sin la unidad del texto: la red y el disco en bytes por segundo, la memoria en porcentaje y las temperaturas siempre en °C. `time.hour`, `time.hour12` y `time.minute` traen su fracción (a las 14:30, `time.hour` es 14.5): para la hora entera, `floor(time.hour)`. A las 12, `time.hour12` vale 0.
+
+Si falta un dato o se divide por 0 no hay resultado: el texto muestra `N/D`, la barra queda vacía y el elemento con `show` no se ve. `if`, `&&` y `||` solo miran lo que necesitan: `if(0, cpu.temp, 5)` es 5 aunque falte la temperatura.
+
+Las variables también sirven: `show = "cpu.temp > $limit"`. Un cálculo admite hasta 1000 caracteres, 32 niveles de paréntesis y 256 valores y operaciones.
 
 ## Seguridad
 

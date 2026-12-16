@@ -139,7 +139,7 @@ pub const CRITICAL: Rgba = Rgba([255, 99, 105, 255]);
 /// What the skin looks like with this data.
 pub fn build(skin: &Skin, data: &Data) -> Vec<Figure> {
     let mut figures = Vec::with_capacity(skin.meters.len());
-    for meter in &skin.meters {
+    for meter in skin.meters.iter().filter(|m| m.shown(data)) {
         if meter.look == Look::default() {
             shape(meter, data, &mut figures);
             continue;
@@ -216,7 +216,7 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
             if let Some(back) = back.and_then(|ink| visible(ink, data)) {
                 figures.push(part(back, None));
             }
-            let filled = source.key.number(data).and_then(|v| {
+            let filled = source.source.value(data).and_then(|v| {
                 let t = (v - source.min) / (source.max - source.min);
                 filled(area, *direction, t.clamp(0., 1.) as f32)
             });
@@ -345,6 +345,7 @@ mod tests {
         settings::Settings,
         state::{History, State},
         widgets::{
+            expr::Expr,
             skin::{Gauge, Meter},
             value::{Clock, Key, Template},
         },
@@ -375,6 +376,7 @@ mod tests {
                     area: AREA,
                     shape,
                     click: None,
+                    show: None,
                     look: Look::default(),
                 })
                 .collect(),
@@ -383,6 +385,10 @@ mod tests {
     }
 
     fn build_at(state: &State, now: Instant, shapes: Vec<Shape>) -> Vec<Figure> {
+        build_skin(state, now, &skin(shapes))
+    }
+
+    fn build_skin(state: &State, now: Instant, skin: &Skin) -> Vec<Figure> {
         let clock = Clock {
             year: 2026,
             month: 12,
@@ -394,7 +400,7 @@ mod tests {
             millisecond: 0,
         };
         build(
-            &skin(shapes),
+            skin,
             &Data {
                 state,
                 settings: &Settings::default(),
@@ -440,7 +446,7 @@ mod tests {
     fn bar(direction: Direction) -> Shape {
         Shape::Bar {
             source: Gauge {
-                key: Key::Metric(Metric::CpuLoad),
+                source: Key::Metric(Metric::CpuLoad).into(),
                 min: 0.,
                 max: 100.,
             },
@@ -569,6 +575,41 @@ mod tests {
         for state in [loaded(100.), loaded(140.)] {
             assert_eq!(show(&state, right()), [part(BACK, None), part(WHITE, None)]);
         }
+    }
+
+    #[test]
+    fn bars_follow_a_calculation() {
+        let calculated = |text| {
+            let mut shape = bar(Direction::Right);
+            if let Shape::Bar { source, .. } = &mut shape {
+                source.source = Expr::parse(text).unwrap();
+            }
+            shape
+        };
+        assert_eq!(
+            show(&loaded(25.), calculated("cpu.load * 2")),
+            show(&loaded(50.), bar(Direction::Right))
+        );
+        assert_eq!(
+            show(&loaded(25.), calculated("cpu.load / 0")),
+            [part(BACK, None)]
+        );
+    }
+
+    #[test]
+    fn meters_are_drawn_only_while_their_condition_holds() {
+        let mut skin = skin(vec![text("a", WHITE), text("b", WHITE)]);
+        skin.meters[0].show = Some(Expr::parse("cpu.load > 80").unwrap());
+        let count = |state: &State, skin: &Skin| build_skin(state, Instant::now(), skin).len();
+        for (state, expected) in [(loaded(90.), 2), (loaded(80.), 1), (State::new(), 1)] {
+            assert_eq!(count(&state, &skin), expected);
+            // The same for the ones that are drawn apart.
+            let mut blurred = skin.clone();
+            blurred.meters[0].look.blur = 2.;
+            assert_eq!(count(&state, &blurred), expected);
+        }
+        skin.meters[0].show = Some(Expr::parse("-cpu.load").unwrap());
+        assert_eq!(count(&loaded(5.), &skin), 2);
     }
 
     #[test]

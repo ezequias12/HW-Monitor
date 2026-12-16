@@ -1,4 +1,5 @@
 //! Desktop widgets: small layered windows drawn with Direct2D.
+pub mod expr;
 pub mod menu;
 pub mod paint;
 pub mod place;
@@ -60,6 +61,8 @@ struct Open {
     /// Physical pixels per logical one, with the user's own scale included.
     scale: f32,
     figures: Vec<Figure>,
+    /// What can be clicked now, in the order it is drawn.
+    clicks: Vec<(Area, Click)>,
     /// The window no longer matches `figures`.
     stale: bool,
 }
@@ -120,6 +123,7 @@ impl Open {
             monitor: String::new(),
             scale: 1.,
             figures: Vec::new(),
+            clicks: Vec::new(),
             stale: true,
         };
         open.load();
@@ -164,10 +168,17 @@ impl Open {
         let at = |v: i32, start: i32| (v - start) as f32 / self.scale;
         let (x, y) = (at(x, self.area.left), at(y, self.area.top));
         let inside = |a: &Area| x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h;
-        let meters = self.skin.as_ref()?.meters.iter().rev();
+        let mut last = self.clicks.iter().rev();
+        last.find(|(area, _)| inside(area)).map(|(_, click)| click)
+    }
+
+    fn clicks(&self, data: &Data) -> Vec<(Area, Click)> {
+        let meters = self.skin.iter().flat_map(|s| &s.meters);
         meters
-            .filter(|m| inside(&m.area))
-            .find_map(|m| m.click.as_ref())
+            .filter_map(|m| Some((m, m.click.clone()?)))
+            .filter(|(m, _)| m.shown(data))
+            .map(|(m, click)| (m.area, click))
+            .collect()
     }
 
     fn figures(&self, data: &Data, editing: bool) -> Vec<Figure> {
@@ -409,6 +420,7 @@ impl Widgets {
             now: self.sampled.unwrap_or_else(Instant::now),
         };
         for open in &mut self.open {
+            open.clicks = open.clicks(&data);
             let figures = open.figures(&data, self.editing);
             if figures != open.figures {
                 open.figures = figures;
@@ -682,9 +694,17 @@ mod tests {
         };
         let head = "[skin]\nformat=1\nname='a'\nsize=[50,50]\n";
         let (first, second) = (meter("[0,0]", "panel"), meter("[10,0]", "https://a.b"));
-        std::fs::write(skin.join(skin::FILE), format!("{head}{first}{second}")).unwrap();
+        let hidden = meter("[0,0]", "play") + "show='0'\n";
+        let text = format!("{head}{first}{second}{hidden}");
+        std::fs::write(skin.join(skin::FILE), text).unwrap();
         let mut open = Open::new(&Widget::new("a"), dir.path()).unwrap();
         (open.scale, open.area) = (2., Rect::new((100, 100), (100, 100)));
+        open.clicks = open.clicks(&Data {
+            state: &State::new(),
+            settings: &Settings::default(),
+            clock: Clock::now(),
+            now: Instant::now(),
+        });
         assert_eq!(open.click((119, 100)), Some(&Click::Panel));
         let web = Click::Web("https://a.b".into());
         assert_eq!(open.click((121, 139)), Some(&web));

@@ -1,4 +1,5 @@
 //! Data that a skin can show: hardware metrics and the local time.
+use super::expr::Expr;
 use crate::{
     metrics::{Kind, Metric, Section},
     settings::Settings,
@@ -81,6 +82,25 @@ impl Key {
             "time.year" => Self::Time(Time::Year),
             _ => Self::Metric(Metric::ALL.iter().copied().find(|m| m.key() == name)?),
         })
+    }
+
+    /// The name of a datum that is a number. Errors are in Spanish and leave the
+    /// location to the caller.
+    pub fn numeric(name: &str) -> Result<Self, String> {
+        let key = Self::parse(name).ok_or_else(|| format!("dato desconocido `{name}`"))?;
+        let numeric = match key {
+            Self::Metric(metric) => metric.kind() != Kind::Text,
+            Self::Name(_) => false,
+            Self::Time(time) => !matches!(
+                time,
+                Time::AmPm | Time::Weekday | Time::WeekdayShort | Time::Month | Time::MonthShort
+            ),
+        };
+        if numeric {
+            Ok(key)
+        } else {
+            Err(format!("`{name}` no es un dato numérico"))
+        }
     }
 
     /// The number behind a bar. Hours and minutes carry their fraction so that
@@ -214,6 +234,7 @@ pub struct Template(Vec<Part>);
 enum Part {
     Text(String),
     Value { key: Key, format: Format },
+    Result { expr: Expr, decimals: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -287,6 +308,9 @@ impl Format {
 impl Part {
     /// Parses what goes between braces.
     fn parse(inside: &str) -> Result<Self, String> {
+        if let Some(calculation) = inside.trim_start().strip_prefix('=') {
+            return Self::calculation(calculation);
+        }
         let (name, format) = match inside.split_once(':') {
             Some((name, format)) => (name.trim(), Some(format.trim())),
             None => (inside.trim(), None),
@@ -298,6 +322,33 @@ impl Part {
             None => Format::Full,
         };
         Ok(Self::Value { key, format })
+    }
+
+    /// Parses what follows the `=`.
+    fn calculation(text: &str) -> Result<Self, String> {
+        let (calculation, decimals) = text.rsplit_once(':').unwrap_or((text, "0"));
+        let expr = Expr::parse(calculation)?;
+        match decimals.trim().as_bytes() {
+            [digit @ b'0'..=b'6'] => Ok(Self::Result {
+                expr,
+                decimals: usize::from(digit - b'0'),
+            }),
+            _ => Err(format!(
+                "formato desconocido `{}` en `={}`: un cálculo lleva de 0 a 6 decimales",
+                decimals.trim(),
+                text.trim_end()
+            )),
+        }
+    }
+}
+
+/// With a decimal comma, like the rest of the numbers.
+fn decimal(value: f64, decimals: usize) -> String {
+    let text = format!("{value:.decimals$}").replace('.', ",");
+    match text.strip_prefix('-') {
+        // What was rounded to zero has no sign.
+        Some(zero) if !zero.contains(|c| matches!(c, '1'..='9')) => zero.into(),
+        _ => text,
     }
 }
 
@@ -339,9 +390,13 @@ impl Template {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = Key> + '_ {
-        self.0.iter().filter_map(|part| match part {
-            Part::Text(_) => None,
-            Part::Value { key, .. } => Some(*key),
+        self.0.iter().flat_map(|part| {
+            let (key, expr) = match part {
+                Part::Text(_) => (None, None),
+                Part::Value { key, .. } => (Some(*key), None),
+                Part::Result { expr, .. } => (None, Some(expr)),
+            };
+            key.into_iter().chain(expr.into_iter().flat_map(Expr::keys))
         })
     }
 
@@ -351,6 +406,9 @@ impl Template {
             .map(|part| match part {
                 Part::Text(text) => text.clone(),
                 Part::Value { key, format } => format.apply(key.text(data)),
+                Part::Result { expr, decimals } => expr
+                    .value(data)
+                    .map_or_else(|| MISSING.into(), |value| decimal(value, *decimals)),
             })
             .collect()
     }
@@ -508,6 +566,53 @@ mod tests {
     }
 
     #[test]
+    fn calculations_are_written_with_their_decimals() {
+        let mut state = State::new();
+        state.readings[Metric::NetDown] = Reading::Value(1024. * 1024.);
+        state.readings[Metric::NetUp] = Reading::Value(512. * 1024.);
+        for (text, expected) in [
+            ("{= (net.down + net.up) / 1048576 :1}", "1,5"),
+            ("{=net.down/1048576:0} MB/s", "1 MB/s"),
+            ("{ = 2 / 3 : 6 }", "0,666667"),
+            ("{= 2 / 3}", "1"),
+            ("{= 1234567.5 :2}", "1234567,50"),
+            ("{= 1 / 0}", "N/D"),
+            ("{= cpu.load + 1 :2}", "N/D"),
+            ("{= -0.2}", "0"),
+            ("{= -0.04 :1}", "0,0"),
+            ("{= -0.06 :1}", "-0,1"),
+            ("{= -10}", "-10"),
+            ("{{= 1}}", "{= 1}"),
+        ] {
+            assert_eq!(render(&state, text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn wrong_calculations_are_errors() {
+        for (text, expected) in [
+            (
+                "{= 1 :9}",
+                "formato desconocido `9` en `= 1 :9`: un cálculo lleva de 0 a 6 decimales",
+            ),
+            (
+                "{= 1 :}",
+                "formato desconocido `` en `= 1 :`: un cálculo lleva de 0 a 6 decimales",
+            ),
+            (
+                "{= 1 :10 }",
+                "formato desconocido `10` en `= 1 :10`: un cálculo lleva de 0 a 6 decimales",
+            ),
+            ("{=}", "cálculo inválido: falta un valor"),
+            ("{= 1 :2 :3}", "cálculo inválido: no se esperaba `:`"),
+            ("{= foo}", "dato desconocido `foo`"),
+            ("{= 1", "falta cerrar una llave"),
+        ] {
+            assert_eq!(Template::parse(text), Err(expected.into()), "{text}");
+        }
+    }
+
+    #[test]
     fn errors_explain_what_is_wrong() {
         for (text, expected) in [
             ("{cpu.lod}", "dato desconocido `cpu.lod`"),
@@ -537,6 +642,11 @@ mod tests {
         assert_eq!(
             template.keys().collect::<Vec<_>>(),
             [Key::Metric(Metric::CpuLoad), Key::Time(Time::Hour)]
+        );
+        let template = Template::parse("{= net.down + net.up :1} {cpu.load}").unwrap();
+        assert_eq!(
+            template.keys().collect::<Vec<_>>(),
+            [Metric::NetDown, Metric::NetUp, Metric::CpuLoad].map(Key::Metric)
         );
     }
 
