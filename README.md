@@ -29,7 +29,7 @@ Cada diseño es una *skin*: una carpeta en `skins/` con un archivo de texto, `sk
 
 1. Compilá los dos ejecutables (ver [Compilar](#compilar)).
 2. Ejecutá `instalar-sensores.bat` una vez (pide administrador). Habilita la temperatura del CPU y la temperatura y frecuencia de la GPU Intel. Sin esto la app funciona igual y muestra `N/D` en esas tres métricas.
-3. Abrí `hw-monitor.exe`.
+3. Ejecutá `instalar.bat` para tener **HW Monitor** en el menú Inicio, o abrí `hw-monitor.exe` directamente.
 
 Cerrar la ventana la manda a la bandeja. Para terminar: clic derecho en el ícono, **Salir**. Si el ícono quedó oculto, arrastralo desde la flecha `^` hasta la barra.
 
@@ -63,6 +63,7 @@ Para quitar todo:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-sensors.ps1 -Uninstall
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Uninstall          # saca el acceso del menú Inicio
 ```
 
 PawnIO se desinstala desde Configuración > Aplicaciones, porque otros programas pueden usarlo.
