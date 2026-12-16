@@ -106,6 +106,53 @@ Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser
 
 `file` obligatorio: PNG o JPG dentro de la carpeta de la skin, de hasta 8 MB y 4096 × 4096. `size` (si falta, el tamaño del archivo), `opacity` (0 a 1) y `fit`: `contain` (entera, es el valor de fábrica), `cover` (llena y recorta) o `fill` (deforma).
 
+### `ring`
+
+Anillo, o parte de uno, en el círculo más grande que entra en `size`. Los ángulos van en grados: 0 es arriba y crecen en el sentido del reloj.
+
+| Clave | Valor | Si falta |
+|---|---|---|
+| `size`, `source`, `min`, `max` | Como en `bar` | |
+| `width` | Ancho del trazo, que queda dentro de `size` | 8 |
+| `color` | Color de la parte llena | `#ffffff` |
+| `back` | Color del recorrido entero | Sin fondo |
+| `start` | Ángulo donde empieza, de -360 a 360 | 0 |
+| `sweep` | Cuánto gira, de -360 a 360. Negativo va al revés del reloj | 360 |
+| `round` | `true`: puntas redondeadas | `false` |
+
+Un medidor de tres cuartos de vuelta: `start = -135` y `sweep = 270`.
+
+### `histogram`
+
+El último minuto en columnas, cada una con el valor más alto de su intervalo. `size` y `source` obligatorios; `source` es una métrica numérica y usa la misma escala que en `line`. `bars` (30, de 2 a 120), `gap` entre columnas (1), `color` (`#ffffff`) y `radius` (0). Un degradado abarca el elemento entero. Un 0 se ve como una línea de 1 píxel y un intervalo sin datos queda vacío: con más columnas que lecturas por minuto hay huecos.
+
+### `needle`
+
+Aguja que gira alrededor del centro de `size`. Sin dato no se dibuja.
+
+| Clave | Valor | Si falta |
+|---|---|---|
+| `size`, `source`, `min`, `max` | Como en `bar` | |
+| `start`, `sweep` | Como en `ring` | 0 y 360 |
+| `length` | Largo desde el centro | La mitad del lado menor |
+| `tail` | Cuánto sigue hacia el otro lado del centro | 0 |
+| `width`, `color` | Ancho y color | 2 y `#ffffff` |
+| `round` | `true`: puntas redondeadas | `false` |
+
+También puede ser una imagen que apunte hacia arriba: `file` (como en `image`) en lugar de `length`, `tail`, `width`, `color` y `round`. `pivot` es el punto `[x, y]` de la imagen, en sus píxeles, que va en el centro (si falta, el medio) y `zoom` la agranda o achica (1, de 0.01 a 20).
+
+### `shape`
+
+```toml
+[[meter]]
+type = "shape"
+at = [20, 20]
+path = "M0 10 L10 0 L20 10 Z"
+fill = "#ff8a3d"
+```
+
+`path` obligatorio: un camino SVG (el atributo `d`), ubicado desde `at`, de hasta 20 000 caracteres, 5000 tramos y coordenadas de -100000 a 100000. `fill`, `color` (el trazo) y `width` (1). Hace falta `fill` o `color`. `size` es opcional y no cambia el tamaño del dibujo: es lo que abarca un degradado y lo que recibe los clics. Si falta, el degradado abarca el camino.
+
 ## Colores
 
 - `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` o `transparent`.
@@ -134,14 +181,14 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `upper`, `title` | En mayúsculas, o con la primera letra en mayúscula |
 | `left1`, `right1`... `left9`, `right9` | Una celda de un dato con varias líneas, como `system.top_cpu` |
 
-Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour` y 0 a 12 en `time.hour12`. Los demás datos necesitan `max` en una barra.
+Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour` y 0 a 12 en `time.hour12`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.
 
 ## Cálculos
 
 | Dónde | Ejemplo |
 |---|---|
 | En un texto: `{= cálculo }` o `{= cálculo :decimales}`, de 0 a 6 (0 si faltan) | `text = "{= (net.down + net.up) / 1048576 :1} MB/s"` |
-| En `source` de una barra, después de `=` | `source = "= net.down + net.up"` |
+| En `source` de `bar`, `ring` o `needle`, después de `=` | `source = "= net.down + net.up"` |
 | En `show`, sin `=`: el elemento se ve si el resultado no es 0 | `show = "cpu.temp > 80"` |
 
 Llevan números (`12`, `0.5`, con punto), datos numéricos, paréntesis y estos operadores, del que se aplica primero al último:
@@ -168,7 +215,7 @@ Todo lo que no es 0 vale como verdadero.
 
 Los datos entran sin la unidad del texto: la red y el disco en bytes por segundo, la memoria en porcentaje y las temperaturas siempre en °C. `time.hour`, `time.hour12` y `time.minute` traen su fracción (a las 14:30, `time.hour` es 14.5): para la hora entera, `floor(time.hour)`. A las 12, `time.hour12` vale 0.
 
-Si falta un dato o se divide por 0 no hay resultado: el texto muestra `N/D`, la barra queda vacía y el elemento con `show` no se ve. `if`, `&&` y `||` solo miran lo que necesitan: `if(0, cpu.temp, 5)` es 5 aunque falte la temperatura.
+Si falta un dato o se divide por 0 no hay resultado: el texto muestra `N/D`, la barra y el anillo quedan vacíos, y la aguja y el elemento con `show` no se ven. `if`, `&&` y `||` solo miran lo que necesitan: `if(0, cpu.temp, 5)` es 5 aunque falte la temperatura.
 
 Las variables también sirven: `show = "cpu.temp > $limit"`. Un cálculo admite hasta 1000 caracteres, 32 niveles de paréntesis y 256 valores y operaciones.
 

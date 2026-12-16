@@ -1,11 +1,12 @@
 //! What a widget looks like at one moment: a flat list of shapes in logical
 //! pixels. It is compared with the previous one to decide whether to repaint.
 use super::{
-    skin::{Direction, Fit, Ink, Meter, Shape, Skin},
+    outline::Outline,
+    skin::{Direction, Fit, Gauge, Hand, Ink, Meter, Shape, Skin},
     value::Data,
 };
 use crate::{metrics::Metric, settings::Level, view};
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 /// Straight alpha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,8 +119,49 @@ pub enum Figure {
         lines: Vec<Vec<[f32; 2]>>,
         color: Paint,
         width: f32,
+        /// The ends are round instead of flat. The joins are always round.
+        round: bool,
         /// Colour of the space between each line and this height.
         fill: Option<(Paint, f32)>,
+    },
+    /// Part of the largest circle that fits in the centre of the area. The
+    /// stroke is inside.
+    Arc {
+        area: Area,
+        /// Degrees clockwise from the top.
+        start: f32,
+        /// Negative when it goes counterclockwise.
+        sweep: f32,
+        width: f32,
+        color: Paint,
+        round: bool,
+    },
+    Columns {
+        /// What a gradient spans.
+        area: Area,
+        columns: Vec<Area>,
+        radius: f32,
+        color: Paint,
+    },
+    Outline {
+        /// What a gradient spans.
+        area: Area,
+        /// Where the origin of the outline goes.
+        at: [f32; 2],
+        outline: Arc<Outline>,
+        fill: Option<Paint>,
+        stroke: Option<(Paint, f32)>,
+    },
+    /// An image that turns around one of its points.
+    Needle {
+        /// Where that point goes.
+        centre: [f32; 2],
+        file: PathBuf,
+        /// In pixels of the image. Its centre if it is missing.
+        pivot: Option<[f32; 2]>,
+        zoom: f32,
+        /// Degrees clockwise from how it comes in the file.
+        angle: f32,
     },
     /// Without a width and height it has the size of the file.
     Image {
@@ -216,10 +258,7 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
             if let Some(back) = back.and_then(|ink| visible(ink, data)) {
                 figures.push(part(back, None));
             }
-            let filled = source.source.value(data).and_then(|v| {
-                let t = (v - source.min) / (source.max - source.min);
-                filled(area, *direction, t.clamp(0., 1.) as f32)
-            });
+            let filled = part_of(source, data).and_then(|t| filled(area, *direction, t));
             if let Some(clip) = filled
                 && let Some(color) = visible(*color, data)
             {
@@ -244,7 +283,95 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
                     lines,
                     color,
                     width: *width,
+                    round: true,
                     fill: fill.map(|color| (color, area.y + area.h)),
+                });
+            }
+        }
+        Shape::Ring {
+            source,
+            width,
+            color,
+            back,
+            start,
+            sweep,
+            round,
+        } => {
+            let arc = |color, sweep| Figure::Arc {
+                area,
+                start: *start,
+                sweep,
+                width: *width,
+                color,
+                round: *round,
+            };
+            if let Some(back) = back.and_then(|ink| visible(ink, data)) {
+                figures.push(arc(back, *sweep));
+            }
+            // The outer edge is the part that moves the most.
+            let radius = area.w.min(area.h) / 2.;
+            let filled = part_of(source, data).map(|t| turned(*sweep, t, radius));
+            if let Some(filled) = filled.filter(|sweep| *sweep != 0.)
+                && let Some(color) = visible(*color, data)
+            {
+                figures.push(arc(color, filled));
+            }
+        }
+        Shape::Histogram {
+            source,
+            bars,
+            gap,
+            color,
+            radius,
+        } => {
+            if let Some(color) = visible(*color, data) {
+                let columns = columns(area, *bars, *gap, *source, data);
+                if !columns.is_empty() {
+                    figures.push(Figure::Columns {
+                        area,
+                        columns,
+                        radius: *radius,
+                        color,
+                    });
+                }
+            }
+        }
+        Shape::Needle {
+            source,
+            start,
+            sweep,
+            hand,
+        } => {
+            if let Some(t) = part_of(source, data) {
+                let angle = |radius| start + turned(*sweep, t, radius);
+                figures.extend(needle(area, hand, angle, data));
+            }
+        }
+        Shape::Outline {
+            outline,
+            fill,
+            stroke,
+        } => {
+            let fill = fill.and_then(|ink| visible(ink, data));
+            let stroke = stroke
+                .filter(|(_, width)| *width > 0.)
+                .and_then(|(ink, width)| Some((visible(ink, data)?, width)));
+            if fill.is_some() || stroke.is_some() {
+                let bounds = outline.bounds();
+                figures.push(Figure::Outline {
+                    area: if area.w > 0. && area.h > 0. {
+                        area
+                    } else {
+                        Area {
+                            x: area.x + bounds.x,
+                            y: area.y + bounds.y,
+                            ..bounds
+                        }
+                    },
+                    at: [area.x, area.y],
+                    outline: outline.clone(),
+                    fill,
+                    stroke,
                 });
             }
         }
@@ -281,6 +408,63 @@ fn resolve(ink: Ink, data: &Data) -> Paint {
 /// The colour, unless it is fully transparent.
 fn visible(ink: Ink, data: &Data) -> Option<Paint> {
     Some(resolve(ink, data)).filter(Paint::visible)
+}
+
+/// Where a datum falls between its limits, from 0 to 1.
+fn part_of(gauge: &Gauge, data: &Data) -> Option<f32> {
+    let value = gauge.source.value(data)?;
+    let t = (value - gauge.min) / (gauge.max - gauge.min);
+    Some(t.clamp(0., 1.) as f32)
+}
+
+/// This part of a turn, in degrees. It is rounded like `filled`, to half a pixel
+/// at this distance from the centre.
+fn turned(sweep: f32, t: f32, radius: f32) -> f32 {
+    let step = (0.5 / radius.max(1.)).to_degrees();
+    let angle = (sweep * t / step).round() * step;
+    // The rounding may also go further than the end.
+    if t >= 1. || angle.abs() >= sweep.abs() {
+        return sweep;
+    }
+    angle
+}
+
+/// `angle` gives the one of a needle that reaches this far.
+fn needle(area: Area, hand: &Hand, angle: impl Fn(f32) -> f32, data: &Data) -> Option<Figure> {
+    let centre = [area.x + area.w / 2., area.y + area.h / 2.];
+    match hand {
+        Hand::Line {
+            length,
+            tail,
+            width,
+            color,
+            round,
+        } => {
+            let length = length.unwrap_or(area.w.min(area.h) / 2.);
+            if *width <= 0. || length + tail <= 0. {
+                return None;
+            }
+            let (sin, cos) = angle(length.max(*tail)).to_radians().sin_cos();
+            let at = |far: f32| [centre[0] + sin * far, centre[1] - cos * far];
+            Some(Figure::Path {
+                area,
+                lines: vec![vec![at(-tail), at(length)]],
+                color: visible(*color, data)?,
+                width: *width,
+                round: *round,
+                fill: None,
+            })
+        }
+        Hand::Image { file, pivot, zoom } => Some(Figure::Needle {
+            centre,
+            file: file.clone(),
+            pivot: *pivot,
+            zoom: *zoom,
+            // The size of the image is not known here. It is meant to stay
+            // within the area, and this is at least that far.
+            angle: angle(area.w.max(area.h)),
+        }),
+    }
 }
 
 /// The part of a bar that is full, `t` being between 0 and 1. The whole area
@@ -337,6 +521,39 @@ fn curve(area: Area, width: f32, metric: Metric, data: &Data) -> Vec<Vec<[f32; 2
     lines
 }
 
+/// The last minute of a metric in intervals of the same length, aligned to the
+/// bottom. The ones without samples are left out.
+fn columns(area: Area, bars: u16, gap: f32, metric: Metric, data: &Data) -> Vec<Area> {
+    let count = f32::from(bars);
+    let mut tops: Vec<Option<f32>> = vec![None; bars.into()];
+    for point in view::points(
+        &data.state.history[metric],
+        metric.kind(),
+        data.settings.interval_ms,
+        data.now,
+    ) {
+        // The edge between two intervals belongs to the older one, so that
+        // regular samples are shared out evenly.
+        let i = (point.x * count / 600.).ceil() as usize;
+        let top = &mut tops[i.clamp(1, bars.into()) - 1];
+        *top = Some(top.map_or(point.y, |y| y.min(point.y)));
+    }
+    // With a gap that takes everything the columns would disappear.
+    let gap = gap.min((area.w - count / 2.).max(0.) / (count - 1.));
+    let width = (area.w - gap * (count - 1.)) / count;
+    let column = |(i, top): (usize, Option<f32>)| {
+        // Even a zero is seen, which tells it apart from a missing sample.
+        let height = ((100. - top?) / 100. * area.h).max(1.).min(area.h);
+        Some(Area {
+            x: area.x + i as f32 * (width + gap),
+            y: area.y + area.h - height,
+            w: width,
+            h: height,
+        })
+    };
+    tops.into_iter().enumerate().filter_map(column).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,7 +563,6 @@ mod tests {
         state::{History, State},
         widgets::{
             expr::Expr,
-            skin::{Gauge, Meter},
             value::{Clock, Key, Template},
         },
     };
@@ -655,6 +871,248 @@ mod tests {
         let state = recorded(now, &[(1, 5.), (0, 5.)]);
         assert_eq!(draw(&state, line(CLEAR, None)), []);
         assert_eq!(draw(&state, line(CLEAR, Some(BACK))).len(), 1);
+    }
+
+    fn load() -> Gauge {
+        Gauge {
+            source: Key::Metric(Metric::CpuLoad).into(),
+            min: 0.,
+            max: 100.,
+        }
+    }
+
+    fn ring(start: f32, sweep: f32) -> Shape {
+        Shape::Ring {
+            source: load(),
+            width: 2.,
+            color: Ink::Fixed(WHITE),
+            back: Some(Ink::Fixed(BACK)),
+            start,
+            sweep,
+            round: true,
+        }
+    }
+
+    /// Start and sweep of each arc.
+    fn arcs(state: &State, shape: Shape) -> Vec<(f32, f32)> {
+        let arc = |figure: &Figure| match figure {
+            Figure::Arc { start, sweep, .. } => (*start, *sweep),
+            other => panic!("expected an arc: {other:?}"),
+        };
+        show(state, shape).iter().map(arc).collect()
+    }
+
+    #[test]
+    fn rings_fill_from_their_start() {
+        for (start, sweep) in [(0., 360.), (-135., 270.), (90., -180.)] {
+            let back = (start, sweep);
+            let drawn = |state: State| arcs(&state, ring(start, sweep));
+            for state in [State::new(), loaded(0.), loaded(-5.)] {
+                assert_eq!(drawn(state), [back]);
+            }
+            for state in [loaded(100.), loaded(140.)] {
+                assert_eq!(drawn(state), [back, back]);
+            }
+            let half = drawn(loaded(50.));
+            assert_eq!((half.len(), half[1].0), (2, start));
+            // With a radius of 5, half a pixel is less than 6 degrees.
+            assert!((half[1].1 - sweep / 2.).abs() < 3., "{half:?}");
+        }
+        let mut plain = ring(0., 360.);
+        if let Shape::Ring { back, .. } = &mut plain {
+            *back = None;
+        }
+        assert_eq!(show(&State::new(), plain), []);
+    }
+
+    #[test]
+    fn angles_ignore_changes_below_half_a_pixel() {
+        // Half a pixel is 0.57 degrees.
+        assert_eq!(turned(360., 0.25, 50.), turned(360., 0.2501, 50.));
+        assert_ne!(turned(360., 0.25, 50.), turned(360., 0.252, 50.));
+        assert_eq!(turned(-360., 0.0005, 50.), 0.);
+        for sweep in [-360., -1., 0.1, 77.7] {
+            assert_eq!(turned(sweep, 1., 33.), sweep);
+            assert_eq!(turned(sweep, 0., 33.), 0.);
+            for i in 0..100 {
+                let angle = turned(sweep, i as f32 / 100., 33.);
+                assert!(angle.abs() <= sweep.abs() && angle * sweep >= 0.);
+            }
+        }
+        let at = |load| show(&loaded(load), ring(0., 360.));
+        assert_eq!(at(25.), at(25.1));
+        assert_ne!(at(25.), at(30.));
+    }
+
+    fn histogram(bars: u16, gap: f32, color: Rgba) -> Shape {
+        Shape::Histogram {
+            source: Metric::CpuLoad,
+            bars,
+            gap,
+            color: Ink::Fixed(color),
+            radius: 1.,
+        }
+    }
+
+    #[test]
+    fn histograms_have_a_column_for_each_interval_with_samples() {
+        let now = Instant::now();
+        let draw = |samples: &[(u64, f32)], shape| {
+            let state = recorded(now, samples);
+            match &build_at(&state, now, vec![shape])[..] {
+                [] => Vec::new(),
+                [Figure::Columns { area, columns, .. }] => {
+                    assert_eq!(*area, AREA);
+                    columns.clone()
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+        // Position, width and height of columns that end at the bottom.
+        let near = |got: &[Area], expected: &[[f32; 3]]| {
+            assert_eq!(got.len(), expected.len(), "{got:?}");
+            for (a, &[x, w, h]) in got.iter().zip(expected) {
+                assert_point([a.x, a.y], [x, 30. - h]);
+                assert_point([a.w, a.h], [w, h]);
+            }
+        };
+        // Six intervals of ten seconds. The oldest sample enters the first one.
+        let samples = [
+            (60, 0.),
+            (25, 20.),
+            (21, 50.),
+            (20, 10.),
+            (9, 100.),
+            (0, 5.),
+        ];
+        let (width, pitch) = (80. / 6., 104. / 6.);
+        near(
+            &draw(&samples, histogram(6, 4., WHITE)),
+            &[
+                [10., width, 1.],
+                [10. + 3. * pitch, width, 5.],
+                [10. + 5. * pitch, width, 10.],
+            ],
+        );
+        // The gap gives way so that the columns are seen.
+        near(
+            &draw(&[(60, 100.), (0, 100.)], histogram(2, 500., WHITE)),
+            &[[10., 0.5, 10.], [109.5, 0.5, 10.]],
+        );
+        assert_eq!(draw(&[], histogram(6, 1., WHITE)), []);
+        assert_eq!(draw(&[(61, 5.)], histogram(6, 1., WHITE)), []);
+        assert_eq!(draw(&samples, histogram(6, 1., CLEAR)), []);
+        // One sample for each second, one column for each sample.
+        let samples: Vec<_> = (0..60).rev().map(|age| (age, 50.)).collect();
+        assert_eq!(draw(&samples, histogram(60, 1., WHITE)).len(), 60);
+    }
+
+    fn hand(length: Option<f32>, tail: f32, width: f32) -> Shape {
+        Shape::Needle {
+            source: load(),
+            start: -90.,
+            sweep: 180.,
+            hand: Hand::Line {
+                length,
+                tail,
+                width,
+                color: Ink::Fixed(WHITE),
+                round: false,
+            },
+        }
+    }
+
+    #[test]
+    fn needles_turn_around_the_centre_and_stop_at_the_ends() {
+        for (load, tail, tip) in [
+            (0., [63., 25.], [40., 25.]),
+            (-50., [63., 25.], [40., 25.]),
+            (50., [60., 28.], [60., 5.]),
+            (100., [57., 25.], [80., 25.]),
+            (500., [57., 25.], [80., 25.]),
+        ] {
+            let figures = show(&loaded(load), hand(Some(20.), 3., 2.));
+            let [Figure::Path { lines, round, .. }] = &figures[..] else {
+                panic!("{figures:?}");
+            };
+            assert!(!round);
+            let [from, to] = lines[0][..] else {
+                panic!("{lines:?}");
+            };
+            // The rounding moves them up to a quarter of a pixel.
+            for (got, want) in [(from, tail), (to, tip)] {
+                let far = (got[0] - want[0]).hypot(got[1] - want[1]);
+                assert!(far < 0.26, "{load}: {got:?} != {want:?}");
+            }
+        }
+        let figures = show(&loaded(100.), hand(None, 0., 2.));
+        let [Figure::Path { lines, .. }] = &figures[..] else {
+            panic!("{figures:?}");
+        };
+        assert_point(lines[0][1], [65., 25.]);
+        assert_eq!(show(&State::new(), hand(None, 0., 2.)), []);
+        assert_eq!(show(&loaded(5.), hand(None, 0., 0.)), []);
+        assert_eq!(show(&loaded(5.), hand(Some(0.), 0., 2.)), []);
+    }
+
+    #[test]
+    fn image_needles_give_their_angle() {
+        let shape = || Shape::Needle {
+            source: load(),
+            start: 10.,
+            sweep: -100.,
+            hand: Hand::Image {
+                file: "a.png".into(),
+                pivot: None,
+                zoom: 2.,
+            },
+        };
+        assert_eq!(
+            show(&loaded(100.), shape()),
+            [Figure::Needle {
+                centre: [60., 25.],
+                file: "a.png".into(),
+                pivot: None,
+                zoom: 2.,
+                angle: -90.,
+            }]
+        );
+        assert_eq!(show(&State::new(), shape()), []);
+    }
+
+    #[test]
+    fn outlines_span_their_size_or_their_bounds() {
+        let path = Arc::new(Outline::parse("M1 2h5v6z").unwrap());
+        let shape = |fill, width| Shape::Outline {
+            outline: path.clone(),
+            fill,
+            stroke: Some((Ink::Fixed(WHITE), width)),
+        };
+        let state = State::new();
+        let mut skin = skin(vec![shape(None, 1.)]);
+        let bounds = Area {
+            x: 11.,
+            y: 22.,
+            w: 5.,
+            h: 6.,
+        };
+        for ([w, h], spanned) in [([100., 10.], AREA), ([0., 0.], bounds)] {
+            skin.meters[0].area = Area { w, h, ..AREA };
+            let figures = build_skin(&state, Instant::now(), &skin);
+            let [
+                Figure::Outline {
+                    area, at, outline, ..
+                },
+            ] = &figures[..]
+            else {
+                panic!("{figures:?}");
+            };
+            assert_eq!((*at, *area), ([10., 20.], spanned));
+            assert!(Arc::ptr_eq(outline, &path));
+        }
+        assert_eq!(show(&state, shape(None, 0.)), []);
+        assert_eq!(show(&state, shape(Some(Ink::Fixed(CLEAR)), 0.)), []);
+        assert_eq!(show(&state, shape(Some(Ink::Fixed(WHITE)), 0.)).len(), 1);
     }
 
     #[test]

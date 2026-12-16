@@ -5,6 +5,7 @@
 //! threads. For something this small that takes up to three times the processor
 //! time, so the device is created here with that turned off.
 use super::{
+    outline::{Outline, Segment},
     place::Rect,
     scene::{Align, Area, CRITICAL, Figure, Font, Gradient, Look, Paint, Rgba},
     skin::Fit,
@@ -26,17 +27,18 @@ use windows::{
             Direct2D::{
                 CLSID_D2D1GaussianBlur, CLSID_D2D1Morphology, CLSID_D2D1Shadow,
                 Common::{
-                    D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_U,
-                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-                    D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
-                    D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
+                    D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_F, D2D_SIZE_U,
+                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_FIGURE_BEGIN_FILLED,
+                    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
+                    D2D1_FILL_MODE_WINDING, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
                 },
-                D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
-                D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-                D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_CAP_STYLE_ROUND,
-                D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
-                D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
+                D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ARC_SEGMENT,
+                D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET,
+                D2D1_BITMAP_PROPERTIES1, D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_CAP_STYLE_FLAT,
+                D2D1_CAP_STYLE_ROUND, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+                D2D1_COLOR_SPACE_SRGB, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
                 D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_EXTEND_MODE_CLAMP,
                 D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
                 D2D1_INTERPOLATION_MODE_LINEAR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
@@ -44,11 +46,13 @@ use windows::{
                 D2D1_MORPHOLOGY_MODE_DILATE, D2D1_MORPHOLOGY_PROP_HEIGHT,
                 D2D1_MORPHOLOGY_PROP_MODE, D2D1_MORPHOLOGY_PROP_WIDTH, D2D1_PROPERTY_TYPE_ENUM,
                 D2D1_PROPERTY_TYPE_FLOAT, D2D1_PROPERTY_TYPE_UINT32, D2D1_PROPERTY_TYPE_VECTOR4,
-                D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT,
-                D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, D2D1_SHADOW_PROP_COLOR,
-                D2D1_STROKE_STYLE_PROPERTIES1, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                D2D1CreateFactory, ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext, ID2D1Factory1,
-                ID2D1Geometry, ID2D1Image, ID2D1PathGeometry1, ID2D1StrokeStyle1,
+                D2D1_QUADRATIC_BEZIER_SEGMENT, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
+                D2D1_ROUNDED_RECT, D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION,
+                D2D1_SHADOW_PROP_COLOR, D2D1_STROKE_STYLE_PROPERTIES1,
+                D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap1, ID2D1Brush,
+                ID2D1DeviceContext, ID2D1Factory1, ID2D1Geometry, ID2D1Image, ID2D1PathGeometry1,
+                ID2D1StrokeStyle1,
             },
             Direct3D::D3D_DRIVER_TYPE_WARP,
             Direct3D11::{
@@ -253,6 +257,8 @@ pub struct Painter {
     context: ID2D1DeviceContext,
     /// Round joins and ends.
     stroke: ID2D1StrokeStyle1,
+    /// Round joins and flat ends.
+    flat: ID2D1StrokeStyle1,
     /// By path. The ones that cannot be read are kept as `None`, so that the
     /// disk is not read again on every drawing.
     images: HashMap<PathBuf, Option<ID2D1Bitmap1>>,
@@ -289,16 +295,17 @@ impl Painter {
                 .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             // ClearType needs an opaque background.
             context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            let stroke = factory.CreateStrokeStyle(
-                &D2D1_STROKE_STYLE_PROPERTIES1 {
-                    startCap: D2D1_CAP_STYLE_ROUND,
-                    endCap: D2D1_CAP_STYLE_ROUND,
+            let stroke = |ends| {
+                let properties = D2D1_STROKE_STYLE_PROPERTIES1 {
+                    startCap: ends,
+                    endCap: ends,
                     lineJoin: D2D1_LINE_JOIN_ROUND,
                     miterLimit: 1.,
                     ..Default::default()
-                },
-                None,
-            )?;
+                };
+                factory.CreateStrokeStyle(&properties, None)
+            };
+            let (stroke, flat) = (stroke(D2D1_CAP_STYLE_ROUND)?, stroke(D2D1_CAP_STYLE_FLAT)?);
             let write: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let loader = write.CreateInMemoryFontFileLoader()?;
             write.RegisterFontFileLoader(&loader)?;
@@ -318,6 +325,7 @@ impl Painter {
                 factory,
                 context,
                 stroke,
+                flat,
                 images: HashMap::new(),
                 collections: HashMap::new(),
             })
@@ -370,14 +378,7 @@ impl Painter {
         figures: &[Figure],
         fonts: &[PathBuf],
     ) -> Result<Option<Rect>> {
-        for figure in figures {
-            if let Figure::Image { file, .. } = figure
-                && !self.images.contains_key(file)
-            {
-                let image = self.load(file).ok();
-                self.images.insert(file.clone(), image);
-            }
-        }
+        self.load_all(figures);
         if !fonts.is_empty() && !self.collections.contains_key(fonts) {
             let collection = self.collect(fonts).ok();
             self.collections.insert(fonts.to_vec(), collection);
@@ -416,6 +417,22 @@ impl Painter {
         surface.items = items;
         surface.scale = scale;
         Ok(dirty.into_iter().reduce(|a, b| union(&a, &b)))
+    }
+
+    /// Reads the images that these figures need for the first time.
+    fn load_all(&mut self, figures: &[Figure]) {
+        for figure in figures {
+            match figure {
+                Figure::Image { file, .. } | Figure::Needle { file, .. } => {
+                    if !self.images.contains_key(file) {
+                        let image = self.load(file).ok();
+                        self.images.insert(file.clone(), image);
+                    }
+                }
+                Figure::Styled { figures, .. } => self.load_all(figures),
+                _ => {}
+            }
+        }
     }
 
     /// Draws what touches these parts, and nothing outside of them.
@@ -502,19 +519,53 @@ impl Painter {
             } => {
                 let base = fill.map(|(_, y)| [f32::NAN, y]);
                 let points = lines.iter().flatten().copied().chain(base);
-                // `min` and `max` skip the missing coordinate.
-                let [l, t, r, b] = points.fold(
-                    [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
-                    |[l, t, r, b], [x, y]| [l.min(x), t.min(y), r.max(x), b.max(y)],
-                );
-                let half = width / 2.;
-                Area {
-                    x: l - half,
-                    y: t - half,
-                    w: r - l + width,
-                    h: b - t + width,
-                }
+                grown(&around(points), width / 2.)
             }
+            Figure::Arc { area, .. } => {
+                let side = area.w.min(area.h);
+                centred(area, side, side)
+            }
+            Figure::Columns { columns, .. } => around(
+                columns
+                    .iter()
+                    .flat_map(|c| [[c.x, c.y], [c.x + c.w, c.y + c.h]]),
+            ),
+            Figure::Outline {
+                at,
+                outline,
+                stroke,
+                ..
+            } => {
+                let bounds = outline.bounds();
+                let bounds = Area {
+                    x: at[0] + bounds.x,
+                    y: at[1] + bounds.y,
+                    ..bounds
+                };
+                grown(&bounds, stroke.map_or(0., |(_, width)| width / 2.))
+            }
+            Figure::Needle {
+                centre,
+                file,
+                pivot,
+                zoom,
+                angle,
+            } => match self.images.get(file).and_then(Option::as_ref) {
+                Some(image) => {
+                    // SAFETY: no pointers involved.
+                    let size = unsafe { image.GetSize() };
+                    let (w, h) = (size.width, size.height);
+                    let turn = turned(*centre, *pivot, *zoom, *angle, size);
+                    let corners = [[0., 0.], [w, 0.], [0., h], [w, h]];
+                    around(corners.into_iter().map(|[x, y]| {
+                        [
+                            x * turn.M11 + y * turn.M21 + turn.M31,
+                            x * turn.M12 + y * turn.M22 + turn.M32,
+                        ]
+                    }))
+                }
+                None => broken(*centre),
+            },
             Figure::Image { area, file, .. } if area.w <= 0. || area.h <= 0. => {
                 let image = self.images.get(file).and_then(Option::as_ref);
                 // SAFETY: no pointers involved.
@@ -740,10 +791,85 @@ impl Painter {
                     lines,
                     color,
                     width,
+                    round,
                     fill,
-                } => lines
-                    .iter()
-                    .try_for_each(|line| self.line(line, area, color, *width, *fill)),
+                } => {
+                    let style = self.ends(*round);
+                    lines
+                        .iter()
+                        .try_for_each(|line| self.line(line, area, color, (*width, style), *fill))
+                }
+                Figure::Arc {
+                    area,
+                    start,
+                    sweep,
+                    width,
+                    color,
+                    round,
+                } => {
+                    let (path, width) = ring(area, *width, *start, *sweep);
+                    if width > 0. {
+                        self.context.DrawGeometry(
+                            &self.sketch(&path, [0.; 2])?,
+                            &self.brush(color, area)?,
+                            width,
+                            self.ends(*round),
+                        );
+                    }
+                    Ok(())
+                }
+                Figure::Columns {
+                    area,
+                    columns,
+                    radius,
+                    color,
+                } => {
+                    let brush = self.brush(color, area)?;
+                    for column in columns {
+                        let radius = radius.min(column.w.min(column.h) / 2.);
+                        let shape = D2D1_ROUNDED_RECT {
+                            rect: rect(column),
+                            radiusX: radius,
+                            radiusY: radius,
+                        };
+                        self.context.FillRoundedRectangle(&shape, &brush);
+                    }
+                    Ok(())
+                }
+                Figure::Outline {
+                    area,
+                    at,
+                    outline,
+                    fill,
+                    stroke,
+                } => self.outline(area, *at, outline, fill.as_ref(), stroke.as_ref()),
+                Figure::Needle {
+                    centre,
+                    file,
+                    pivot,
+                    zoom,
+                    angle,
+                } => match self.images.get(file).and_then(Option::as_ref) {
+                    Some(image) => {
+                        let turn = turned(*centre, *pivot, *zoom, *angle, image.GetSize());
+                        let mut before = Matrix3x2::identity();
+                        self.context.GetTransform(&mut before);
+                        // The scale of the screen is applied apart, after this.
+                        self.context.SetTransform(&(turn * before));
+                        self.context.DrawBitmap(
+                            image,
+                            None,
+                            1.,
+                            D2D1_INTERPOLATION_MODE_LINEAR,
+                            None,
+                            None,
+                        );
+                        // Nothing in between can fail and skip this.
+                        self.context.SetTransform(&before);
+                        Ok(())
+                    }
+                    None => self.shape(&broken(*centre), 0., None, Some((CRITICAL.into(), 1.))),
+                },
                 Figure::Image {
                     area,
                     file,
@@ -817,7 +943,7 @@ impl Painter {
         line: &[[f32; 2]],
         area: &Area,
         color: &Paint,
-        width: f32,
+        (width, style): (f32, &ID2D1StrokeStyle1),
         fill: Option<(Paint, f32)>,
     ) -> Result<()> {
         let (Some(first), Some(last)) = (line.first(), line.last()) else {
@@ -841,10 +967,111 @@ impl Painter {
             }
             if let Some(stroke) = stroke {
                 self.context
-                    .DrawGeometry(&stroke, &self.brush(color, area)?, width, &self.stroke);
+                    .DrawGeometry(&stroke, &self.brush(color, area)?, width, style);
             }
         }
         Ok(())
+    }
+
+    fn ends(&self, round: bool) -> &ID2D1StrokeStyle1 {
+        if round { &self.stroke } else { &self.flat }
+    }
+
+    unsafe fn outline(
+        &self,
+        area: &Area,
+        at: [f32; 2],
+        outline: &Outline,
+        fill: Option<&Paint>,
+        stroke: Option<&(Paint, f32)>,
+    ) -> Result<()> {
+        // SAFETY: called between BeginDraw and EndDraw, with live resources.
+        unsafe {
+            let path = self.sketch(outline.segments(), at)?;
+            if let Some(color) = fill {
+                self.context
+                    .FillGeometry(&path, &self.brush(color, area)?, None);
+            }
+            if let Some((color, width)) = stroke {
+                self.context
+                    .DrawGeometry(&path, &self.brush(color, area)?, *width, &self.stroke);
+            }
+        }
+        Ok(())
+    }
+
+    /// These segments, moved by `at`.
+    unsafe fn sketch(&self, segments: &[Segment], at: [f32; 2]) -> Result<ID2D1PathGeometry1> {
+        let point = |[x, y]: [f32; 2]| Vector2 {
+            X: x + at[0],
+            Y: y + at[1],
+        };
+        // SAFETY: the sink copies what it receives. Every figure that begins is
+        // ended and the sink is closed before the geometry is used.
+        unsafe {
+            let path = self.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+            let (mut start, mut open) = (point([0.; 2]), false);
+            for segment in segments {
+                if let Segment::Move(_) | Segment::Close = segment {
+                    if open {
+                        sink.EndFigure(match segment {
+                            Segment::Close => D2D1_FIGURE_END_CLOSED,
+                            _ => D2D1_FIGURE_END_OPEN,
+                        });
+                        open = false;
+                    }
+                } else if !open {
+                    // Here and not in `Move`, because a figure may also begin
+                    // right after closing the previous one.
+                    sink.BeginFigure(start, D2D1_FIGURE_BEGIN_FILLED);
+                    open = true;
+                }
+                match *segment {
+                    Segment::Move(to) => start = point(to),
+                    Segment::Line(to) => sink.AddLine(point(to)),
+                    Segment::Quadratic([control, to]) => {
+                        sink.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT {
+                            point1: point(control),
+                            point2: point(to),
+                        });
+                    }
+                    Segment::Cubic([first, second, to]) => sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                        point1: point(first),
+                        point2: point(second),
+                        point3: point(to),
+                    }),
+                    Segment::Arc {
+                        radii: [width, height],
+                        turn,
+                        large,
+                        clockwise,
+                        to,
+                    } => sink.AddArc(&D2D1_ARC_SEGMENT {
+                        point: point(to),
+                        size: D2D_SIZE_F { width, height },
+                        rotationAngle: turn,
+                        sweepDirection: if clockwise {
+                            D2D1_SWEEP_DIRECTION_CLOCKWISE
+                        } else {
+                            D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE
+                        },
+                        arcSize: if large {
+                            D2D1_ARC_SIZE_LARGE
+                        } else {
+                            D2D1_ARC_SIZE_SMALL
+                        },
+                    }),
+                    Segment::Close => {}
+                }
+            }
+            if open {
+                sink.EndFigure(D2D1_FIGURE_END_OPEN);
+            }
+            sink.Close()?;
+            Ok(path)
+        }
     }
 
     /// A single figure through these points, filled only when it is closed.
@@ -1194,6 +1421,83 @@ fn touch(a: &Area, b: &Area) -> bool {
         && b.y < a.y + a.h + SPARE
 }
 
+/// The smallest area with all these points. A coordinate that is not a number is
+/// skipped.
+fn around(points: impl Iterator<Item = [f32; 2]>) -> Area {
+    let [l, t, r, b] = points.fold(
+        [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+        |[l, t, r, b], [x, y]| [l.min(x), t.min(y), r.max(x), b.max(y)],
+    );
+    Area {
+        x: l,
+        y: t,
+        w: r - l,
+        h: b - t,
+    }
+}
+
+/// With this margin on every side.
+fn grown(area: &Area, margin: f32) -> Area {
+    Area {
+        x: area.x - margin,
+        y: area.y - margin,
+        w: area.w + margin * 2.,
+        h: area.h + margin * 2.,
+    }
+}
+
+/// The middle of the stroke of a ring inside an area, and its width.
+fn ring(area: &Area, width: f32, start: f32, sweep: f32) -> (Vec<Segment>, f32) {
+    let side = area.w.min(area.h);
+    // Half of the radius in each direction already covers the whole circle.
+    let width = width.min(side / 2.);
+    let radius = (side - width) / 2.;
+    let (x, y) = (area.x + area.w / 2., area.y + area.h / 2.);
+    let at = |part: f32| {
+        let (sin, cos) = (start + sweep * part).to_radians().sin_cos();
+        [x + sin * radius, y - cos * radius]
+    };
+    // An arc cannot come back to where it began, so there are two halves.
+    let arc = |part| Segment::Arc {
+        radii: [radius; 2],
+        turn: 0.,
+        large: false,
+        clockwise: sweep > 0.,
+        to: at(part),
+    };
+    let mut path = vec![Segment::Move(at(0.)), arc(0.5), arc(1.)];
+    if sweep.abs() >= 360. {
+        path.push(Segment::Close);
+    }
+    (path, width)
+}
+
+/// From the pixels of an image to where a needle has them. `pivot` goes to
+/// `centre`.
+fn turned(
+    centre: [f32; 2],
+    pivot: Option<[f32; 2]>,
+    zoom: f32,
+    angle: f32,
+    size: D2D_SIZE_F,
+) -> Matrix3x2 {
+    let [x, y] = pivot.unwrap_or([size.width / 2., size.height / 2.]);
+    Matrix3x2::translation(-x, -y)
+        * Matrix3x2::scale(zoom, zoom)
+        * Matrix3x2::rotation(angle)
+        * Matrix3x2::translation(centre[0], centre[1])
+}
+
+/// Where the warning of an unreadable needle goes.
+fn broken([x, y]: [f32; 2]) -> Area {
+    Area {
+        x: x - BROKEN / 2.,
+        y: y - BROKEN / 2.,
+        w: BROKEN,
+        h: BROKEN,
+    }
+}
+
 /// An area of this size with the same centre.
 fn centred(area: &Area, w: f32, h: f32) -> Area {
     Area {
@@ -1395,6 +1699,7 @@ mod tests {
                 lines: vec![vec![[5., 10.5], [20., 10.5], [35., 10.5]]],
                 color: Rgba([255, 0, 0, alpha]).into(),
                 width,
+                round: true,
                 fill,
             };
             let canvas = painter.draw((40, 30), 1., &[figure], &[]).unwrap();
@@ -1555,6 +1860,300 @@ mod tests {
         fs::remove_file(&good).unwrap();
     }
 
+    fn red() -> Paint {
+        Rgba([255, 0, 0, 255]).into()
+    }
+
+    fn arc(start: f32, sweep: f32, width: f32, round: bool) -> Figure {
+        Figure::Arc {
+            area: area(0., 5., 60., 50.),
+            start,
+            sweep,
+            width,
+            color: red(),
+            round,
+        }
+    }
+
+    #[test]
+    fn rings_cover_their_part_of_the_circle() {
+        let mut easel = Easel::new();
+        let mut draw = |figure, points: &[(i32, i32)]| -> Vec<bool> {
+            let canvas = easel.draw((60, 60), 1., &[figure], &[]).unwrap();
+            let seen = points.iter().map(|&(x, y)| match pixel(canvas, x, y) {
+                RED => true,
+                NONE => false,
+                other => panic!("({x}, {y}): {other:?}"),
+            });
+            seen.collect()
+        };
+        // The circle has a radius of 25 and its centre in (30, 30).
+        let cross = [(30, 8), (51, 30), (30, 51), (8, 30)];
+        assert_eq!(draw(arc(0., 360., 8., false), &cross), [true; 4]);
+        assert_eq!(draw(arc(77., -360., 8., true), &cross), [true; 4]);
+        assert_eq!(
+            draw(arc(0., 360., 8., false), &[(30, 30), (30, 15), (0, 30)]),
+            [false; 3]
+        );
+        // Both halves, on either side of the cuts at the top and the bottom.
+        let sides = [(32, 8), (51, 30), (32, 51), (27, 51), (8, 30), (27, 8)];
+        let right = [true, true, true, false, false, false];
+        assert_eq!(draw(arc(0., 180., 8., false), &sides), right);
+        assert_eq!(draw(arc(180., -180., 8., false), &sides), right);
+        assert_eq!(draw(arc(0., -180., 8., false), &sides), right.map(|v| !v));
+        // Round ends go half of the width further.
+        assert_eq!(
+            draw(arc(0., 180., 8., true), &[(27, 9), (27, 50), (24, 9)]),
+            [true, true, false]
+        );
+        // As wide as it gets, it is a whole disc that stays inside.
+        assert_eq!(
+            draw(
+                arc(0., 360., 500., false),
+                &[(30, 30), (30, 6), (53, 30), (30, 3), (57, 30)]
+            ),
+            [true, true, true, false, false]
+        );
+    }
+
+    #[test]
+    fn columns_are_painted_as_one_figure() {
+        let mut stops = [None; crate::widgets::scene::MAX_STOPS];
+        stops[0] = Some((0., Rgba([255, 0, 0, 255])));
+        stops[1] = Some((1., Rgba([0, 0, 255, 255])));
+        let figure = Figure::Columns {
+            area: area(0., 0., 100., 20.),
+            columns: vec![area(0., 10., 4., 10.), area(96., 5., 4., 15.)],
+            radius: 0.,
+            color: Paint::Gradient(Gradient {
+                angle: Some(0.),
+                stops,
+            }),
+        };
+        let mut easel = Easel::new();
+        let canvas = easel.draw((100, 20), 1., &[figure], &[]).unwrap();
+        let [left, right] = [(1, 12), (98, 7)].map(|(x, y)| pixel(canvas, x, y));
+        assert!(left[2] > 240 && left[0] < 15, "{left:?}");
+        assert!(right[0] > 240 && right[2] < 15, "{right:?}");
+        for (x, y) in [(1, 8), (98, 3), (50, 15)] {
+            assert_eq!(pixel(canvas, x, y), NONE);
+        }
+    }
+
+    #[test]
+    fn flat_lines_end_at_their_last_point() {
+        let mut easel = Easel::new();
+        let mut draw = |round| {
+            let figure = Figure::Path {
+                area: Area::default(),
+                lines: vec![vec![[10., 10.], [30., 10.]]],
+                color: red(),
+                width: 4.,
+                round,
+                fill: None,
+            };
+            let canvas = easel.draw((40, 20), 1., &[figure], &[]).unwrap();
+            [(29, 8), (29, 11), (9, 10), (30, 10), (20, 7), (20, 12)]
+                .map(|(x, y)| pixel(canvas, x, y)[3] > 0)
+        };
+        assert_eq!(draw(false), [true, true, false, false, false, false]);
+        assert_eq!(draw(true), [true, true, true, true, false, false]);
+    }
+
+    /// The image of `flag` around (20, 20), ten times as large.
+    fn turning(file: &Path, pivot: Option<[f32; 2]>, angle: f32) -> Figure {
+        Figure::Needle {
+            centre: [20., 20.],
+            file: file.into(),
+            pivot,
+            zoom: 10.,
+            angle,
+        }
+    }
+
+    #[test]
+    fn image_needles_turn_around_their_pivot() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        flag(&file);
+        let mut easel = Easel::new();
+        let mut draw = |scale: f32, pivot, angle, points: [(f32, f32); 4]| {
+            let side = (60. * scale) as i32;
+            // What comes after is not turned.
+            let figures = [turning(&file, pivot, angle), square(50., [0, 0, 255, 255])];
+            let canvas = easel.draw((side, side), scale, &figures, &[]).unwrap();
+            let at = |v: f32| (v * scale) as i32;
+            assert_eq!(pixel(canvas, at(55.), at(5.)), BLUE);
+            points.map(|(x, y)| pixel(canvas, at(x), at(y)))
+        };
+        for scale in [1., 1.5] {
+            // From (0, 10) to (40, 30).
+            let points = [(3., 13.), (37., 27.), (20., 5.), (20., 35.)];
+            assert_eq!(draw(scale, None, 0., points), [RED, BLUE, NONE, NONE]);
+            // From (10, 0) to (30, 40), with the left half on top.
+            let points = [(13., 3.), (27., 37.), (5., 20.), (35., 20.)];
+            assert_eq!(draw(scale, None, 90., points), [RED, BLUE, NONE, NONE]);
+            // The top left corner stays: from (0, 20) to (20, 60).
+            let points = [(3., 23.), (17., 57.), (23., 23.), (10., 17.)];
+            let corner = Some([0., 0.]);
+            assert_eq!(draw(scale, corner, 90., points), [RED, BLUE, NONE, NONE]);
+        }
+    }
+
+    #[test]
+    fn images_are_also_read_inside_of_a_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        flag(&file);
+        let look = Look {
+            shadow: Some(Shadow {
+                color: Rgba([0, 255, 0, 255]),
+                blur: 0.,
+                offset: [0., 5.],
+            }),
+            ..Look::default()
+        };
+        let mut easel = Easel::new();
+        for figure in [turning(&file, None, 0.), picture(&file, 40., Fit::Contain)] {
+            let canvas = easel
+                .draw((40, 40), 1., &[styled(figure, look)], &[])
+                .unwrap();
+            let seen = [(3, 13), (37, 27), (20, 33)].map(|(x, y)| pixel(canvas, x, y));
+            assert_eq!(seen, [RED, BLUE, [0, 255, 0, 255]]);
+        }
+    }
+
+    #[test]
+    fn unreadable_needles_show_the_warning_on_their_centre() {
+        let mut easel = Easel::new();
+        let figures = [turning(Path::new("no-such.png"), Some([9., 9.]), 45.)];
+        let canvas = easel.draw((40, 40), 1., &figures, &[]).unwrap();
+        let seen = [(4, 20), (35, 20), (20, 4), (20, 20), (3, 20)];
+        assert_eq!(
+            seen.map(|(x, y)| pixel(canvas, x, y)),
+            [WARNING, WARNING, WARNING, NONE, NONE]
+        );
+        assert!(easel.painter.broken().is_some());
+    }
+
+    fn outlined(path: &str, fill: bool, width: f32) -> Figure {
+        let outline = Outline::parse(path).unwrap();
+        Figure::Outline {
+            area: area(0., 0., 40., 40.),
+            at: [10., 10.],
+            outline: outline.into(),
+            fill: fill.then(red),
+            stroke: (width > 0.).then(|| (Rgba([0, 0, 255, 255]).into(), width)),
+        }
+    }
+
+    #[test]
+    fn outlines_are_filled_and_stroked() {
+        let mut easel = Easel::new();
+        let mut draw = |path: &str, fill, width, points: &[(i32, i32)]| -> Vec<_> {
+            let figures = [outlined(path, fill, width)];
+            let canvas = easel.draw((40, 40), 1., &figures, &[]).unwrap();
+            points.iter().map(|&(x, y)| pixel(canvas, x, y)).collect()
+        };
+        let square = "M0 0h20v20h-20z";
+        let points = [(10, 10), (20, 20), (29, 29), (9, 20), (30, 20)];
+        assert_eq!(draw(square, true, 0., &points), [RED, RED, RED, NONE, NONE]);
+        let points = [(8, 20), (11, 20), (12, 20), (20, 31), (7, 20), (20, 20)];
+        assert_eq!(
+            draw(square, true, 4., &points),
+            [BLUE, BLUE, RED, BLUE, NONE, RED]
+        );
+        assert_eq!(
+            draw(square, false, 2., &[(9, 20), (10, 20), (11, 20), (8, 20)]),
+            [BLUE, BLUE, NONE, NONE]
+        );
+        // One square inside of another, in the same direction: no hole.
+        let nested = "M0 0h20v20h-20zm5 5h10v10h-10z";
+        assert_eq!(draw(nested, true, 0., &[(20, 20), (12, 12)]), [RED, RED]);
+        // Without `M` after closing, and without closing what is filled.
+        let two = "M0 0h5v5h-5zl20 20-20 0";
+        assert_eq!(
+            draw(two, true, 0., &[(13, 11), (12, 27), (25, 28), (27, 13)]),
+            [RED, RED, RED, NONE]
+        );
+        // The middle of each curve is 10 px below its ends.
+        for curve in ["M0 0Q10 20 20 0z", "M0 0C0 13.3333 20 13.3333 20 0z"] {
+            assert_eq!(
+                draw(curve, true, 0., &[(20, 11), (20, 18), (20, 21), (11, 18)]),
+                [RED, RED, NONE, NONE],
+                "{curve}"
+            );
+        }
+        // Half a disc on each side, depending on the direction.
+        let points = [(20, 12), (20, 28), (11, 12)];
+        assert_eq!(
+            draw("M0 10a10 10 0 0 1 20 0z", true, 0., &points),
+            [RED, NONE, NONE]
+        );
+        assert_eq!(
+            draw("M0 10a10 10 0 0 0 20 0z", true, 0., &points),
+            [NONE, RED, NONE]
+        );
+        // An arc that almost comes back to where it began.
+        assert_eq!(
+            draw(
+                "M10 0a10 10 0 1 0 .01 0",
+                true,
+                0.,
+                &[(20, 12), (12, 20), (28, 20)]
+            ),
+            [RED; 3]
+        );
+    }
+
+    #[test]
+    fn extreme_figures_are_not_an_error() {
+        let mut stops = [None; crate::widgets::scene::MAX_STOPS];
+        stops[0] = Some((0., Rgba([255, 0, 0, 255])));
+        stops[1] = Some((1., Rgba([0, 0, 255, 255])));
+        let mut figures: Vec<_> = [
+            "M5 5",
+            "M5 5z",
+            "M5 5zzM6 6",
+            "M5 5h0",
+            "M-100000 -100000L100000 100000",
+            "M-100000 0A100000 100000 0 0 1 100000 0",
+            "M0 0A.002 100000 45 1 1 .001 0",
+            "M0 0A1e-9 1e-9 0 1 1 20 0",
+        ]
+        .map(|path| outlined(path, true, 3.))
+        .into();
+        for angle in [None, Some(0.), Some(90.)] {
+            let color = Paint::Gradient(Gradient { angle, stops });
+            // A gradient along something without height.
+            let mut flat = outlined("M0 0h20", false, 2.);
+            if let Figure::Outline { area, stroke, .. } = &mut flat {
+                *area = Area { h: 0., ..*area };
+                *stroke = Some((color, 2.));
+            }
+            figures.push(flat);
+        }
+        for side in [0., 1e-3, 10000.] {
+            for sweep in [1e-4, -359.999, 360.] {
+                let mut figure = arc(1., sweep, 0.1, true);
+                if let Figure::Arc { area, .. } = &mut figure {
+                    *area = Area {
+                        w: side,
+                        h: side,
+                        ..*area
+                    };
+                }
+                figures.push(figure);
+            }
+        }
+        let mut easel = Easel::new();
+        for figure in figures {
+            let drawn = easel.draw((40, 40), 5., slice::from_ref(&figure), &[]);
+            assert!(drawn.is_ok(), "{figure:?}");
+            easel.surface = easel.painter.surface((1, 1)).unwrap();
+        }
+    }
+
     fn styled(figure: Figure, look: Look) -> Figure {
         Figure::Styled {
             figures: vec![figure],
@@ -1648,6 +2247,9 @@ mod tests {
     /// Repainting the differences has to give the same as painting everything.
     #[test]
     fn partial_repaints_match_complete_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        flag(&file);
         let text = |x: f32, text: &str, size: f32, align| Figure::Text {
             area: Area {
                 x,
@@ -1666,6 +2268,8 @@ mod tests {
             align,
             wrap: false,
         };
+        let shapes = ["M0 0q20 -15 30 4t-9 20z", "M3 0a12 7 30 1 0 9 4l8 20"]
+            .map(|path| std::sync::Arc::new(Outline::parse(path).unwrap()));
         let scene = |n: usize| {
             let wave = |i: usize| [20. + i as f32 * 9., 60. + ((i * 7 + n * 5) % 23) as f32];
             vec![
@@ -1689,9 +2293,51 @@ mod tests {
                     lines: vec![(0..12).map(wave).collect()],
                     color: Rgba([0, 255, 128, 255]).into(),
                     width: 1.7,
+                    round: true,
                     fill: Some((Rgba([0, 255, 128, 60]).into(), 90.)),
                 },
                 square(if n < 6 { 3. } else { 200. }, [1, 2, 3, 255]),
+                Figure::Arc {
+                    area: area(90.3, 45.2, 40., 47.),
+                    start: n as f32 * 31.,
+                    sweep: [75., -200., 360.][n % 3],
+                    width: [4., 9.5][n % 2],
+                    color: Rgba([255, 200, 0, 180]).into(),
+                    round: n % 4 < 2,
+                },
+                Figure::Columns {
+                    area: area(5., 50., 40., 40.),
+                    columns: (0..5)
+                        .map(|i| {
+                            let h = ((i * 11 + n * 7) % 40) as f32 + 0.6;
+                            area(5. + i as f32 * 8.2, 90. - h, 7.1, h)
+                        })
+                        .collect(),
+                    radius: 2.,
+                    color: Rgba([80, 120, 255, 200]).into(),
+                },
+                Figure::Outline {
+                    area: area(0., 0., 60., 60.),
+                    at: [60.4 + n as f32 * 1.3, 50.7],
+                    outline: shapes[n / 3 % 2].clone(),
+                    fill: Some(Rgba([255, 0, 200, 90]).into()),
+                    stroke: Some((Rgba([255, 255, 255, 220]).into(), 1. + (n % 4) as f32)),
+                },
+                Figure::Path {
+                    area: Area::default(),
+                    lines: vec![vec![[110., 68.], [110. + n as f32 * 1.7, 50.3 + n as f32]]],
+                    color: Rgba([255, 80, 80, 255]).into(),
+                    width: 5.,
+                    round: false,
+                    fill: None,
+                },
+                Figure::Needle {
+                    centre: [70.2, 60.1],
+                    file: file.clone(),
+                    pivot: [None, Some([0.5, 1.5])][n % 2],
+                    zoom: 7.3,
+                    angle: n as f32 * 33.,
+                },
                 styled(
                     text(60., ["12", "34", "5j"][n % 3], 24., Align::Start),
                     Look {

@@ -1,6 +1,7 @@
 //! Desktop widgets: small layered windows drawn with Direct2D.
 pub mod expr;
 pub mod menu;
+pub mod outline;
 pub mod paint;
 pub mod place;
 pub mod scene;

@@ -2,6 +2,7 @@
 //! is described in `docs/formato-skin.md`.
 use super::{
     expr::Expr,
+    outline::{self, Outline},
     scene::{Align, Area, Font, Gradient, Look, MAX_STOPS, Rgba, Shadow},
     value::{Data, Key, Template},
 };
@@ -11,6 +12,7 @@ use std::{
     fs,
     io::{self, Read},
     path::{Component, Path, PathBuf},
+    sync::Arc,
 };
 use toml::{
     Spanned,
@@ -28,6 +30,8 @@ const MAX_METERS: usize = 256;
 const MAX_TEXT: usize = 1000;
 /// Limits of radii and line widths.
 const LENGTH: (f64, f64) = (0., 1000.);
+/// Limits of angles, in degrees.
+const TURN: (f64, f64) = (-360., 360.);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skin {
@@ -119,6 +123,27 @@ pub struct Gauge {
     pub max: f64,
 }
 
+/// What a needle looks like.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hand {
+    Line {
+        /// From the centre. Half of the smaller side if it is missing.
+        length: Option<f32>,
+        /// What goes past the centre to the other side.
+        tail: f32,
+        width: f32,
+        color: Ink,
+        /// The ends are round.
+        round: bool,
+    },
+    Image {
+        file: PathBuf,
+        /// The pixel that goes on the centre. The middle one if it is missing.
+        pivot: Option<[f32; 2]>,
+        zoom: f32,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
     Text {
@@ -151,6 +176,39 @@ pub enum Shape {
         opacity: f32,
         fit: Fit,
     },
+    Ring {
+        source: Gauge,
+        width: f32,
+        color: Ink,
+        back: Option<Ink>,
+        /// Degrees clockwise from the top.
+        start: f32,
+        /// Negative when it goes counterclockwise. Never 0.
+        sweep: f32,
+        /// The ends are round.
+        round: bool,
+    },
+    Histogram {
+        source: Metric,
+        /// At least 2.
+        bars: u16,
+        gap: f32,
+        color: Ink,
+        radius: f32,
+    },
+    Needle {
+        source: Gauge,
+        /// The same as in a ring.
+        start: f32,
+        sweep: f32,
+        hand: Hand,
+    },
+    /// The `shape` of the file.
+    Outline {
+        outline: Arc<Outline>,
+        fill: Option<Ink>,
+        stroke: Option<(Ink, f32)>,
+    },
 }
 
 impl Skin {
@@ -182,6 +240,12 @@ impl Skin {
                     color,
                     back,
                     ..
+                }
+                | Shape::Ring {
+                    source,
+                    color,
+                    back,
+                    ..
                 } => {
                     list.extend(source.source.keys().filter_map(key));
                     list.extend(ink(color));
@@ -198,6 +262,20 @@ impl Skin {
                     list.extend(fill.as_ref().and_then(ink));
                 }
                 Shape::Image { .. } => {}
+                Shape::Histogram { source, color, .. } => {
+                    list.push(*source);
+                    list.extend(ink(color));
+                }
+                Shape::Needle { source, hand, .. } => {
+                    list.extend(source.source.keys().filter_map(key));
+                    if let Hand::Line { color, .. } = hand {
+                        list.extend(ink(color));
+                    }
+                }
+                Shape::Outline { fill, stroke, .. } => {
+                    list.extend(fill.as_ref().and_then(ink));
+                    list.extend(stroke.as_ref().and_then(|(color, _)| ink(color)));
+                }
             }
             list
         })
@@ -206,7 +284,11 @@ impl Skin {
     /// Files that change how the skin looks.
     pub fn files(&self, dir: &Path) -> Vec<PathBuf> {
         let images = self.meters.iter().filter_map(|m| match &m.shape {
-            Shape::Image { file, .. } => Some(file.clone()),
+            Shape::Image { file, .. }
+            | Shape::Needle {
+                hand: Hand::Image { file, .. },
+                ..
+            } => Some(file.clone()),
             _ => None,
         });
         [dir.join(FILE), dir.join("fonts")]
@@ -491,9 +573,9 @@ impl<'a> Field<'a> {
         })
     }
 
-    /// The text with its variables replaced. `convert` changes their values,
-    /// not the rest of the text.
-    fn expand(&self, convert: impl Fn(&str) -> String) -> Checked<String> {
+    /// The text with its variables replaced, up to `most` characters. `convert`
+    /// changes their values, not the rest of the text.
+    fn expand(&self, most: usize, convert: impl Fn(&str) -> String) -> Checked<String> {
         let Some(raw) = self.value.get_ref().as_str() else {
             return Err(self.fault(format!("`{}` tiene que ser un texto", self.key)));
         };
@@ -520,8 +602,8 @@ impl<'a> Field<'a> {
             // Checked at each step: a long variable used many times would
             // take gigabytes.
             length += plain.chars().count();
-            if length > MAX_TEXT {
-                let why = format!("`{}` supera los {MAX_TEXT} caracteres", self.key);
+            if length > most {
+                let why = format!("`{}` supera los {most} caracteres", self.key);
                 return Err(self.fault(why));
             }
             if replaced {
@@ -534,13 +616,20 @@ impl<'a> Field<'a> {
     }
 
     fn text(&self) -> Checked<String> {
-        self.expand(str::to_owned)
+        self.expand(MAX_TEXT, str::to_owned)
     }
 
     fn template(&self) -> Checked<Template> {
         // What the user writes in a variable is not part of the template.
-        let text = self.expand(|value| value.replace('{', "{{").replace('}', "}}"))?;
+        let text = self.expand(MAX_TEXT, |value| {
+            value.replace('{', "{{").replace('}', "}}")
+        })?;
         Template::parse(&text).map_err(|why| self.fault(why))
+    }
+
+    fn outline(&self) -> Checked<Outline> {
+        let text = self.expand(outline::MAX_TEXT, str::to_owned)?;
+        Outline::parse(&text).map_err(|why| self.fault(why))
     }
 
     /// The default of a variable: numbers are kept as they are written.
@@ -742,6 +831,18 @@ impl<'a> Fields<'a> {
         self.get(key).map_or(Ok(missing), |f| f.within(limits))
     }
 
+    /// A number without decimals.
+    fn whole_or(&mut self, key: &'static str, limits: (f64, f64), missing: u16) -> Checked<u16> {
+        let Some(field) = self.get(key) else {
+            return Ok(missing);
+        };
+        let number = field.within(limits)?;
+        if number.fract() != 0. {
+            return Err(field.fault(format!("`{key}` tiene que ser un número entero")));
+        }
+        Ok(number as u16)
+    }
+
     /// False when it is missing.
     fn flag(&mut self, key: &'static str) -> Checked<bool> {
         self.get(key).map_or(Ok(false), |f| {
@@ -893,6 +994,10 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
         "bar" => (bar(&mut fields)?, true),
         "line" => (line(&mut fields)?, true),
         "image" => (image(dir, &mut fields)?, false),
+        "ring" => (ring(&mut fields)?, true),
+        "histogram" => (histogram(&mut fields)?, true),
+        "needle" => (needle(dir, &mut fields)?, true),
+        "shape" => (outline(&mut fields)?, false),
         _ => return Err(field.fault(format!("tipo desconocido `{kind}`"))),
     };
     let [x, y] = match fields.get("at") {
@@ -958,16 +1063,7 @@ fn look(fields: &mut Fields) -> Checked<Look> {
 }
 
 fn text(fields: &mut Fields) -> Checked<Shape> {
-    let weight = match fields.get("weight") {
-        Some(field) => {
-            let weight = field.within((100., 900.))?;
-            if weight.fract() != 0. {
-                return Err(field.fault("`weight` tiene que ser un número entero"));
-            }
-            weight as u16
-        }
-        None => 400,
-    };
+    let weight = fields.whole_or("weight", (100., 900.), 400)?;
     let italic = fields.flag("italic")?;
     let wrap = fields.flag("wrap")?;
     Ok(Shape::Text {
@@ -1060,13 +1156,18 @@ fn gauge(fields: &mut Fields) -> Checked<Gauge> {
     })
 }
 
-fn line(fields: &mut Fields) -> Checked<Shape> {
+/// A source that has history.
+fn metric(fields: &mut Fields) -> Checked<Metric> {
     let source = fields.required("source")?;
-    let (_, Some(Key::Metric(metric))) = source.source()? else {
-        return Err(source.fault("`source` tiene que ser una métrica"));
-    };
+    match source.source()? {
+        (_, Some(Key::Metric(metric))) => Ok(metric),
+        _ => Err(source.fault("`source` tiene que ser una métrica")),
+    }
+}
+
+fn line(fields: &mut Fields) -> Checked<Shape> {
     Ok(Shape::Line {
-        source: metric,
+        source: metric(fields)?,
         color: fields.ink_or_white("color")?,
         width: fields.number_or("width", LENGTH, 1.5)?,
         fill: fields.ink("fill")?,
@@ -1086,6 +1187,108 @@ fn image(dir: &Path, fields: &mut Fields) -> Checked<Shape> {
                 ("fill", Fit::Fill),
             ],
         )?,
+    })
+}
+
+/// `start` and `sweep`.
+fn turn(fields: &mut Fields) -> Checked<(f32, f32)> {
+    let start = fields.number_or("start", TURN, 0.)?;
+    let sweep = match fields.get("sweep") {
+        Some(field) => match field.within(TURN)? {
+            0. => return Err(field.fault("`sweep` no puede ser 0")),
+            sweep => sweep,
+        },
+        None => 360.,
+    };
+    Ok((start, sweep))
+}
+
+fn ring(fields: &mut Fields) -> Checked<Shape> {
+    let (start, sweep) = turn(fields)?;
+    let width = match fields.get("width") {
+        Some(field) => match field.within(LENGTH)? {
+            0. => return Err(field.fault("`width` tiene que ser mayor que 0")),
+            width => width,
+        },
+        None => 8.,
+    };
+    Ok(Shape::Ring {
+        source: gauge(fields)?,
+        width,
+        color: fields.ink_or_white("color")?,
+        back: fields.ink("back")?,
+        start,
+        sweep,
+        round: fields.flag("round")?,
+    })
+}
+
+fn histogram(fields: &mut Fields) -> Checked<Shape> {
+    Ok(Shape::Histogram {
+        source: metric(fields)?,
+        bars: fields.whole_or("bars", (2., 120.), 30)?,
+        gap: fields.number_or("gap", LENGTH, 1.)?,
+        color: fields.ink_or_white("color")?,
+        radius: fields.number_or("radius", LENGTH, 0.)?,
+    })
+}
+
+fn needle(dir: &Path, fields: &mut Fields) -> Checked<Shape> {
+    let (start, sweep) = turn(fields)?;
+    let file = fields.get("file");
+    // The keys of the other kind of needle.
+    let (others, why) = match file {
+        Some(_) => (
+            &["length", "tail", "width", "color", "round"][..],
+            "no va junto con `file`",
+        ),
+        None => (&["pivot", "zoom"][..], "necesita `file`"),
+    };
+    for &key in others {
+        if let Some(field) = fields.get(key) {
+            return Err(field.fault(format!("`{key}` {why}")));
+        }
+    }
+    let hand = match file {
+        Some(file) => Hand::Image {
+            file: image_file(dir, &file.text()?).map_err(|why| file.fault(why))?,
+            pivot: match fields.get("pivot") {
+                Some(field) => Some(field.pair((-10000., 10000.))?),
+                None => None,
+            },
+            zoom: fields.number_or("zoom", (0.01, 20.), 1.)?,
+        },
+        None => Hand::Line {
+            length: match fields.get("length") {
+                Some(field) => Some(field.within(LENGTH)?),
+                None => None,
+            },
+            tail: fields.number_or("tail", LENGTH, 0.)?,
+            width: fields.number_or("width", LENGTH, 2.)?,
+            color: fields.ink_or_white("color")?,
+            round: fields.flag("round")?,
+        },
+    };
+    Ok(Shape::Needle {
+        source: gauge(fields)?,
+        start,
+        sweep,
+        hand,
+    })
+}
+
+fn outline(fields: &mut Fields) -> Checked<Shape> {
+    let outline = fields.required("path")?.outline()?;
+    let fill = fields.ink("fill")?;
+    let color = fields.ink("color")?;
+    if fill.is_none() && color.is_none() {
+        return Err(fault(fields.at, "falta `fill` o `color` en `shape`"));
+    }
+    let width = fields.number_or("width", LENGTH, 1.)?;
+    Ok(Shape::Outline {
+        outline: Arc::new(outline),
+        fill,
+        stroke: color.map(|ink| (ink, width)),
     })
 }
 
@@ -1646,6 +1849,150 @@ max = "$total""#
                 7,
                 "`dgpu.limit` no es un dato numérico",
             ),
+            ("ring", "size = [1, 1]", 5, "falta `source` en `ring`"),
+            ("ring", "source = 'cpu.load'", 5, "falta `size` en `ring`"),
+            (
+                "ring",
+                "source = 'net.down'",
+                5,
+                "falta `max`: `net.down` no tiene una escala natural",
+            ),
+            ("ring", "start = 1\nsweep = 0", 8, "`sweep` no puede ser 0"),
+            (
+                "ring",
+                "sweep = -361",
+                7,
+                "`sweep` tiene que estar entre -360 y 360",
+            ),
+            (
+                "ring",
+                "start = 361",
+                7,
+                "`start` tiene que estar entre -360 y 360",
+            ),
+            (
+                "ring",
+                "start = 5\nwidth = 0",
+                8,
+                "`width` tiene que ser mayor que 0",
+            ),
+            (
+                "ring",
+                "source = 'cpu.load'\nround = 1",
+                8,
+                "`round` tiene que ser `true` o `false`",
+            ),
+            (
+                "histogram",
+                "source = 'cpu.load'",
+                5,
+                "falta `size` en `histogram`",
+            ),
+            (
+                "histogram",
+                "source = '= cpu.load'",
+                7,
+                "`source` tiene que ser una métrica",
+            ),
+            (
+                "histogram",
+                "source = 'cpu.load'\nbars = 1",
+                8,
+                "`bars` tiene que estar entre 2 y 120",
+            ),
+            (
+                "histogram",
+                "source = 'cpu.load'\nbars = 121",
+                8,
+                "`bars` tiene que estar entre 2 y 120",
+            ),
+            (
+                "histogram",
+                "source = 'cpu.load'\nbars = 2.5",
+                8,
+                "`bars` tiene que ser un número entero",
+            ),
+            ("needle", "size = [1, 1]", 5, "falta `source` en `needle`"),
+            (
+                "needle",
+                "source = 'cpu.load'",
+                5,
+                "falta `size` en `needle`",
+            ),
+            ("needle", "sweep = 0", 7, "`sweep` no puede ser 0"),
+            (
+                "needle",
+                "source = 'cpu.load'\npivot = [1, 1]",
+                8,
+                "`pivot` necesita `file`",
+            ),
+            (
+                "needle",
+                "source = 'cpu.load'\nzoom = 2",
+                8,
+                "`zoom` necesita `file`",
+            ),
+            (
+                "needle",
+                "file = 'a.png'\nlength = 2",
+                8,
+                "`length` no va junto con `file`",
+            ),
+            (
+                "needle",
+                "file = 'a.png'\ntail = 2",
+                8,
+                "`tail` no va junto con `file`",
+            ),
+            (
+                "needle",
+                "file = 'a.png'\nwidth = 2",
+                8,
+                "`width` no va junto con `file`",
+            ),
+            (
+                "needle",
+                "file = 'a.png'\ncolor = '#fff'",
+                8,
+                "`color` no va junto con `file`",
+            ),
+            (
+                "needle",
+                "file = 'a.png'\nround = true",
+                8,
+                "`round` no va junto con `file`",
+            ),
+            (
+                "needle",
+                "\nfile = '../a.png'",
+                8,
+                "la ruta `../a.png` tiene que quedar dentro",
+            ),
+            ("shape", "fill = '#fff'", 5, "falta `path` en `shape`"),
+            (
+                "shape",
+                "path = 'M0 0h1'",
+                5,
+                "falta `fill` o `color` en `shape`",
+            ),
+            (
+                "shape",
+                "\npath = 'M0 0x'",
+                8,
+                "camino inválido: no se esperaba `x`",
+            ),
+            (
+                "shape",
+                "path = 'M0 0h1'\nfill = '#fff'\nclick = 'panel'",
+                9,
+                "`click` necesita `size`",
+            ),
+            (
+                "shape",
+                "path = 'M0 0h1'\nfill = '#fff'\nbars = 3",
+                9,
+                "clave desconocida `bars` en `shape`",
+            ),
         ] {
             let text = format!("{HEAD}[[meter]]\ntype = '{kind}'\n{keys}");
             fails(&text, line, why);
@@ -1654,6 +2001,208 @@ max = "$total""#
         assert_eq!(
             check("", &[]).unwrap_err(),
             "skin.toml: falta la tabla `[skin]`"
+        );
+    }
+
+    /// A skin with only one meter, whose own keys begin at line 8.
+    fn only(dir: &Path, kind: &str, keys: &str) -> Result<Skin, String> {
+        let text = format!("{HEAD}[[meter]]\ntype = '{kind}'\nsize = [9, 9]\n{keys}");
+        parse(dir, &text, &BTreeMap::new())
+    }
+
+    fn shape(kind: &str, keys: &str) -> Shape {
+        let skin = only(Path::new("no-such-folder"), kind, keys);
+        skin.unwrap().meters.remove(0).shape
+    }
+
+    const WHITE: Ink = Ink::Fixed(Rgba([255; 4]));
+    const RED: Ink = Ink::Fixed(Rgba([255, 0, 0, 255]));
+
+    fn load(min: f64, max: f64) -> Gauge {
+        Gauge {
+            source: Key::Metric(Metric::CpuLoad).into(),
+            min,
+            max,
+        }
+    }
+
+    #[test]
+    fn rings_are_read_with_their_defaults() {
+        assert_eq!(
+            shape("ring", "source = 'cpu.load'"),
+            Shape::Ring {
+                source: load(0., 100.),
+                width: 8.,
+                color: WHITE,
+                back: None,
+                start: 0.,
+                sweep: 360.,
+                round: false,
+            }
+        );
+        let keys = "source = 'cpu.load'\nmin = 5\nmax = 50\nwidth = 0.5\ncolor = '#f00'\n\
+                    back = 'level:cpu.temp'\nstart = -135\nsweep = -270\nround = true";
+        assert_eq!(
+            shape("ring", keys),
+            Shape::Ring {
+                source: load(5., 50.),
+                width: 0.5,
+                color: RED,
+                back: Some(Ink::Level(Metric::CpuTemp, Rgba([255; 4]))),
+                start: -135.,
+                sweep: -270.,
+                round: true,
+            }
+        );
+    }
+
+    #[test]
+    fn histograms_are_read_with_their_defaults() {
+        assert_eq!(
+            shape("histogram", "source = 'net.down'"),
+            Shape::Histogram {
+                source: Metric::NetDown,
+                bars: 30,
+                gap: 1.,
+                color: WHITE,
+                radius: 0.,
+            }
+        );
+        let keys = "source = 'cpu.load'\nbars = 120\ngap = 0\ncolor = '#f00'\nradius = 2";
+        assert_eq!(
+            shape("histogram", keys),
+            Shape::Histogram {
+                source: Metric::CpuLoad,
+                bars: 120,
+                gap: 0.,
+                color: RED,
+                radius: 2.,
+            }
+        );
+    }
+
+    #[test]
+    fn needles_are_a_line_or_an_image() {
+        assert_eq!(
+            shape("needle", "source = 'cpu.load'"),
+            Shape::Needle {
+                source: load(0., 100.),
+                start: 0.,
+                sweep: 360.,
+                hand: Hand::Line {
+                    length: None,
+                    tail: 0.,
+                    width: 2.,
+                    color: WHITE,
+                    round: false,
+                },
+            }
+        );
+        let keys = "source = 'cpu.load'\nmax = 50\nstart = -90\nsweep = 180\nlength = 30\n\
+                    tail = 4\nwidth = 3\ncolor = '#f00'\nround = true";
+        assert_eq!(
+            shape("needle", keys),
+            Shape::Needle {
+                source: load(0., 50.),
+                start: -90.,
+                sweep: 180.,
+                hand: Hand::Line {
+                    length: Some(30.),
+                    tail: 4.,
+                    width: 3.,
+                    color: RED,
+                    round: true,
+                },
+            }
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        let image = |keys: &str| {
+            let keys = format!("source = 'cpu.load'\nfile = 'a.png'\n{keys}");
+            only(dir.path(), "needle", &keys)
+        };
+        let e = image("").unwrap_err();
+        assert_eq!(e, "skin.toml:9: el archivo `a.png` no existe");
+        fs::write(&file, "x").unwrap();
+        for (keys, pivot, zoom) in [
+            ("", None, 1.),
+            ("pivot = [4, 80.5]\nzoom = 0.5", Some([4., 80.5]), 0.5),
+        ] {
+            let skin = image(keys).unwrap();
+            // A change in the image reloads the skin.
+            assert!(skin.files(dir.path()).contains(&file));
+            let Shape::Needle { hand, .. } = &skin.meters[0].shape else {
+                panic!("{skin:?}");
+            };
+            let file = file.clone();
+            assert_eq!(*hand, Hand::Image { file, pivot, zoom });
+        }
+        for zoom in ["0", "20.5"] {
+            let e = image(&format!("zoom = {zoom}")).unwrap_err();
+            assert!(e.contains(":10: `zoom` tiene que estar entre"), "{e}");
+        }
+    }
+
+    #[test]
+    fn shapes_are_read_with_their_defaults() {
+        let outline = |path: &str| Arc::new(Outline::parse(path).unwrap());
+        assert_eq!(
+            shape("shape", "path = 'M0 0h5v5z'\nfill = '#f00'"),
+            Shape::Outline {
+                outline: outline("M0 0h5v5z"),
+                fill: Some(RED),
+                stroke: None,
+            }
+        );
+        // Without a size, and with a variable.
+        let text = "[vars]\nside = 7\n[[meter]]\ntype = 'shape'\npath = 'M0 0h$side'\n";
+        for (keys, width) in [("color = '#fff'", 1.), ("color = '#fff'\nwidth = 3", 3.)] {
+            let skin = check(&format!("{HEAD}{text}{keys}"), &[]).unwrap();
+            assert_eq!(
+                skin.meters[0].shape,
+                Shape::Outline {
+                    outline: outline("M0 0h7"),
+                    fill: None,
+                    stroke: Some((WHITE, width)),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn paths_may_be_longer_than_other_texts() {
+        let long = |count: usize| {
+            let keys = format!("fill = '#fff'\npath = 'M0 0{}'", " ".repeat(count - 4));
+            only(Path::new("no-such-folder"), "shape", &keys)
+        };
+        assert!(long(20_000).is_ok());
+        assert_eq!(
+            long(20_001).unwrap_err(),
+            "skin.toml:9: `path` supera los 20000 caracteres"
+        );
+    }
+
+    #[test]
+    fn metrics_include_those_of_every_colour() {
+        let metrics = |kind: &str, keys: &str| {
+            let skin = only(Path::new("no-such-folder"), kind, keys).unwrap();
+            skin.metrics().collect::<Vec<_>>()
+        };
+        let (load, temp, ram) = (Metric::CpuLoad, Metric::CpuTemp, Metric::Ram);
+        let colour = "source = 'cpu.load'\ncolor = 'level:cpu.temp'";
+        assert_eq!(
+            metrics("ring", &format!("{colour}\nback = 'level:memory.ram'")),
+            [load, temp, ram]
+        );
+        assert_eq!(metrics("histogram", colour), [load, temp]);
+        assert_eq!(metrics("needle", colour), [load, temp]);
+        assert_eq!(
+            metrics(
+                "shape",
+                "path = 'M0 0h1'\nfill = 'level:cpu.temp'\ncolor = 'level:memory.ram'"
+            ),
+            [temp, ram]
         );
     }
 
