@@ -5,6 +5,7 @@
 //! threads. For something this small that takes up to three times the processor
 //! time, so the device is created here with that turned off.
 use super::{
+    place::Rect,
     scene::{Align, Area, CRITICAL, Figure, Font, Rgba},
     skin::Fit,
 };
@@ -24,13 +25,15 @@ use windows::{
         Graphics::{
             Direct2D::{
                 Common::{
-                    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F,
-                    D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
-                    D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
+                    D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_U,
+                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+                    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
+                    D2D1_PIXEL_FORMAT,
                 },
-                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET,
-                D2D1_BITMAP_PROPERTIES1, D2D1_CAP_STYLE_ROUND, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+                D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
+                D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+                D2D1_CAP_STYLE_ROUND, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
                 D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
                 D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_LINEAR,
                 D2D1_LINE_JOIN_ROUND, D2D1_MAP_OPTIONS_READ, D2D1_ROUNDED_RECT,
@@ -52,7 +55,7 @@ use windows::{
                 DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
                 DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory5,
                 IDWriteFontCollection, IDWriteFontCollection1, IDWriteFontFile,
-                IDWriteInMemoryFontFileLoader, IDWriteTextFormat,
+                IDWriteInMemoryFontFileLoader, IDWriteTextFormat, IDWriteTextLayout,
             },
             Dxgi::{Common::DXGI_FORMAT_B8G8R8A8_UNORM, IDXGIDevice},
             Gdi::{
@@ -150,17 +153,20 @@ impl Canvas {
         }
     }
 
-    /// Copies rows of premultiplied BGRA that are `pitch` bytes apart.
+    /// Copies a part from premultiplied BGRA rows that are `pitch` bytes apart.
     ///
     /// # Safety
-    /// `rows` has to cover an area at least as large as the canvas.
-    unsafe fn fill(&mut self, rows: *const u8, pitch: usize) {
-        let (width, height) = (self.size.0 as usize * 4, self.size.1 as usize);
-        for y in 0..height {
-            // SAFETY: the section holds width * height bytes, and the caller
-            // answers for the source.
+    /// `rows` has to cover an area at least as large as the canvas, and the part
+    /// has to be inside.
+    unsafe fn fill(&mut self, rows: *const u8, pitch: usize, part: &Rect) {
+        let stride = self.size.0 as usize * 4;
+        let (left, width) = (part.left as usize * 4, part.width() as usize * 4);
+        for y in part.top as usize..part.bottom as usize {
+            // SAFETY: the section holds `stride` bytes for each row, and the
+            // caller answers for the source and the part.
             unsafe {
-                ptr::copy_nonoverlapping(rows.add(y * pitch), self.bits.add(y * width), width)
+                let source = rows.add(y * pitch + left);
+                ptr::copy_nonoverlapping(source, self.bits.add(y * stride + left), width);
             }
         }
     }
@@ -197,6 +203,24 @@ pub struct Surface {
     target: ID2D1Bitmap1,
     copy: ID2D1Bitmap1,
     canvas: Canvas,
+    /// What is drawn now, to repaint only the differences.
+    items: Vec<Item>,
+    scale: f32,
+}
+
+/// A figure with what takes long to work out.
+struct Item {
+    figure: Figure,
+    /// Everything it paints falls inside.
+    bounds: Area,
+    text: Option<Laid>,
+}
+
+/// A text with its glyphs already placed.
+struct Laid {
+    layout: IDWriteTextLayout,
+    origin: Vector2,
+    options: D2D1_DRAW_TEXT_OPTIONS,
 }
 
 impl Surface {
@@ -316,18 +340,21 @@ impl Painter {
             target: bitmap(D2D1_BITMAP_OPTIONS_TARGET)?,
             copy: bitmap(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW)?,
             canvas: Canvas::new(size)?,
+            items: Vec::new(),
+            scale: 0.,
         })
     }
 
     /// The figures are in logical pixels. `fonts` are files of the skin: their
-    /// families go before those of the app and Windows.
+    /// families go before those of the app and Windows. Returns the part of the
+    /// canvas that changed, in pixels, or `None` if nothing did.
     pub fn draw(
         &mut self,
         surface: &mut Surface,
         scale: f32,
         figures: &[Figure],
         fonts: &[PathBuf],
-    ) -> Result<()> {
+    ) -> Result<Option<Rect>> {
         for figure in figures {
             if let Figure::Image { file, .. } = figure
                 && !self.images.contains_key(file)
@@ -341,22 +368,153 @@ impl Painter {
             self.collections.insert(fonts.to_vec(), collection);
         }
         let skin = self.collections.get(fonts).and_then(Option::as_ref);
-        // SAFETY: every BeginDraw is paired with an EndDraw, and every Map with
-        // an Unmap. The mapped rows are those of a bitmap as big as the canvas.
+        let full = Rect::new((0, 0), surface.canvas.size);
+        // Taken out, so that after an error the next drawing is complete.
+        let mut old = std::mem::take(&mut surface.items);
+        let complete = old.len() != figures.len() || surface.scale != scale;
+        if complete {
+            old.clear();
+        }
+        let mut dirty = Vec::new();
+        let mut items = Vec::with_capacity(figures.len());
+        let mut old = old.into_iter();
+        for figure in figures {
+            let item = match old.next() {
+                Some(item) if item.figure == *figure => item,
+                previous => {
+                    let item = self.prepare(figure, skin)?;
+                    for area in previous.iter().chain([&item]).map(|i| &i.bounds) {
+                        add(&mut dirty, pixels(area, scale, &full));
+                    }
+                    item
+                }
+            };
+            items.push(item);
+        }
+        if complete {
+            dirty = vec![full];
+        }
+        dirty.retain(|r| r.width() > 0 && r.height() > 0);
+        if !dirty.is_empty() {
+            self.repaint(surface, scale, &items, &dirty)?;
+        }
+        surface.items = items;
+        surface.scale = scale;
+        Ok(dirty.into_iter().reduce(|a, b| union(&a, &b)))
+    }
+
+    /// Draws what touches these parts, and nothing outside of them.
+    fn repaint(
+        &self,
+        surface: &mut Surface,
+        scale: f32,
+        items: &[Item],
+        dirty: &[Rect],
+    ) -> Result<()> {
+        // SAFETY: every BeginDraw is paired with an EndDraw, every Push with a
+        // Pop and every Map with an Unmap. The mapped rows are those of a bitmap
+        // as big as the canvas, and so are the parts.
         unsafe {
             self.context.SetTarget(&surface.target);
             self.context.SetDpi(96. * scale, 96. * scale);
             self.context.BeginDraw();
-            self.context.Clear(None);
-            let drawn = figures.iter().try_for_each(|f| self.figure(f, skin));
+            let drawn = dirty.iter().try_for_each(|part| {
+                let clip = Area {
+                    x: part.left as f32 / scale,
+                    y: part.top as f32 / scale,
+                    w: part.width() as f32 / scale,
+                    h: part.height() as f32 / scale,
+                };
+                // It follows whole pixels, so it must not be softened.
+                self.context
+                    .PushAxisAlignedClip(&rect(&clip), D2D1_ANTIALIAS_MODE_ALIASED);
+                self.context.Clear(None);
+                let drawn = items
+                    .iter()
+                    .filter(|item| touch(&item.bounds, &clip))
+                    .try_for_each(|item| self.item(item));
+                self.context.PopAxisAlignedClip();
+                drawn
+            });
             let ended = self.context.EndDraw(None, None);
             self.context.SetTarget(None);
             ended.and(drawn)?;
-            surface.copy.CopyFromBitmap(None, &surface.target, None)?;
+            for part in dirty {
+                let corner = D2D_POINT_2U {
+                    x: part.left as u32,
+                    y: part.top as u32,
+                };
+                let source = D2D_RECT_U {
+                    left: part.left as u32,
+                    top: part.top as u32,
+                    right: part.right as u32,
+                    bottom: part.bottom as u32,
+                };
+                surface
+                    .copy
+                    .CopyFromBitmap(Some(&corner), &surface.target, Some(&source))?;
+            }
             let source = surface.copy.Map(D2D1_MAP_OPTIONS_READ)?;
-            surface.canvas.fill(source.bits, source.pitch as usize);
+            for part in dirty {
+                surface
+                    .canvas
+                    .fill(source.bits, source.pitch as usize, part);
+            }
             surface.copy.Unmap()
         }
+    }
+
+    fn prepare(&self, figure: &Figure, skin: Option<&IDWriteFontCollection1>) -> Result<Item> {
+        let mut laid = None;
+        let bounds = match figure {
+            Figure::Box { area, clip, .. } => clip.unwrap_or(*area),
+            Figure::Text {
+                area,
+                text,
+                font,
+                align,
+                wrap,
+                ..
+            } => {
+                let (line, bounds) = self.lay(area, text, font, *align, *wrap, skin)?;
+                laid = Some(line);
+                bounds
+            }
+            Figure::Path {
+                lines, width, fill, ..
+            } => {
+                let base = fill.map(|(_, y)| [f32::NAN, y]);
+                let points = lines.iter().flatten().copied().chain(base);
+                // `min` and `max` skip the missing coordinate.
+                let [l, t, r, b] = points.fold(
+                    [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+                    |[l, t, r, b], [x, y]| [l.min(x), t.min(y), r.max(x), b.max(y)],
+                );
+                let half = width / 2.;
+                Area {
+                    x: l - half,
+                    y: t - half,
+                    w: r - l + width,
+                    h: b - t + width,
+                }
+            }
+            Figure::Image { area, file, .. } if area.w <= 0. || area.h <= 0. => {
+                let image = self.images.get(file).and_then(Option::as_ref);
+                // SAFETY: no pointers involved.
+                let size = image.map(|image| unsafe { image.GetSize() });
+                Area {
+                    w: size.map_or(BROKEN, |s| s.width),
+                    h: size.map_or(BROKEN, |s| s.height),
+                    ..*area
+                }
+            }
+            Figure::Image { area, .. } => *area,
+        };
+        Ok(Item {
+            figure: figure.clone(),
+            bounds,
+            text: laid,
+        })
     }
 
     /// The typefaces of these files, without the ones that cannot be read.
@@ -410,10 +568,10 @@ impl Painter {
         }
     }
 
-    unsafe fn figure(&self, figure: &Figure, skin: Option<&IDWriteFontCollection1>) -> Result<()> {
+    unsafe fn item(&self, item: &Item) -> Result<()> {
         // SAFETY: called between BeginDraw and EndDraw, with live resources.
         unsafe {
-            match figure {
+            match &item.figure {
                 Figure::Box {
                     area,
                     radius,
@@ -432,19 +590,17 @@ impl Painter {
                     }
                     drawn
                 }
-                Figure::Text {
-                    area,
-                    text,
-                    font,
-                    color,
-                    align,
-                    wrap,
-                } => {
-                    let format = self.format(font, skin)?;
-                    if !wrap {
-                        format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                Figure::Text { color, .. } => {
+                    if let Some(laid) = &item.text {
+                        let brush = self.brush(*color)?;
+                        self.context.DrawTextLayout(
+                            laid.origin,
+                            &laid.layout,
+                            &brush,
+                            laid.options,
+                        );
                     }
-                    self.text(area, text, &format, *color, *align)
+                    Ok(())
                 }
                 Figure::Path {
                     lines,
@@ -616,23 +772,27 @@ impl Painter {
         }
     }
 
-    unsafe fn text(
+    /// Places the glyphs of a text and works out where they fall.
+    fn lay(
         &self,
         area: &Area,
         text: &str,
-        format: &IDWriteTextFormat,
-        color: Rgba,
+        font: &Font,
         align: Align,
-    ) -> Result<()> {
+        wrap: bool,
+        skin: Option<&IDWriteFontCollection1>,
+    ) -> Result<(Laid, Area)> {
         let text: Vec<u16> = text.encode_utf16().collect();
         let free = area.w <= 0.;
         let height = if area.h > 0. { area.h } else { f32::MAX };
-        // SAFETY: the buffers outlive the calls that read them.
-        unsafe {
-            let mut x = area.x;
-            let (width, options) = if free {
-                (f32::MAX, D2D1_DRAW_TEXT_OPTIONS_NONE)
-            } else {
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        // SAFETY: the buffers outlive the calls that read or write them.
+        let layout = unsafe {
+            let format = self.format(font, skin)?;
+            if free || !wrap {
+                format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            }
+            if !free {
                 format.SetTextAlignment(match align {
                     Align::Start => DWRITE_TEXT_ALIGNMENT_LEADING,
                     Align::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -642,26 +802,37 @@ impl Painter {
                     granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
                     ..Default::default()
                 };
-                format.SetTrimming(&cut, &self.write.CreateEllipsisTrimmingSign(format)?)?;
-                (area.w, D2D1_DRAW_TEXT_OPTIONS_CLIP)
-            };
-            let layout = self.write.CreateTextLayout(&text, format, width, height)?;
-            if free && align != Align::Start {
-                let mut metrics = DWRITE_TEXT_METRICS::default();
-                layout.GetMetrics(&mut metrics)?;
-                x -= match align {
-                    Align::Center => metrics.widthIncludingTrailingWhitespace / 2.,
-                    _ => metrics.widthIncludingTrailingWhitespace,
-                };
+                format.SetTrimming(&cut, &self.write.CreateEllipsisTrimmingSign(&format)?)?;
             }
-            self.context.DrawTextLayout(
-                Vector2 { X: x, Y: area.y },
-                &layout,
-                &self.brush(color)?,
-                options,
-            );
-        }
-        Ok(())
+            let width = if free { f32::MAX } else { area.w };
+            let layout = self.write.CreateTextLayout(&text, &format, width, height)?;
+            layout.GetMetrics(&mut metrics)?;
+            layout
+        };
+        let width = metrics.widthIncludingTrailingWhitespace;
+        let x = match align {
+            Align::Center if free => area.x - width / 2.,
+            Align::End if free => area.x - width,
+            _ => area.x,
+        };
+        let laid = Laid {
+            layout,
+            origin: Vector2 { X: x, Y: area.y },
+            options: if free {
+                D2D1_DRAW_TEXT_OPTIONS_NONE
+            } else {
+                D2D1_DRAW_TEXT_OPTIONS_CLIP
+            },
+        };
+        // Slanted or tall glyphs stick out of the line they are measured by.
+        let spare = font.size / 2.;
+        let bounds = Area {
+            x: x - spare,
+            y: area.y - spare,
+            w: if free { width } else { area.w } + spare * 2.,
+            h: if area.h > 0. { area.h } else { metrics.height } + spare * 2.,
+        };
+        Ok((laid, bounds))
     }
 
     /// Decodes an image completely, which leaves its file free.
@@ -726,6 +897,54 @@ fn memory_font(
     // SAFETY: `data` has that size, and the loader copies it because no owner
     // object is given.
     unsafe { loader.CreateInMemoryFontFileReference(write, data.as_ptr().cast(), size, None) }
+}
+
+/// The whole pixels that an area touches, and one more for soft edges.
+fn pixels(area: &Area, scale: f32, full: &Rect) -> Rect {
+    let low = |v: f32| (v * scale).floor() as i32 - 1;
+    let high = |v: f32| ((v * scale).ceil() as i32).saturating_add(1);
+    let left = low(area.x).clamp(0, full.right);
+    let top = low(area.y).clamp(0, full.bottom);
+    Rect {
+        left,
+        top,
+        right: high(area.x + area.w).clamp(left, full.right),
+        bottom: high(area.y + area.h).clamp(top, full.bottom),
+    }
+}
+
+fn union(a: &Rect, b: &Rect) -> Rect {
+    Rect {
+        left: a.left.min(b.left),
+        top: a.top.min(b.top),
+        right: a.right.max(b.right),
+        bottom: a.bottom.max(b.bottom),
+    }
+}
+
+/// Adds a part, merged with those it overlaps: nothing is drawn twice.
+fn add(parts: &mut Vec<Rect>, mut part: Rect) {
+    /// Each part is a pass over all the figures.
+    const MOST: usize = 8;
+    while let Some(i) = parts.iter().position(|p| {
+        parts.len() >= MOST
+            || p.left < part.right
+                && part.left < p.right
+                && p.top < part.bottom
+                && part.top < p.bottom
+    }) {
+        part = union(&parts.swap_remove(i), &part);
+    }
+    parts.push(part);
+}
+
+fn touch(a: &Area, b: &Area) -> bool {
+    // The same spare pixel as in `pixels`, whatever the scale.
+    const SPARE: f32 = 2.;
+    a.x - SPARE < b.x + b.w
+        && b.x < a.x + a.w + SPARE
+        && a.y - SPARE < b.y + b.h
+        && b.y < a.y + a.h + SPARE
 }
 
 /// An area of this size with the same centre.
@@ -1085,5 +1304,79 @@ mod tests {
             assert_eq!(used, skin.cast().unwrap());
         }
         fs::remove_file(&good).unwrap();
+    }
+
+    /// Repainting the differences has to give the same as painting everything.
+    #[test]
+    fn partial_repaints_match_complete_ones() {
+        let text = |x: f32, text: &str, size: f32, align| Figure::Text {
+            area: Area {
+                x,
+                y: 8.,
+                w: 0.,
+                h: 0.,
+            },
+            text: text.into(),
+            font: Font {
+                family: "Geist Mono".into(),
+                size,
+                weight: 400,
+                italic: true,
+            },
+            color: Rgba([255, 255, 255, 200]),
+            align,
+            wrap: false,
+        };
+        let scene = |n: usize| {
+            let wave = |i: usize| [20. + i as f32 * 9., 60. + ((i * 7 + n * 5) % 23) as f32];
+            vec![
+                Figure::Box {
+                    area: Area {
+                        x: 0.5,
+                        y: 0.5,
+                        w: 150.,
+                        h: 96.,
+                    },
+                    radius: 9.,
+                    fill: Some(Rgba([10, 20, 30, 150])),
+                    border: Some((Rgba([90, 90, 90, 255]), 1.)),
+                    clip: None,
+                },
+                text(12., ["1", "88", "j%Q", "0"][n % 4], 31.3, Align::Start),
+                text(140., ["7", "7", "fjf", "fj"][n % 4], 12., Align::End),
+                square((n * 37 % 130) as f32 + 0.3, [200, 30, 90, 120]),
+                Figure::Path {
+                    lines: vec![(0..12).map(wave).collect()],
+                    color: Rgba([0, 255, 128, 255]),
+                    width: 1.7,
+                    fill: Some((Rgba([0, 255, 128, 60]), 90.)),
+                },
+                square(if n < 6 { 3. } else { 200. }, [1, 2, 3, 255]),
+            ]
+        };
+        let mut painter = Painter::new().unwrap();
+        for scale in [1., 1.25, 1.5] {
+            let size = (200, 150);
+            let mut kept = painter.surface(size).unwrap();
+            for n in 0..12 {
+                let dirty = painter.draw(&mut kept, scale, &scene(n), &[]).unwrap();
+                assert!(dirty.is_some());
+                let mut fresh = painter.surface(size).unwrap();
+                painter.draw(&mut fresh, scale, &scene(n), &[]).unwrap();
+                let pairs = kept
+                    .canvas
+                    .pixels()
+                    .iter()
+                    .zip(fresh.canvas.pixels())
+                    .enumerate();
+                let worst = pairs.max_by_key(|(_, (a, b))| a.abs_diff(**b)).unwrap();
+                assert!(
+                    worst.1.0.abs_diff(*worst.1.1) <= 1,
+                    "scale {scale}, step {n}: {worst:?}"
+                );
+            }
+            let again = painter.draw(&mut kept, scale, &scene(11), &[]).unwrap();
+            assert!(again.is_none());
+        }
     }
 }

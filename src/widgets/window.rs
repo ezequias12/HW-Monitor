@@ -19,11 +19,11 @@ use windows_sys::Win32::{
             GetWindowRect, IDC_ARROW, IsWindowVisible, LoadCursorW, MA_NOACTIVATE,
             MONITORINFOF_PRIMARY, PBT_APMRESUMEAUTOMATIC, RegisterClassExW, RegisterWindowMessageW,
             SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-            SetWindowLongPtrW, SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow,
-            WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN,
-            WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_RBUTTONUP,
-            WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-            WS_EX_TRANSPARENT, WS_POPUP,
+            SetWindowLongPtrW, SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
+            UpdateLayeredWindowIndirect, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
+            WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+            WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_LAYERED,
+            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
         },
     },
 };
@@ -193,8 +193,21 @@ impl Window {
         self.0
     }
 
-    /// Replaces content, size and position in one step.
-    pub fn present(&self, canvas: &Canvas, area: &Rect, opacity: u8) -> io::Result<()> {
+    /// Replaces content, size and position in one step. `dirty` is the part of
+    /// the canvas that changed since the last time, or `None` to take it whole.
+    pub fn present(
+        &self,
+        canvas: &Canvas,
+        area: &Rect,
+        opacity: u8,
+        dirty: Option<Rect>,
+    ) -> io::Result<()> {
+        let dirty = dirty.map(|r| RECT {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+        });
         let position = POINT {
             x: area.left,
             y: area.top,
@@ -209,20 +222,22 @@ impl Window {
             SourceConstantAlpha: (u32::from(opacity.min(100)) * 255 / 100) as u8,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
-        // SAFETY: the canvas is alive and at least as large as the area.
-        let done = unsafe {
-            UpdateLayeredWindow(
-                self.0,
-                ptr::null_mut(),
-                &position,
-                &size,
-                canvas.dc(),
-                &POINT { x: 0, y: 0 },
-                0,
-                &blend,
-                ULW_ALPHA,
-            )
+        let origin = POINT { x: 0, y: 0 };
+        let info = UPDATELAYEREDWINDOWINFO {
+            cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+            hdcDst: ptr::null_mut(),
+            pptDst: &position,
+            psize: &size,
+            hdcSrc: canvas.dc(),
+            pptSrc: &origin,
+            crKey: 0,
+            pblend: &blend,
+            dwFlags: ULW_ALPHA,
+            prcDirty: dirty.as_ref().map_or(ptr::null(), ptr::from_ref),
         };
+        // SAFETY: the canvas is alive and at least as large as the area, and
+        // everything that `info` points to outlives the call.
+        let done = unsafe { UpdateLayeredWindowIndirect(self.0, &info) };
         if done == 0 {
             return Err(io::Error::last_os_error());
         }

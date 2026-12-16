@@ -466,9 +466,9 @@ fn draw(painter: &mut Option<Painter>, open: &mut Open) -> Result<(), Box<dyn Er
         Some(surface) => surface,
         None => open.surface.insert(painter.surface(size)?),
     };
-    painter.draw(surface, open.scale, &open.figures, fonts)?;
+    let dirty = painter.draw(surface, open.scale, &open.figures, fonts)?;
     open.window
-        .present(surface.canvas(), &open.area, open.config.opacity)?;
+        .present(surface.canvas(), &open.area, open.config.opacity, dirty)?;
     Ok(())
 }
 
