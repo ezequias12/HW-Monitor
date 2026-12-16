@@ -6,7 +6,7 @@
 //! time, so the device is created here with that turned off.
 use super::{
     place::Rect,
-    scene::{Align, Area, CRITICAL, Figure, Font, Rgba},
+    scene::{Align, Area, CRITICAL, Figure, Font, Gradient, Look, Paint, Rgba},
     skin::Fit,
 };
 use std::{
@@ -24,22 +24,31 @@ use windows::{
         },
         Graphics::{
             Direct2D::{
+                CLSID_D2D1GaussianBlur, CLSID_D2D1Morphology, CLSID_D2D1Shadow,
                 Common::{
                     D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_U,
-                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
-                    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
-                    D2D1_PIXEL_FORMAT,
+                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                    D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
+                    D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
                 },
                 D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                 D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
                 D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-                D2D1_CAP_STYLE_ROUND, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
-                D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
-                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_LINEAR,
-                D2D1_LINE_JOIN_ROUND, D2D1_MAP_OPTIONS_READ, D2D1_ROUNDED_RECT,
+                D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_CAP_STYLE_ROUND,
+                D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
+                D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_EXTEND_MODE_CLAMP,
+                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
+                D2D1_INTERPOLATION_MODE_LINEAR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
+                D2D1_LINE_JOIN_ROUND, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_MAP_OPTIONS_READ,
+                D2D1_MORPHOLOGY_MODE_DILATE, D2D1_MORPHOLOGY_PROP_HEIGHT,
+                D2D1_MORPHOLOGY_PROP_MODE, D2D1_MORPHOLOGY_PROP_WIDTH, D2D1_PROPERTY_TYPE_ENUM,
+                D2D1_PROPERTY_TYPE_FLOAT, D2D1_PROPERTY_TYPE_UINT32, D2D1_PROPERTY_TYPE_VECTOR4,
+                D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT,
+                D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, D2D1_SHADOW_PROP_COLOR,
                 D2D1_STROKE_STYLE_PROPERTIES1, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                D2D1CreateFactory, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Factory1,
-                ID2D1PathGeometry1, ID2D1SolidColorBrush, ID2D1StrokeStyle1,
+                D2D1CreateFactory, ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext, ID2D1Factory1,
+                ID2D1Geometry, ID2D1Image, ID2D1PathGeometry1, ID2D1StrokeStyle1,
             },
             Direct3D::D3D_DRIVER_TYPE_WARP,
             Direct3D11::{
@@ -75,7 +84,7 @@ use windows::{
     },
     core::{BOOL, HSTRING, Interface, Result, w},
 };
-use windows_numerics::Vector2;
+use windows_numerics::{Matrix3x2, Vector2};
 
 /// The typeface of the app. It is not installed in Windows.
 const APP_FONT: &[u8] = include_bytes!("../../ui/fonts/geist-mono.ttf");
@@ -214,12 +223,18 @@ struct Item {
     /// Everything it paints falls inside.
     bounds: Area,
     text: Option<Laid>,
+    /// The figures of a `Figure::Styled`.
+    children: Vec<Item>,
+    /// The same figures already drawn with their effects, from back to front.
+    layers: Vec<(ID2D1Image, Vector2)>,
 }
 
 /// A text with its glyphs already placed.
 struct Laid {
     layout: IDWriteTextLayout,
     origin: Vector2,
+    /// What a gradient spans.
+    area: Area,
     options: D2D1_DRAW_TEXT_OPTIONS,
 }
 
@@ -466,6 +481,8 @@ impl Painter {
 
     fn prepare(&self, figure: &Figure, skin: Option<&IDWriteFontCollection1>) -> Result<Item> {
         let mut laid = None;
+        let mut children = Vec::new();
+        let mut layers = Vec::new();
         let bounds = match figure {
             Figure::Box { area, clip, .. } => clip.unwrap_or(*area),
             Figure::Text {
@@ -509,12 +526,128 @@ impl Painter {
                 }
             }
             Figure::Image { area, .. } => *area,
+            Figure::Styled { figures, look } => {
+                for figure in figures {
+                    children.push(self.prepare(figure, skin)?);
+                }
+                layers = self.effects(&children, look)?;
+                spread(&children, look)
+            }
         };
         Ok(Item {
             figure: figure.clone(),
             bounds,
             text: laid,
+            children,
+            layers,
         })
+    }
+
+    /// Draws the items apart, once, and derives from that everything else. Empty
+    /// if there is nothing to derive.
+    fn effects(&self, items: &[Item], look: &Look) -> Result<Vec<(ID2D1Image, Vector2)>> {
+        if look.blur <= 0. && look.outline.is_none() && look.shadow.is_none() {
+            return Ok(Vec::new());
+        }
+        let here = Vector2 { X: 0., Y: 0. };
+        // SAFETY: `prepare` is called outside of any BeginDraw, and this one is
+        // paired with its EndDraw. The properties have the type and the size
+        // that each effect documents.
+        unsafe {
+            let list = self.context.CreateCommandList()?;
+            self.context.SetTarget(&list);
+            self.context.SetDpi(96., 96.);
+            self.context.BeginDraw();
+            let drawn = self.clipped(items, look);
+            let ended = self.context.EndDraw(None, None);
+            self.context.SetTarget(None);
+            ended.and(drawn)?;
+            list.Close()?;
+            let drawing: ID2D1Image = list.cast()?;
+            // One colour with the shape of what was drawn.
+            let shade = |input: &ID2D1Image, color: Rgba, blur: f32| {
+                let effect = self.context.CreateEffect(&CLSID_D2D1Shadow)?;
+                effect.SetInput(0, input, true);
+                let color = color.0.map(|v| f32::from(v) / 255.);
+                let index = D2D1_SHADOW_PROP_COLOR.0 as u32;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_VECTOR4, &bytes(color))?;
+                let index = D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION.0 as u32;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_FLOAT, &(blur / 2.).to_ne_bytes())?;
+                effect.GetOutput()
+            };
+            let mut layers = Vec::new();
+            let mut outline = None;
+            if let Some((color, width)) = look.outline {
+                let effect = self.context.CreateEffect(&CLSID_D2D1Morphology)?;
+                effect.SetInput(0, &drawing, true);
+                let mode = D2D1_MORPHOLOGY_MODE_DILATE.0.to_ne_bytes();
+                let index = D2D1_MORPHOLOGY_PROP_MODE.0 as u32;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_ENUM, &mode)?;
+                let side = ((width * 2.).round() as u32 + 1).to_ne_bytes();
+                for index in [D2D1_MORPHOLOGY_PROP_WIDTH, D2D1_MORPHOLOGY_PROP_HEIGHT] {
+                    effect.SetValue(index.0 as u32, D2D1_PROPERTY_TYPE_UINT32, &side)?;
+                }
+                outline = Some(shade(&effect.GetOutput()?, color, 0.)?);
+            }
+            if let Some(shadow) = look.shadow {
+                let [x, y] = shadow.offset;
+                let shape = outline.as_ref().unwrap_or(&drawing);
+                let image = shade(shape, shadow.color, shadow.blur)?;
+                layers.push((image, Vector2 { X: x, Y: y }));
+            }
+            layers.extend(outline.map(|image| (image, here)));
+            if look.blur > 0. {
+                let effect = self.context.CreateEffect(&CLSID_D2D1GaussianBlur)?;
+                effect.SetInput(0, &drawing, true);
+                let index = D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32;
+                let blur = (look.blur / 2.).to_ne_bytes();
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_FLOAT, &blur)?;
+                layers.push((effect.GetOutput()?, here));
+            } else {
+                layers.push((drawing, here));
+            }
+            Ok(layers)
+        }
+    }
+
+    /// The items, without what falls out of the clip.
+    unsafe fn clipped(&self, items: &[Item], look: &Look) -> Result<()> {
+        // SAFETY: called between BeginDraw and EndDraw, with live resources, and
+        // the push is paired with its pop. The parameters are a plain structure
+        // whose only reference is released after the call.
+        unsafe {
+            let mask = match look.clip {
+                Some((area, radius)) => {
+                    let radius = radius.min(area.w.min(area.h) / 2.);
+                    let shape = D2D1_ROUNDED_RECT {
+                        rect: rect(&area),
+                        radiusX: radius,
+                        radiusY: radius,
+                    };
+                    let shape = self.factory.CreateRoundedRectangleGeometry(&shape)?;
+                    Some((area, shape.cast::<ID2D1Geometry>()?))
+                }
+                None => None,
+            };
+            if let Some((area, shape)) = &mask {
+                let mut layer = D2D1_LAYER_PARAMETERS1 {
+                    contentBounds: rect(area),
+                    geometricMask: ManuallyDrop::new(Some(shape.clone())),
+                    maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    maskTransform: Matrix3x2::identity(),
+                    opacity: 1.,
+                    opacityBrush: ManuallyDrop::new(None),
+                    layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+                };
+                self.context.PushLayer(&layer, None);
+                ManuallyDrop::drop(&mut layer.geometricMask);
+            }
+            let drawn = items.iter().try_for_each(|item| self.item(item));
+            if mask.is_some() {
+                self.context.PopLayer();
+            }
+            drawn
+        }
     }
 
     /// The typefaces of these files, without the ones that cannot be read.
@@ -592,7 +725,7 @@ impl Painter {
                 }
                 Figure::Text { color, .. } => {
                     if let Some(laid) = &item.text {
-                        let brush = self.brush(*color)?;
+                        let brush = self.brush(color, &laid.area)?;
                         self.context.DrawTextLayout(
                             laid.origin,
                             &laid.layout,
@@ -603,19 +736,35 @@ impl Painter {
                     Ok(())
                 }
                 Figure::Path {
+                    area,
                     lines,
                     color,
                     width,
                     fill,
                 } => lines
                     .iter()
-                    .try_for_each(|line| self.line(line, *color, *width, *fill)),
+                    .try_for_each(|line| self.line(line, area, color, *width, *fill)),
                 Figure::Image {
                     area,
                     file,
                     opacity,
                     fit,
                 } => self.image(area, file, *opacity, *fit),
+                Figure::Styled { look, .. } if item.layers.is_empty() => {
+                    self.clipped(&item.children, look)
+                }
+                Figure::Styled { .. } => {
+                    for (image, offset) in &item.layers {
+                        self.context.DrawImage(
+                            image,
+                            Some(offset),
+                            None,
+                            D2D1_INTERPOLATION_MODE_LINEAR,
+                            D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                        );
+                    }
+                    Ok(())
+                }
             }
         }
     }
@@ -624,8 +773,8 @@ impl Painter {
         &self,
         area: &Area,
         radius: f32,
-        fill: Option<Rgba>,
-        border: Option<(Rgba, f32)>,
+        fill: Option<Paint>,
+        border: Option<(Paint, f32)>,
     ) -> Result<()> {
         let half = area.w.min(area.h) / 2.;
         let radius = radius.min(half).max(0.);
@@ -643,13 +792,13 @@ impl Painter {
         unsafe {
             if let Some(color) = fill {
                 self.context
-                    .FillRoundedRectangle(&rounded(0.), &self.brush(color)?);
+                    .FillRoundedRectangle(&rounded(0.), &self.brush(&color, area)?);
             }
             if let Some((color, width)) = border {
                 // Half of the box already covers it whole.
                 let width = width.min(half);
                 if width > 0. {
-                    let (shape, brush) = (rounded(width / 2.), self.brush(color)?);
+                    let (shape, brush) = (rounded(width / 2.), self.brush(&color, area)?);
                     // With a radius of 0 the other call still blurs the corners.
                     if shape.radiusX > 0. {
                         self.context
@@ -666,9 +815,10 @@ impl Painter {
     unsafe fn line(
         &self,
         line: &[[f32; 2]],
-        color: Rgba,
+        area: &Area,
+        color: &Paint,
         width: f32,
-        fill: Option<(Rgba, f32)>,
+        fill: Option<(Paint, f32)>,
     ) -> Result<()> {
         let (Some(first), Some(last)) = (line.first(), line.last()) else {
             return Ok(());
@@ -676,7 +826,7 @@ impl Painter {
         let mut points: Vec<_> = line.iter().map(|&[x, y]| Vector2 { X: x, Y: y }).collect();
         // SAFETY: called between BeginDraw and EndDraw, with live resources.
         unsafe {
-            let stroke = if width > 0. && color.0[3] > 0 {
+            let stroke = if width > 0. && color.visible() {
                 Some(self.geometry(&points, false)?)
             } else {
                 None
@@ -685,13 +835,13 @@ impl Painter {
                 points.extend([last, first].map(|p| Vector2 { X: p[0], Y: base }));
                 self.context.FillGeometry(
                     &self.geometry(&points, true)?,
-                    &self.brush(color)?,
+                    &self.brush(&color, area)?,
                     None,
                 );
             }
             if let Some(stroke) = stroke {
                 self.context
-                    .DrawGeometry(&stroke, &self.brush(color)?, width, &self.stroke);
+                    .DrawGeometry(&stroke, &self.brush(color, area)?, width, &self.stroke);
             }
         }
         Ok(())
@@ -730,7 +880,7 @@ impl Painter {
                     h: side(area.h),
                     ..*area
                 };
-                return self.shape(&area, 0., None, Some((CRITICAL, 1.)));
+                return self.shape(&area, 0., None, Some((CRITICAL.into(), 1.)));
             };
             let size = image.GetSize();
             let (mut to, mut from) = (
@@ -763,12 +913,68 @@ impl Painter {
         Ok(())
     }
 
-    unsafe fn brush(&self, color: Rgba) -> Result<ID2D1SolidColorBrush> {
-        let [r, g, b, a] = color.0.map(|v| f32::from(v) / 255.);
-        // SAFETY: the colour outlives the call.
+    /// `area` is what a gradient spans.
+    unsafe fn brush(&self, paint: &Paint, area: &Area) -> Result<ID2D1Brush> {
+        let plain = |color: &Rgba| {
+            let [r, g, b, a] = color.0.map(|v| f32::from(v) / 255.);
+            D2D1_COLOR_F { r, g, b, a }
+        };
+        // SAFETY: the structures outlive the calls that read them.
         unsafe {
+            let Gradient { angle, stops } = match paint {
+                Paint::Solid(color) => {
+                    return self
+                        .context
+                        .CreateSolidColorBrush(&plain(color), None)?
+                        .cast();
+                }
+                Paint::Gradient(gradient) => gradient,
+            };
+            let stops: Vec<_> = stops
+                .iter()
+                .flatten()
+                .map(|(position, color)| D2D1_GRADIENT_STOP {
+                    position: *position,
+                    color: plain(color),
+                })
+                .collect();
+            // Through this interface the colours are mixed premultiplied, so
+            // one that fades out does not turn grey.
+            let stops = self.context.CreateGradientStopCollection(
+                &stops,
+                D2D1_COLOR_SPACE_SRGB,
+                D2D1_COLOR_SPACE_SRGB,
+                D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                D2D1_EXTEND_MODE_CLAMP,
+                D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+            )?;
+            let (x, y) = (area.x + area.w / 2., area.y + area.h / 2.);
+            let Some(angle) = angle else {
+                let shape = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                    center: Vector2 { X: x, Y: y },
+                    gradientOriginOffset: Vector2 { X: 0., Y: 0. },
+                    radiusX: area.w / 2.,
+                    radiusY: area.h / 2.,
+                };
+                let brush = self
+                    .context
+                    .CreateRadialGradientBrush(&shape, None, &stops)?;
+                return brush.cast();
+            };
+            let (sin, cos) = angle.to_radians().sin_cos();
+            // Far enough for the first and last colours to touch the corners.
+            let reach = ((area.w * cos).abs() + (area.h * sin).abs()) / 2.;
+            let end = |side: f32| Vector2 {
+                X: x + cos * reach * side,
+                Y: y + sin * reach * side,
+            };
+            let shape = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                startPoint: end(-1.),
+                endPoint: end(1.),
+            };
             self.context
-                .CreateSolidColorBrush(&D2D1_COLOR_F { r, g, b, a }, None)
+                .CreateLinearGradientBrush(&shape, None, &stops)?
+                .cast()
         }
     }
 
@@ -815,9 +1021,16 @@ impl Painter {
             Align::End if free => area.x - width,
             _ => area.x,
         };
+        let measured = Area {
+            x,
+            y: area.y,
+            w: if free { width } else { area.w },
+            h: if area.h > 0. { area.h } else { metrics.height },
+        };
         let laid = Laid {
             layout,
             origin: Vector2 { X: x, Y: area.y },
+            area: measured,
             options: if free {
                 D2D1_DRAW_TEXT_OPTIONS_NONE
             } else {
@@ -829,8 +1042,8 @@ impl Painter {
         let bounds = Area {
             x: x - spare,
             y: area.y - spare,
-            w: if free { width } else { area.w } + spare * 2.,
-            h: if area.h > 0. { area.h } else { metrics.height } + spare * 2.,
+            w: measured.w + spare * 2.,
+            h: measured.h + spare * 2.,
         };
         Ok((laid, bounds))
     }
@@ -938,6 +1151,40 @@ fn add(parts: &mut Vec<Rect>, mut part: Rect) {
     parts.push(part);
 }
 
+fn bytes(values: [f32; 4]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_ne_bytes()).collect()
+}
+
+/// Everything that these items paint once they have their look.
+fn spread(items: &[Item], look: &Look) -> Area {
+    let edges = |a: &Area| [a.x, a.y, a.x + a.w, a.y + a.h];
+    let mut all = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for item in items {
+        let [l, t, r, b] = edges(&item.bounds);
+        all = [all[0].min(l), all[1].min(t), all[2].max(r), all[3].max(b)];
+    }
+    if let Some((clip, _)) = &look.clip {
+        let [l, t, r, b] = edges(clip);
+        all = [all[0].max(l), all[1].max(t), all[2].min(r), all[3].min(b)];
+    }
+    let [l, t, r, b] = all;
+    // What fades out reaches three deviations, which are half of the blur.
+    let outline = look.outline.map_or(0., |(_, width)| width.ceil() + 1.);
+    let margin = outline.max(look.blur * 1.5);
+    let mut side = [margin; 4];
+    if let Some(shadow) = &look.shadow {
+        let [x, y] = shadow.offset;
+        let far = outline + shadow.blur * 1.5;
+        side = [far - x, far - y, far + x, far + y].map(|v| v.max(margin));
+    }
+    Area {
+        x: l - side[0],
+        y: t - side[1],
+        w: (r - l + side[0] + side[2]).max(0.),
+        h: (b - t + side[1] + side[3]).max(0.),
+    }
+}
+
 fn touch(a: &Area, b: &Area) -> bool {
     // The same spare pixel as in `pixels`, whatever the scale.
     const SPARE: f32 = 2.;
@@ -969,6 +1216,7 @@ fn rect(area: &Area) -> D2D_RECT_F {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::scene::Shadow;
 
     /// A painter with its surface, which is replaced when the size changes.
     struct Easel {
@@ -1018,7 +1266,7 @@ mod tests {
                 h: 10.,
             },
             radius: 0.,
-            fill: Some(Rgba(fill)),
+            fill: Some(Rgba(fill).into()),
             border: None,
             clip: None,
         }
@@ -1062,7 +1310,7 @@ mod tests {
                     weight: 400,
                     italic: false,
                 },
-                color: Rgba([255; 4]),
+                color: Rgba([255; 4]).into(),
                 align,
                 wrap: false,
             };
@@ -1098,7 +1346,7 @@ mod tests {
                 area: area(5., 5., 20., 20.),
                 radius,
                 fill: None,
-                border: Some((Rgba([255, 0, 0, 255]), 2.)),
+                border: Some((Rgba([255, 0, 0, 255]).into(), 2.)),
                 clip: None,
             };
             let canvas = painter.draw((30, 30), 1., &[figure], &[]).unwrap();
@@ -1125,7 +1373,7 @@ mod tests {
         let clipped = Figure::Box {
             area: area(0., 0., 20., 10.),
             radius: 0.,
-            fill: Some(Rgba([255, 0, 0, 255])),
+            fill: Some(Rgba([255, 0, 0, 255]).into()),
             border: None,
             clip: Some(area(0., 0., 10., 10.)),
         };
@@ -1143,15 +1391,16 @@ mod tests {
         let mut painter = Easel::new();
         let mut draw = |alpha, width, fill| {
             let figure = Figure::Path {
+                area: Area::default(),
                 lines: vec![vec![[5., 10.5], [20., 10.5], [35., 10.5]]],
-                color: Rgba([255, 0, 0, alpha]),
+                color: Rgba([255, 0, 0, alpha]).into(),
                 width,
                 fill,
             };
             let canvas = painter.draw((40, 30), 1., &[figure], &[]).unwrap();
             [(20, 10), (20, 11), (20, 15), (20, 25), (20, 5)].map(|(x, y)| pixel(canvas, x, y))
         };
-        let fill = Some((Rgba([0, 0, 255, 255]), 20.));
+        let fill = Some((Rgba([0, 0, 255, 255]).into(), 20.));
         assert_eq!(draw(255, 3., None), [RED, RED, NONE, NONE, NONE]);
         assert_eq!(draw(255, 3., fill), [RED, RED, BLUE, NONE, NONE]);
         for (alpha, width) in [(0, 3.), (255, 0.)] {
@@ -1281,7 +1530,7 @@ mod tests {
                 weight: 400,
                 italic: false,
             },
-            color: Rgba([255; 4]),
+            color: Rgba([255; 4]).into(),
             align: Align::Start,
             wrap: false,
         };
@@ -1306,6 +1555,96 @@ mod tests {
         fs::remove_file(&good).unwrap();
     }
 
+    fn styled(figure: Figure, look: Look) -> Figure {
+        Figure::Styled {
+            figures: vec![figure],
+            look,
+        }
+    }
+
+    #[test]
+    fn gradients_span_their_figure() {
+        let stops = |list: &[(f32, [u8; 4])]| {
+            let mut stops = [None; crate::widgets::scene::MAX_STOPS];
+            for (i, (at, color)) in list.iter().enumerate() {
+                stops[i] = Some((*at, Rgba(*color)));
+            }
+            stops
+        };
+        let red_to_blue = stops(&[(0., [255, 0, 0, 255]), (1., [0, 0, 255, 255])]);
+        let mut easel = Easel::new();
+        let mut draw = |angle| {
+            let fill = Gradient {
+                angle,
+                stops: red_to_blue,
+            };
+            let figure = Figure::Box {
+                area: area(10., 10., 100., 100.),
+                radius: 0.,
+                fill: Some(Paint::Gradient(fill)),
+                border: None,
+                clip: None,
+            };
+            let canvas = easel.draw((120, 120), 1., &[figure], &[]).unwrap();
+            [(12, 60), (107, 60), (60, 12), (60, 60)].map(|(x, y)| pixel(canvas, x, y))
+        };
+        let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 14);
+        let right = draw(Some(0.));
+        assert!(near(right[0], RED) && near(right[1], BLUE), "{right:?}");
+        let down = draw(Some(90.));
+        assert!(near(down[2], RED) && down[0] == down[1], "{down:?}");
+        let centre = draw(None);
+        assert!(near(centre[3], RED) && near(centre[1], BLUE), "{centre:?}");
+    }
+
+    #[test]
+    fn looks_clip_surround_and_shade_their_figures() {
+        let mut easel = Easel::new();
+        let mut draw = |look: Look, points: &[(i32, i32)]| {
+            let figure = Figure::Box {
+                area: area(20., 20., 20., 20.),
+                radius: 0.,
+                fill: Some(Rgba([255, 0, 0, 255]).into()),
+                border: None,
+                clip: None,
+            };
+            let canvas = easel
+                .draw((60, 60), 1., &[styled(figure, look)], &[])
+                .unwrap();
+            let seen: Vec<_> = points.iter().map(|&(x, y)| pixel(canvas, x, y)).collect();
+            seen
+        };
+        let look = Look::default();
+        let circle = Look {
+            clip: Some((area(20., 20., 20., 20.), 10.)),
+            ..look
+        };
+        assert_eq!(draw(circle, &[(30, 30), (20, 20)]), [RED, NONE]);
+        let outline = Look {
+            outline: Some((Rgba([0, 0, 255, 255]), 2.)),
+            ..look
+        };
+        let points = [(30, 30), (19, 30), (18, 30), (17, 30), (41, 30), (42, 30)];
+        assert_eq!(draw(outline, &points), [RED, BLUE, BLUE, NONE, BLUE, NONE]);
+        let shadow = |blur| Look {
+            shadow: Some(Shadow {
+                color: Rgba([0, 0, 255, 255]),
+                blur,
+                offset: [5., 0.],
+            }),
+            ..look
+        };
+        let points = [(38, 30), (43, 30), (46, 30), (19, 30)];
+        assert_eq!(draw(shadow(0.), &points), [RED, BLUE, NONE, NONE]);
+        let soft = draw(shadow(6.), &[(38, 30), (45, 30), (51, 30), (56, 30)]);
+        assert_eq!(soft[0], RED);
+        assert!((80..180).contains(&soft[1][3]), "{soft:?}");
+        assert!(soft[2][3] > 0 && soft[3] == NONE, "{soft:?}");
+        let blurred = draw(Look { blur: 6., ..look }, &[(30, 30), (20, 30), (15, 30)]);
+        assert!((80..180).contains(&blurred[1][3]), "{blurred:?}");
+        assert!(blurred[0][2] > 250 && blurred[2][3] > 0, "{blurred:?}");
+    }
+
     /// Repainting the differences has to give the same as painting everything.
     #[test]
     fn partial_repaints_match_complete_ones() {
@@ -1323,7 +1662,7 @@ mod tests {
                 weight: 400,
                 italic: true,
             },
-            color: Rgba([255, 255, 255, 200]),
+            color: Rgba([255, 255, 255, 200]).into(),
             align,
             wrap: false,
         };
@@ -1338,20 +1677,34 @@ mod tests {
                         h: 96.,
                     },
                     radius: 9.,
-                    fill: Some(Rgba([10, 20, 30, 150])),
-                    border: Some((Rgba([90, 90, 90, 255]), 1.)),
+                    fill: Some(Rgba([10, 20, 30, 150]).into()),
+                    border: Some((Rgba([90, 90, 90, 255]).into(), 1.)),
                     clip: None,
                 },
                 text(12., ["1", "88", "j%Q", "0"][n % 4], 31.3, Align::Start),
                 text(140., ["7", "7", "fjf", "fj"][n % 4], 12., Align::End),
                 square((n * 37 % 130) as f32 + 0.3, [200, 30, 90, 120]),
                 Figure::Path {
+                    area: Area::default(),
                     lines: vec![(0..12).map(wave).collect()],
-                    color: Rgba([0, 255, 128, 255]),
+                    color: Rgba([0, 255, 128, 255]).into(),
                     width: 1.7,
-                    fill: Some((Rgba([0, 255, 128, 60]), 90.)),
+                    fill: Some((Rgba([0, 255, 128, 60]).into(), 90.)),
                 },
                 square(if n < 6 { 3. } else { 200. }, [1, 2, 3, 255]),
+                styled(
+                    text(60., ["12", "34", "5j"][n % 3], 24., Align::Start),
+                    Look {
+                        clip: Some((area(40., 0., 70., 40.), 5.)),
+                        blur: if n % 5 == 4 { 3. } else { 0. },
+                        outline: Some((Rgba([0, 0, 0, 255]), 1.)),
+                        shadow: Some(Shadow {
+                            color: Rgba([255, 0, 0, 200]),
+                            blur: 5.,
+                            offset: [3., -2.],
+                        }),
+                    },
+                ),
             ]
         };
         let mut painter = Painter::new().unwrap();

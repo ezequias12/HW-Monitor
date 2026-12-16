@@ -1,7 +1,7 @@
 //! What a widget looks like at one moment: a flat list of shapes in logical
 //! pixels. It is compared with the previous one to decide whether to repaint.
 use super::{
-    skin::{Direction, Fit, Ink, Shape, Skin},
+    skin::{Direction, Fit, Ink, Meter, Shape, Skin},
     value::Data,
 };
 use crate::{metrics::Metric, settings::Level, view};
@@ -10,6 +10,58 @@ use std::path::PathBuf;
 /// Straight alpha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgba(pub [u8; 4]);
+
+pub const MAX_STOPS: usize = 6;
+
+/// Colours that blend into each other across the area of a figure.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gradient {
+    /// Degrees clockwise: 0 goes to the right and 90 goes down. `None` goes from
+    /// the centre to the edges.
+    pub angle: Option<f32>,
+    /// Position, from 0 to 1, and colour.
+    pub stops: [Option<(f32, Rgba)>; MAX_STOPS],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+    Solid(Rgba),
+    Gradient(Gradient),
+}
+
+impl From<Rgba> for Paint {
+    fn from(color: Rgba) -> Self {
+        Self::Solid(color)
+    }
+}
+
+impl Paint {
+    pub fn visible(&self) -> bool {
+        match self {
+            Self::Solid(color) => color.0[3] > 0,
+            Self::Gradient(g) => g.stops.iter().flatten().any(|(_, color)| color.0[3] > 0),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub color: Rgba,
+    /// How far it fades, in logical pixels.
+    pub blur: f32,
+    pub offset: [f32; 2],
+}
+
+/// What is done to a meter as a whole.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Look {
+    /// Only what falls in here is drawn, and the radius of its corners.
+    pub clip: Option<(Area, f32)>,
+    pub blur: f32,
+    /// Around whatever is drawn, such as the glyphs of a text.
+    pub outline: Option<(Rgba, f32)>,
+    pub shadow: Option<Shadow>,
+}
 
 /// Position and size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -41,9 +93,9 @@ pub enum Figure {
     Box {
         area: Area,
         radius: f32,
-        fill: Option<Rgba>,
+        fill: Option<Paint>,
         /// Drawn inside the area, so that it is never cut.
-        border: Option<(Rgba, f32)>,
+        border: Option<(Paint, f32)>,
         /// Only what falls in here is drawn. Bars use it to keep the round
         /// corners of the whole bar.
         clip: Option<Area>,
@@ -54,18 +106,20 @@ pub enum Figure {
         area: Area,
         text: String,
         font: Font,
-        color: Rgba,
+        color: Paint,
         align: Align,
         /// Continues on the next line instead of being cut at the width.
         wrap: bool,
     },
     /// Open lines in logical pixels, already placed.
     Path {
+        /// What a gradient spans.
+        area: Area,
         lines: Vec<Vec<[f32; 2]>>,
-        color: Rgba,
+        color: Paint,
         width: f32,
         /// Colour of the space between each line and this height.
-        fill: Option<(Rgba, f32)>,
+        fill: Option<(Paint, f32)>,
     },
     /// Without a width and height it has the size of the file.
     Image {
@@ -74,6 +128,8 @@ pub enum Figure {
         opacity: f32,
         fit: Fit,
     },
+    /// Others, with something done to them as a whole.
+    Styled { figures: Vec<Figure>, look: Look },
 }
 
 /// Colours of the levels, the same as in the panel.
@@ -84,117 +140,134 @@ pub const CRITICAL: Rgba = Rgba([255, 99, 105, 255]);
 pub fn build(skin: &Skin, data: &Data) -> Vec<Figure> {
     let mut figures = Vec::with_capacity(skin.meters.len());
     for meter in &skin.meters {
-        let area = meter.area;
-        match &meter.shape {
-            Shape::Text {
-                text,
-                font,
-                color,
-                align,
-                wrap,
-            } => {
-                let text = text.render(data).replace('\t', "  ");
-                if !text.is_empty()
-                    && let Some(color) = visible(*color, data)
-                {
-                    figures.push(Figure::Text {
-                        area,
-                        text,
-                        font: font.clone(),
-                        color,
-                        align: *align,
-                        wrap: *wrap,
-                    });
-                }
-            }
-            Shape::Box {
-                fill,
-                radius,
-                border,
-            } => {
-                let fill = fill.and_then(|ink| visible(ink, data));
-                let border = border
-                    .filter(|(_, width)| *width > 0.)
-                    .and_then(|(ink, width)| Some((visible(ink, data)?, width)));
-                if fill.is_some() || border.is_some() {
-                    figures.push(Figure::Box {
-                        area,
-                        radius: *radius,
-                        fill,
-                        border,
-                        clip: None,
-                    });
-                }
-            }
-            Shape::Bar {
-                source,
-                color,
-                back,
-                radius,
-                direction,
-            } => {
-                let part = |color, clip| Figure::Box {
-                    area,
-                    radius: *radius,
-                    fill: Some(color),
-                    border: None,
-                    clip,
-                };
-                if let Some(back) = back.and_then(|ink| visible(ink, data)) {
-                    figures.push(part(back, None));
-                }
-                let filled = source.key.number(data).and_then(|v| {
-                    let t = (v - source.min) / (source.max - source.min);
-                    filled(area, *direction, t.clamp(0., 1.) as f32)
-                });
-                if let Some(clip) = filled
-                    && let Some(color) = visible(*color, data)
-                {
-                    figures.push(part(color, (clip != area).then_some(clip)));
-                }
-            }
-            Shape::Line {
-                source,
-                color,
-                width,
-                fill,
-            } => {
-                let color = resolve(*color, data);
-                let fill = fill.and_then(|ink| visible(ink, data));
-                if fill.is_none() && (color.0[3] == 0 || *width <= 0.) {
-                    continue;
-                }
-                let lines = curve(area, *width, *source, data);
-                if !lines.is_empty() {
-                    figures.push(Figure::Path {
-                        lines,
-                        color,
-                        width: *width,
-                        fill: fill.map(|color| (color, area.y + area.h)),
-                    });
-                }
-            }
-            Shape::Image { file, opacity, fit } => figures.push(Figure::Image {
-                area,
-                file: file.clone(),
-                opacity: *opacity,
-                fit: *fit,
-            }),
+        if meter.look == Look::default() {
+            shape(meter, data, &mut figures);
+            continue;
+        }
+        let mut own = Vec::new();
+        shape(meter, data, &mut own);
+        if !own.is_empty() {
+            figures.push(Figure::Styled {
+                figures: own,
+                look: meter.look,
+            });
         }
     }
     figures
 }
 
-fn resolve(ink: Ink, data: &Data) -> Rgba {
+fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
+    let area = meter.area;
+    match &meter.shape {
+        Shape::Text {
+            text,
+            font,
+            color,
+            align,
+            wrap,
+        } => {
+            let text = text.render(data).replace('\t', "  ");
+            if !text.is_empty()
+                && let Some(color) = visible(*color, data)
+            {
+                figures.push(Figure::Text {
+                    area,
+                    text,
+                    font: font.clone(),
+                    color,
+                    align: *align,
+                    wrap: *wrap,
+                });
+            }
+        }
+        Shape::Box {
+            fill,
+            radius,
+            border,
+        } => {
+            let fill = fill.and_then(|ink| visible(ink, data));
+            let border = border
+                .filter(|(_, width)| *width > 0.)
+                .and_then(|(ink, width)| Some((visible(ink, data)?, width)));
+            if fill.is_some() || border.is_some() {
+                figures.push(Figure::Box {
+                    area,
+                    radius: *radius,
+                    fill,
+                    border,
+                    clip: None,
+                });
+            }
+        }
+        Shape::Bar {
+            source,
+            color,
+            back,
+            radius,
+            direction,
+        } => {
+            let part = |color, clip| Figure::Box {
+                area,
+                radius: *radius,
+                fill: Some(color),
+                border: None,
+                clip,
+            };
+            if let Some(back) = back.and_then(|ink| visible(ink, data)) {
+                figures.push(part(back, None));
+            }
+            let filled = source.key.number(data).and_then(|v| {
+                let t = (v - source.min) / (source.max - source.min);
+                filled(area, *direction, t.clamp(0., 1.) as f32)
+            });
+            if let Some(clip) = filled
+                && let Some(color) = visible(*color, data)
+            {
+                figures.push(part(color, (clip != area).then_some(clip)));
+            }
+        }
+        Shape::Line {
+            source,
+            color,
+            width,
+            fill,
+        } => {
+            let color = resolve(*color, data);
+            let fill = fill.and_then(|ink| visible(ink, data));
+            if fill.is_none() && (!color.visible() || *width <= 0.) {
+                return;
+            }
+            let lines = curve(area, *width, *source, data);
+            if !lines.is_empty() {
+                figures.push(Figure::Path {
+                    area,
+                    lines,
+                    color,
+                    width: *width,
+                    fill: fill.map(|color| (color, area.y + area.h)),
+                });
+            }
+        }
+        Shape::Image { file, opacity, fit } => figures.push(Figure::Image {
+            area,
+            file: file.clone(),
+            opacity: *opacity,
+            fit: *fit,
+        }),
+    }
+}
+
+fn resolve(ink: Ink, data: &Data) -> Paint {
     let (metric, normal) = match ink {
-        Ink::Fixed(color) => return color,
+        Ink::Fixed(color) => return color.into(),
+        Ink::Blend(gradient) => return Paint::Gradient(gradient),
         Ink::Level(metric, normal) => (metric, normal),
     };
     let reading = &data.state.readings[metric];
     let Rgba([r, g, b, _]) = match data.settings.thresholds.level(metric, reading) {
         Level::High => HIGH,
         Level::Critical => CRITICAL,
-        Level::None | Level::Normal => return normal,
+        Level::None | Level::Normal => return normal.into(),
     };
     // A soft fill stays soft. A fully transparent one is different: it means
     // "only show the warning", which would never be seen with its alpha.
@@ -202,12 +275,12 @@ fn resolve(ink: Ink, data: &Data) -> Rgba {
         0 => 255,
         alpha => alpha,
     };
-    Rgba([r, g, b, alpha])
+    Rgba([r, g, b, alpha]).into()
 }
 
 /// The colour, unless it is fully transparent.
-fn visible(ink: Ink, data: &Data) -> Option<Rgba> {
-    Some(resolve(ink, data)).filter(|color| color.0[3] > 0)
+fn visible(ink: Ink, data: &Data) -> Option<Paint> {
+    Some(resolve(ink, data)).filter(Paint::visible)
 }
 
 /// The part of a bar that is full, `t` being between 0 and 1. The whole area
@@ -302,6 +375,7 @@ mod tests {
                     area: AREA,
                     shape,
                     click: None,
+                    look: Look::default(),
                 })
                 .collect(),
             fonts: Vec::new(),
@@ -382,7 +456,7 @@ mod tests {
         Figure::Box {
             area: AREA,
             radius: 5.,
-            fill: Some(color),
+            fill: Some(color.into()),
             border: None,
             clip,
         }
@@ -430,7 +504,7 @@ mod tests {
             let [Figure::Box { fill, .. }] = &figures[..] else {
                 panic!("{figures:?}");
             };
-            assert_eq!(*fill, Some(expected), "{load}");
+            assert_eq!(*fill, Some(expected.into()), "{load}");
         }
         let missing = filled_box(Ink::Level(Metric::CpuLoad, WHITE));
         assert_eq!(
@@ -522,7 +596,7 @@ mod tests {
             panic!("{figures:?}");
         };
         assert_eq!(*width, 2.);
-        assert_eq!(*fill, Some((BACK, 30.)));
+        assert_eq!(*fill, Some((BACK.into(), 30.)));
         // The one from 30 seconds ago is alone.
         assert_eq!(lines.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2]);
         // Half of the stroke, one pixel, is left above and below.

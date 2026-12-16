@@ -160,11 +160,11 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 
 ### F4. Elementos avanzados
 
-- [ ] 4.1 **O** Comprobar sombra y desenfoque, y decidir
+- [x] 4.1 **O** Comprobar sombra y desenfoque, y decidir
 - [ ] 4.2 **M** `expr.rs`: evaluador de cálculos
 - [ ] 4.3 **L** `ring` e `histogram`
 - [ ] 4.4 **M** `needle` y `shape`
-- [ ] 4.5 **M** Degradados, contornos y recorte
+- [x] 4.5 **M** Degradados, contornos y recorte
 - [ ] 4.6 **H** `show`, usando `expr.rs`
 - [ ] 4.7 **M** Suavizado entre lecturas
 - [ ] 4.8 **O** Skins Reloj analógico, Anillos y Tablero

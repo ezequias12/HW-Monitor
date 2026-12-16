@@ -184,8 +184,8 @@ impl Open {
                 area: Area { x: 0., y: 0., w, h },
                 radius: 0.,
                 // Also lets the transparent parts be dragged.
-                fill: Some(Rgba([255, 255, 255, 24])),
-                border: Some((Rgba([255; 4]), 1.)),
+                fill: Some(Rgba([255, 255, 255, 24]).into()),
+                border: Some((Rgba([255; 4]).into(), 1.)),
                 clip: None,
             });
         }
@@ -626,7 +626,7 @@ fn at_point(monitors: &[Monitor], (x, y): (i32, i32)) -> Option<&Monitor> {
 
 /// Covers a skin that never worked, or adds a strip to its last good version.
 fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Vec<Figure> {
-    let text = |y: f32, h: f32, text: &str, color, wrap| Figure::Text {
+    let text = |y: f32, h: f32, text: &str, color: Rgba, wrap| Figure::Text {
         area: Area {
             x: 8.,
             y,
@@ -640,7 +640,7 @@ fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Ve
             weight: 400,
             italic: false,
         },
-        color,
+        color: color.into(),
         align: Align::Start,
         wrap,
     };
@@ -652,7 +652,7 @@ fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Ve
             h: h - y,
         },
         radius: 0.,
-        fill: Some(Rgba([20, 20, 20, 240])),
+        fill: Some(Rgba([20, 20, 20, 240]).into()),
         border,
         clip: None,
     };
@@ -661,7 +661,7 @@ fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Ve
         vec![back(y, None), text(y + 3., 16., error, HIGH, false)]
     } else {
         vec![
-            back(0., Some((CRITICAL, 1.))),
+            back(0., Some((CRITICAL.into(), 1.))),
             text(8., 16., name, CRITICAL, false),
             text(26., h - 32., error, Rgba([255; 4]), true),
         ]

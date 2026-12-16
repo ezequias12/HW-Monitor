@@ -53,6 +53,18 @@ Cada `[[meter]]` es un elemento. Se dibujan en el orden del archivo. Hasta 256.
 
 `click` admite `panel` (abre la app), `play`, `next` y `previous` (teclas multimedia) o una dirección que empiece con `https://`. Si dos elementos se superponen, gana el último. Windows no manda los clics que caen en puntos totalmente transparentes: para una zona cómoda, poné detrás un `box` con `fill = "#ffffff02"`.
 
+Además, cualquier elemento admite:
+
+| Clave | Valor | Si falta |
+|---|---|---|
+| `shadow` | Color de la sombra | Sin sombra |
+| `shadow_blur`, `shadow_at` | Desenfoque (0 a 60) y desplazamiento `[x, y]` | 4 y `[0, 1]` |
+| `outline`, `outline_width` | Color y ancho (1 a 8) de un contorno alrededor de lo dibujado, como las letras | Sin contorno, 1 |
+| `blur` | Desenfoque del elemento, de 0 a 60 | 0 |
+| `clip`, `clip_radius` | `[x, y, ancho, alto]`: solo se ve lo que cae adentro. El radio redondea las esquinas | Sin recorte, 0 |
+
+La sombra, el contorno y el desenfoque se guardan ya dibujados y solo se rehacen cuando el elemento cambia. En uno que cambia cada segundo gastan bastante más que el resto: conviene usarlos en fondos y títulos.
+
 Un número también se puede escribir como texto, por ejemplo `radius = "$radius"`. Una clave desconocida es un error, para detectar errores de tipeo.
 
 ### `text`
@@ -96,6 +108,8 @@ Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser
 ## Colores
 
 - `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` o `transparent`.
+- `linear 90 #ff8a3d #ff3d8a`: degradado con su ángulo: 0 va hacia la derecha y 90 hacia abajo. Lleva de 2 a 6 colores, y cada uno puede decir su posición: `linear 0 #3ecf8e #f5a524 70% #ff6369`.
+- `radial #ffffff #ffffff00`: degradado del centro a los bordes.
 - `level:cpu.load`: blanco, ámbar o rojo según los umbrales de la app. `level:cpu.load #8fd3ff` cambia el color normal, y su transparencia vale para los tres. Con `level:cpu.load transparent` solo se ve la alerta.
 
 ## Datos

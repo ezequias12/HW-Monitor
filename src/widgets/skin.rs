@@ -1,7 +1,7 @@
 //! `skin.toml`: reading and validation. A skin is data, never code. The format
 //! is described in `docs/formato-skin.md`.
 use super::{
-    scene::{Align, Area, Font, Rgba},
+    scene::{Align, Area, Font, Gradient, Look, MAX_STOPS, Rgba, Shadow},
     value::{Key, Template, Time},
 };
 use crate::{
@@ -61,6 +61,7 @@ pub struct Meter {
     /// Width and height are zero when the skin does not give them.
     pub area: Area,
     pub shape: Shape,
+    pub look: Look,
     pub click: Option<Click>,
 }
 
@@ -75,11 +76,12 @@ pub enum Click {
     Web(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
     Fixed(Rgba),
     /// Follows the thresholds of a metric. The colour is for the normal level.
     Level(Metric, Rgba),
+    Blend(Gradient),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -146,7 +148,7 @@ impl Skin {
     pub fn metrics(&self) -> impl Iterator<Item = Metric> + '_ {
         let ink = |ink: &Ink| match ink {
             Ink::Level(metric, _) => Some(*metric),
-            Ink::Fixed(_) => None,
+            Ink::Fixed(_) | Ink::Blend(_) => None,
         };
         let key = |key: Key| match key {
             Key::Metric(metric) => Some(metric),
@@ -573,8 +575,19 @@ impl<'a> Field<'a> {
 
     fn ink(&self) -> Checked<Ink> {
         let text = self.text()?;
-        let fixed =
-            |text: &str| color(text).ok_or_else(|| self.fault(format!("color inválido `{text}`")));
+        let fixed = |text: &str| self.color_in(text);
+        if let Some(colors) = text.strip_prefix("radial ") {
+            return Ok(Ink::Blend(self.gradient(None, colors)?));
+        }
+        if let Some(rest) = text.strip_prefix("linear ") {
+            let (angle, colors) = rest.trim().split_once(' ').unwrap_or((rest, ""));
+            let angle = angle.parse().ok().filter(|a: &f32| a.abs() <= 360.);
+            let why =
+                || self.fault("`linear` necesita un ángulo de -360 a 360 antes de los colores");
+            return Ok(Ink::Blend(
+                self.gradient(Some(angle.ok_or_else(why)?), colors)?,
+            ));
+        }
         let Some(level) = text.strip_prefix("level:") else {
             return Ok(Ink::Fixed(fixed(&text)?));
         };
@@ -586,6 +599,59 @@ impl<'a> Field<'a> {
             Some(Key::Metric(metric)) => Ok(Ink::Level(metric, normal)),
             _ => Err(self.fault(format!("métrica desconocida `{name}`"))),
         }
+    }
+
+    fn color_in(&self, text: &str) -> Checked<Rgba> {
+        color(text).ok_or_else(|| self.fault(format!("color inválido `{text}`")))
+    }
+
+    fn color(&self) -> Checked<Rgba> {
+        self.color_in(&self.text()?)
+    }
+
+    /// "#f00 #0f0 30% #00f": colours, some of them with their position.
+    fn gradient(&self, angle: Option<f32>, text: &str) -> Checked<Gradient> {
+        let mut stops: Vec<(Option<f32>, Rgba)> = Vec::new();
+        for word in text.split_whitespace() {
+            match (word.strip_suffix('%'), stops.last_mut()) {
+                (Some(number), Some((place @ None, _))) => {
+                    let number = number.parse::<f32>().ok();
+                    let number = number.filter(|n| (0. ..=100.).contains(n));
+                    let why = || self.fault(format!("posición inválida `{word}` en el degradado"));
+                    *place = Some(number.ok_or_else(why)? / 100.);
+                }
+                _ => stops.push((None, self.color_in(word)?)),
+            }
+        }
+        let count = stops.len();
+        if !(2..=MAX_STOPS).contains(&count) {
+            let why = format!("un degradado lleva de 2 a {MAX_STOPS} colores");
+            return Err(self.fault(why));
+        }
+        let mut list = [None; MAX_STOPS];
+        for (i, (place, color)) in stops.into_iter().enumerate() {
+            let even = i as f32 / (count - 1) as f32;
+            list[i] = Some((place.unwrap_or(even), color));
+        }
+        if !list.iter().flatten().is_sorted_by_key(|(place, _)| *place) {
+            return Err(self.fault("las posiciones del degradado tienen que ir de menor a mayor"));
+        }
+        Ok(Gradient { angle, stops: list })
+    }
+
+    /// `[x, y, ancho, alto]`
+    fn area(&self) -> Checked<Area> {
+        let Some([x, y, w, h]) = self.value.get_ref().as_array().map(|a| &a[..]) else {
+            let why = format!("`{}` tiene que ser una lista de cuatro números", self.key);
+            return Err(self.fault(why));
+        };
+        let item = |value, low| Field { value, ..*self }.within((low, 10000.));
+        Ok(Area {
+            x: item(x, -10000.)?,
+            y: item(y, -10000.)?,
+            w: item(w, 0.)?,
+            h: item(h, 0.)?,
+        })
     }
 
     fn click(&self) -> Checked<Click> {
@@ -832,6 +898,7 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
         Some(size) => size.pair((0., 10000.))?,
         None => [0.; 2],
     };
+    let look = look(&mut fields)?;
     let click = match fields.get("click") {
         Some(field) if size.is_none() => {
             return Err(field.fault("`click` necesita `size`"));
@@ -843,7 +910,35 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
     Ok(Meter {
         area: Area { x, y, w, h },
         shape,
+        look,
         click,
+    })
+}
+
+/// What any meter admits. Every blur costs more the larger it is.
+fn look(fields: &mut Fields) -> Checked<Look> {
+    const BLUR: (f64, f64) = (0., 60.);
+    let outline = fields.get("outline").map(|f| f.color()).transpose()?;
+    let width = fields.number_or("outline_width", (1., 8.), 1.)?;
+    let shadow = fields.get("shadow").map(|f| f.color()).transpose()?;
+    let blur = fields.number_or("shadow_blur", BLUR, 4.)?;
+    let offset = match fields.get("shadow_at") {
+        Some(field) => field.pair((-100., 100.))?,
+        None => [0., 1.],
+    };
+    let radius = fields.number_or("clip_radius", LENGTH, 0.)?;
+    Ok(Look {
+        clip: match fields.get("clip") {
+            Some(field) => Some((field.area()?, radius)),
+            None => None,
+        },
+        blur: fields.number_or("blur", BLUR, 0.)?,
+        outline: outline.map(|color| (color, width)),
+        shadow: shadow.map(|color| Shadow {
+            color,
+            blur,
+            offset,
+        }),
     })
 }
 
@@ -1073,6 +1168,7 @@ color = "level:cpu.temp $soft"
             meters: vec![
                 Meter {
                     click: None,
+                    look: Look::default(),
                     area: area(0., 0., 260., 120.),
                     shape: Shape::Box {
                         fill: Some(Ink::Fixed(Rgba([11, 11, 11, 204]))),
@@ -1082,6 +1178,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    look: Look::default(),
                     area: area(16., 34., 0., 0.),
                     shape: Shape::Text {
                         text: Template::parse("{cpu.load}").unwrap(),
@@ -1093,6 +1190,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    look: Look::default(),
                     area: area(244., 12.5, 0., 0.),
                     shape: Shape::Text {
                         text: Template::parse("Año {time.year}").unwrap(),
@@ -1104,6 +1202,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    look: Look::default(),
                     area: area(16., 80., 228., 6.),
                     shape: Shape::Bar {
                         source: Gauge {
@@ -1119,6 +1218,7 @@ color = "level:cpu.temp $soft"
                 },
                 Meter {
                     click: None,
+                    look: Look::default(),
                     area: area(16., 90., 228., 24.),
                     shape: Shape::Line {
                         source: Metric::CpuTemp,
@@ -1288,6 +1388,36 @@ max = "$total""#
             ("otra = 1", 5, "clave desconocida `otra` en `[skin]`"),
             ("[extra]", 5, "clave desconocida `extra` en la raíz"),
             ("a = ", 5, "TOML inválido: "),
+            (
+                "[[meter]]\ntype = 'box'\nsize = [9, 9]\nfill = 'linear #fff #000'",
+                8,
+                "`linear` necesita un ángulo",
+            ),
+            (
+                "[[meter]]\ntype = 'box'\nsize = [9, 9]\nfill = 'radial #fff'",
+                8,
+                "un degradado lleva de 2 a 6 colores",
+            ),
+            (
+                "[[meter]]\ntype = 'box'\nsize = [9, 9]\nfill = 'radial #fff 9 #000'",
+                8,
+                "color inválido `9`",
+            ),
+            (
+                "[[meter]]\ntype = 'box'\nsize = [9, 9]\nfill = 'radial #fff 80% #000 20%'",
+                8,
+                "las posiciones del degradado",
+            ),
+            (
+                "[[meter]]\ntype = 'box'\nsize = [9, 9]\nfill = '#fff'\nclip = [1, 2]",
+                9,
+                "`clip` tiene que ser una lista de cuatro números",
+            ),
+            (
+                "[[meter]]\ntype = 'box'\nsize = [9, 9]\nfill = '#fff'\nshadow = 'level:cpu.load'",
+                9,
+                "color inválido",
+            ),
             (
                 "[[meter]]\ntype = 'text'\ntext = 'x'\nclick = 'panel'",
                 8,
