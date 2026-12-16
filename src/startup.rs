@@ -12,8 +12,9 @@ pub const FLAG: &str = "--startup";
 
 /// Also repairs the path after the app folder was moved.
 pub fn set(enabled: bool) -> io::Result<()> {
-    let key =
-        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, KEY_READ | KEY_SET_VALUE)?;
+    // A new user may not have the key.
+    let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey_with_flags(RUN, KEY_READ | KEY_SET_VALUE)?;
     if enabled {
         let command = format!("\"{}\" {FLAG}", env::current_exe()?.display());
         if key.get_value::<String, _>(NAME).is_ok_and(|v| v == command) {

@@ -10,6 +10,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - `actualizar.bat` para quien usa el repositorio, y `build.ps1` cierra y reabre la app.
 - Argumentos `--quit` y `--version`.
 - Licencia MIT.
+- Corregido: "Iniciar con Windows" fallaba si el usuario nunca había tenido programas de inicio.
 
 ## [1.0.0] - 2026-12-16
 
