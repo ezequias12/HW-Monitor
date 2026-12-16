@@ -251,7 +251,9 @@ fn missing_intel_gpu_is_announced() {
         app.state.lock().readings[Metric::IgpuLoad] = Reading::missing(INTEL_ABSENT);
         app.refresh();
     });
-    assert!(ui.get_warning().contains("BIOS"));
+    // There is nothing to look for in an ARM computer.
+    let intel = cfg!(target_arch = "x86_64");
+    assert_eq!(ui.get_warning().contains("BIOS"), intel);
     APP.set(None);
 }
 
