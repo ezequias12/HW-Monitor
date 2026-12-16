@@ -1,0 +1,147 @@
+[skin]
+format = 1
+name = "Reproductor"
+author = "ezequias12"
+description = "Lo que suena, con sus controles"
+size = [360, 120]
+
+[vars]
+back = { value = "#0a0a0ae6", label = "Fondo" }
+line = { value = "#2a2a2a", label = "Borde" }
+raised = { value = "#171717", label = "Fondo de la tapa" }
+text = { value = "#ededed", label = "Título y botones" }
+muted = { value = "#a1a1a1", label = "Artista y tiempos" }
+accent = { value = "#3ecf8e", label = "Avance" }
+
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [360, 120]
+fill = "$back"
+border = "$line"
+
+# ---- Tapa, con una nota si no hay
+
+[[meter]]
+type = "box"
+at = [12, 12]
+size = [96, 96]
+fill = "$raised"
+
+[[meter]]
+type = "shape"
+at = [44, 42]
+path = "M8 28 V5 L28 1 V24 M8 28 A4.5 4.5 0 1 1 8 26 M28 24 A4.5 4.5 0 1 1 28 22"
+color = "$muted"
+width = 2
+
+[[meter]]
+type = "cover"
+at = [12, 12]
+size = [96, 96]
+
+# ---- Textos
+
+[[meter]]
+type = "text"
+at = [122, 11]
+size = [224, 20]
+text = "{music.title}"
+font_size = 15
+weight = 600
+color = "$text"
+show = "music.active"
+
+[[meter]]
+type = "text"
+at = [122, 32]
+size = [224, 16]
+text = "{music.artist}"
+font_size = 12
+color = "$muted"
+show = "music.active"
+
+[[meter]]
+type = "text"
+at = [122, 20]
+size = [224, 20]
+text = "Nada sonando"
+font_size = 13
+color = "$muted"
+show = "!music.active"
+
+# ---- Avance. Algunos reproductores no lo informan
+
+[[meter]]
+type = "bar"
+at = [122, 58]
+size = [224, 3]
+source = "music.progress"
+color = "$accent"
+back = "$line"
+
+[[meter]]
+type = "text"
+at = [122, 66]
+text = "{music.position}"
+font_size = 11
+color = "$muted"
+show = "music.length > 0"
+
+[[meter]]
+type = "text"
+at = [346, 66]
+text = "{music.length}"
+font_size = 11
+color = "$muted"
+align = "right"
+show = "music.length > 0"
+
+# ---- Controles
+
+[[meter]]
+type = "box"
+at = [173.0, 75]
+size = [34, 30]
+fill = "transparent"
+click = "previous"
+
+[[meter]]
+type = "shape"
+at = [183.0, 83]
+path = "M0 0 H2 V14 H0 Z M14 0 V14 L4 7 Z"
+fill = "$text"
+
+[[meter]]
+type = "box"
+at = [217.0, 75]
+size = [34, 30]
+fill = "transparent"
+click = "play"
+
+[[meter]]
+type = "shape"
+at = [227.0, 83]
+path = "M1 0 L14 7 L1 14 Z"
+fill = "$text"
+show = "!music.playing"
+
+[[meter]]
+type = "shape"
+at = [227.0, 83]
+path = "M2 0 H5.5 V14 H2 Z M8.5 0 H12 V14 H8.5 Z"
+fill = "$text"
+show = "music.playing"
+
+[[meter]]
+type = "box"
+at = [261.0, 75]
+size = [34, 30]
+fill = "transparent"
+click = "next"
+
+[[meter]]
+type = "shape"
+at = [271.0, 83]
+path = "M12 0 H14 V14 H12 Z M0 0 L10 7 L0 14 Z"
+fill = "$text"

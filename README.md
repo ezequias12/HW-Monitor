@@ -1,6 +1,6 @@
 # HW Monitor
 
-Monitor de hardware para Windows 10/11 x64: panel, ícono en la bandeja y popup al pasar el mouse. Rust + Slint con render por software. No envía datos a ningún lado.
+Monitor de hardware para Windows 10/11 x64: panel, ícono en la bandeja y popup al pasar el mouse. Rust + Slint con render por software. No envía datos a ningún lado, salvo el nombre de una ciudad si [activás el clima](#widgets).
 
 ![Panel con el CPU en estado crítico](docs/panel.png)
 
@@ -12,6 +12,16 @@ Monitor de hardware para Windows 10/11 x64: panel, ícono en la bandeja y popup 
 - **Opcionales:** consumo, ventilador, memoria comprometida, discos, red, tiempo encendida y los 3 programas que más CPU, GPU o RAM usan.
 - **Alertas por color:** los valores y el ícono de la bandeja pasan a ámbar o rojo al superar los umbrales que elijas.
 - **Liviano:** en la bandeja, cerca de 0,1 % de CPU y 55 MB de RAM (medido en un i3-10100, leyendo cada 1 s).
+
+## Widgets
+
+Lecturas, reloj, música, sonido y clima directamente sobre el escritorio. Se abren desde **Configuración → Widgets** o desde el ícono de la bandeja. Con un clic derecho en cualquiera se cambia su capa, opacidad y tamaño, se lo bloquea o se lo cierra. Se arrastran con el mouse y se acomodan entre sí; con `Ctrl` apretado, no.
+
+Cada diseño es una *skin*: una carpeta en `skins/` con un archivo de texto, `skin.toml`. Los cambios se ven al guardar. El formato está en [docs/formato-skin.md](docs/formato-skin.md).
+
+**Clima:** viene apagado. Al escribir una ciudad y abrir un widget que lo use, la app consulta [open-meteo.com](https://open-meteo.com) cada media hora. Le llegan el nombre de la ciudad, sus coordenadas y, como en cualquier conexión, tu IP. Sin ciudad, o sin un widget de clima abierto, no hay ninguna conexión. Es la única parte de la app que usa internet.
+
+**Música y sonido:** el título y la tapa vienen de los controles multimedia de Windows. El espectro escucha la salida de sonido, no el micrófono, y no guarda nada. Los dos se detienen al cerrar el widget.
 
 ## Usar
 
@@ -95,10 +105,13 @@ src/worker.rs      hilo de muestreo
 src/state.rs       últimas lecturas e historial de 60 s
 src/view.rs        convierte lecturas en textos, niveles y curvas
 src/desktop.rs     ventanas y acciones; tray.rs y popup.rs, la bandeja
+src/widgets/       widgets de escritorio: skins, dibujo con Direct2D y ventanas
+src/sources/       música, sonido y clima, solo mientras un widget los usa
+skins/             diseños incluidos; los ajenos van en skins/local/, fuera de git
 ui/                interfaz Slint
 helper/            lector con privilegios y su protocolo
 ```
 
 ## Licencias de terceros
 
-Slint (licencia royalty-free, atribución en Configuración > Acerca de), Geist Mono (`ui/fonts/OFL.txt`), íconos Lucide y Feather (`ui/icons/LICENSE.txt`), módulos de PawnIO (LGPL-2.1, `helper/modules/COPYING`).
+Slint (licencia royalty-free, atribución en Configuración > Acerca de), Geist Mono (`ui/fonts/OFL.txt`), íconos Lucide y Feather (`ui/icons/LICENSE.txt`), módulos de PawnIO (LGPL-2.1, `helper/modules/COPYING`). Datos del clima de [Open-Meteo](https://open-meteo.com) (CC BY 4.0, gratis para uso no comercial).

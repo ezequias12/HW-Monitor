@@ -193,6 +193,7 @@ Música, sonido y clima. Cada fuente funciona solo mientras hay un widget abiert
 | `weather.text`, `weather.code`, `weather.day` | `algo nublado`, su [código WMO](https://open-meteo.com/en/docs) y 1 de día o 0 de noche |
 | `weather.max`, `weather.min`, `weather.rain` | Máxima, mínima y probabilidad de lluvia de hoy |
 | `weather.day1_max`, `_min`, `_rain`, `_text`, `_code`, `_name` | Lo mismo para mañana, y el nombre del día. Hasta `day3` |
+| `weather.known` | 1 o 0: hay datos, aunque sean viejos. Sirve en `show` para elegir entre el clima y el aviso |
 | `weather.problem` | Por qué no hay datos nuevos, o vacío |
 
 El clima se consulta en open-meteo.com y solo si el usuario escribió una ciudad en Configuración → Widgets.

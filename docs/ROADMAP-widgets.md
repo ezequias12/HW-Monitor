@@ -221,7 +221,7 @@ Cada una es independiente y solo funciona si un widget abierto la usa.
 | Clima | Servicio público por internet | **Rompe la promesa actual de "no envía datos a ningún lado".** Apagado de fábrica, con ciudad escrita a mano y aviso en README |
 | Extras | Batería, Wi-Fi, ping, papelera, notas | Solo si una skin concreta los pide |
 
-- [ ] Skins: **Reproductor**, **Espectro** y **Clima**.
+- [x] Skins: **Reproductor**, **Espectro** y **Clima**.
 
 **Se acepta si:** cerrar el widget detiene su fuente por completo, y sin internet el clima muestra el último dato con su hora.
 
@@ -274,7 +274,7 @@ El flujo cuando veas una que te guste:
 | CoreTemp, SpeedFan, UsageMonitor | Métricas actuales, incluida la GPU | F2 |
 | Time | `time.*` | F2 |
 | Calc, String | Cálculos | F4 |
-| NowPlaying, MediaKey | `media.*` | F5 |
+| NowPlaying, MediaKey | `music.*` | F5 |
 | AudioLevel | `audio.*` | F5 |
 | WebParser | Solo clima. Otros casos, uno por uno | F5 |
 | Power, WifiStatus, Ping, RecycleManager, SysInfo | A pedido | F5 |

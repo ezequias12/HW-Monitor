@@ -1,0 +1,32 @@
+[skin]
+format = 1
+name = "Espectro"
+author = "ezequias12"
+description = "El sonido de la PC, de graves a agudos"
+size = [420, 120]
+
+[vars]
+low = { value = "#3ecf8e", label = "Barras, abajo" }
+high = { value = "#52a8ff", label = "Barras, arriba" }
+back = { value = "transparent", label = "Fondo" }
+line = { value = "#ffffff26", label = "Línea de base" }
+
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [420, 120]
+fill = "$back"
+
+[[meter]]
+type = "spectrum"
+at = [0, 0]
+size = [420, 117]
+bars = 42
+gap = 4
+color = "linear 90 $high $low"
+
+[[meter]]
+type = "box"
+at = [0, 119]
+size = [420, 1]
+fill = "$line"

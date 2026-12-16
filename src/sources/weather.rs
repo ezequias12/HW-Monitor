@@ -56,6 +56,8 @@ pub struct Weather {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
+    /// 1 or 0: there is a report, even if it is old.
+    Known,
     City,
     Temp,
     Feels,
@@ -94,6 +96,7 @@ impl Key {
             ("text", 1..) => Self::DayText(day),
             ("code", 1..) => Self::DayCode(day),
             ("name", 1..) => Self::DayName(day),
+            ("known", 0) => Self::Known,
             ("city", 0) => Self::City,
             ("temp", 0) => Self::Temp,
             ("feels", 0) => Self::Feels,
@@ -114,6 +117,9 @@ impl Key {
     }
 
     pub fn number(self, weather: &Weather) -> Option<f64> {
+        if self == Self::Known {
+            return Some(weather.report.is_some().into());
+        }
         let report = weather.report.as_ref()?;
         Some(match self {
             Self::Temp => report.temp,
@@ -130,6 +136,7 @@ impl Key {
             | Self::Text
             | Self::Time
             | Self::Problem
+            | Self::Known
             | Self::DayText(_)
             | Self::DayName(_) => return None,
         })
@@ -138,7 +145,7 @@ impl Key {
     pub fn range(self) -> Option<(f64, f64)> {
         match self {
             Self::Humidity | Self::Rain(_) => Some((0., 100.)),
-            Self::Day => Some((0., 1.)),
+            Self::Known | Self::Day => Some((0., 1.)),
             _ => None,
         }
     }
@@ -147,6 +154,9 @@ impl Key {
         let plain = |text: &str| Some((text.to_owned(), String::new()));
         if self == Self::Problem {
             return plain(&weather.problem);
+        }
+        if self == Self::Known {
+            return plain(if weather.report.is_some() { "1" } else { "0" });
         }
         let report = weather.report.as_ref()?;
         let with = |value: f64, unit: &str| {
@@ -506,6 +516,8 @@ mod tests {
             assert_eq!(Key::parse(name), None, "{name}");
         }
         assert_eq!(Key::Temp.text(&Weather::default(), false), None);
+        assert_eq!(Key::Known.number(&weather), Some(1.));
+        assert_eq!(Key::Known.number(&Weather::default()), Some(0.));
     }
 
     /// As the service sends it, without what is not used.

@@ -119,7 +119,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 a F4 terminadas, cada una en su rama. **Sigue F5.**
+F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 a F5 terminadas, cada una en su rama. F6 espera las skins que elija el usuario. **Sigue F7.**
 
 ### F1. Ventana de escritorio
 
@@ -173,11 +173,11 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 
 - [x] 5.1 **O** Contrato de `sources/`: arranque, parada y errores
 - [x] 5.2 **M** Música
-- [ ] 5.3 **O** Captura de audio
+- [x] 5.3 **O** Captura de audio
 - [x] 5.4 **L** Espectro por bandas. Cálculo puro
 - [x] 5.5 **M** Clima: pedido por internet, apagado de fábrica
 - [x] 5.6 **H** Clima: interpretar la respuesta y guardar el último dato
-- [ ] 5.7 **O** Skins Reproductor, Espectro y Clima
+- [x] 5.7 **O** Skins Reproductor, Espectro y Clima
 
 ### F6. Adaptar skins de Rainmeter
 
