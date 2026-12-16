@@ -119,16 +119,16 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F0 terminada y roadmap aprobado. **Sigue F1.**
+F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. **Sigue F2.**
 
 ### F1. Ventana de escritorio
 
-- [ ] 1.1 **O** `widgets/window.rs`: ventana layered sin foco y cola de acciones
-- [ ] 1.2 **O** `widgets/paint.rs`: base de Direct2D y DirectWrite, con escala
-- [ ] 1.3 **H** `widgets/place.rs`: anclas, imán y límites de monitor. Geometría pura
-- [ ] 1.4 **O** Arrastre propio conectado a `place.rs`
-- [ ] 1.5 **O** `widgets/stack.rs`: capas, Win+D, Explorador, pantalla completa
-- [ ] 1.6 **L** `settings.rs`: sección `widgets`, imitando la carga y guardado actuales
+- [x] 1.1 **O** `widgets/window.rs`: ventana layered sin foco y cola de acciones
+- [x] 1.2 **O** `widgets/paint.rs`: base de Direct2D y DirectWrite, con escala
+- [x] 1.3 **H** `widgets/place.rs`: anclas, imán y límites de monitor. Geometría pura
+- [x] 1.4 **O** Arrastre propio conectado a `place.rs`
+- [x] 1.5 **O** `widgets/stack.rs`: capas, Win+D, Explorador, pantalla completa
+- [x] 1.6 **L** `settings.rs`: sección `widgets`, imitando la carga y guardado actuales
 - [ ] 1.7 **O** Prueba con el usuario: Win+D, reinicio del Explorador, suspensión
 
 Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario antes de F2.

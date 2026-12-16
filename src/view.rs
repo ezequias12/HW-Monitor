@@ -16,7 +16,7 @@ fn decimal(v: f64) -> String {
 }
 
 /// Value, unit and an optional remark.
-fn text(metric: Metric, reading: &Reading, fahrenheit: bool) -> (String, String, String) {
+pub fn text(metric: Metric, reading: &Reading, fahrenheit: bool) -> (String, String, String) {
     let simple = |value: String, unit: &str| (value, unit.to_owned(), String::new());
     match (reading, metric.kind()) {
         (Reading::Missing(_), _) => simple("N/D".into(), ""),

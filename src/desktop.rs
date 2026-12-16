@@ -9,6 +9,7 @@ use crate::{
     startup,
     tray::Tray,
     view::{self, Sections},
+    widgets::Widgets,
     worker::{self, Request, Shared},
 };
 use slint::{
@@ -45,6 +46,18 @@ pub fn tick() {
     let _ = slint::invoke_from_event_loop(|| on_ui(App::sampled));
 }
 
+/// Called by the widget windows when they have queued something.
+pub fn widgets() {
+    let _ = slint::invoke_from_event_loop(|| on_ui(App::widgets_changed));
+}
+
+/// Runs something while the app is borrowed, as Windows does when it calls a
+/// window procedure from inside one of our own calls.
+#[cfg(test)]
+pub fn while_borrowed(f: impl FnOnce()) {
+    APP.with_borrow_mut(|_| f());
+}
+
 struct Open {
     ui: Panel,
     sections: Sections,
@@ -61,6 +74,7 @@ struct App {
     worker: Sender<Request>,
     tray: Option<Tray>,
     panel: Option<Open>,
+    widgets: Widgets,
     hover: Option<Hover>,
     hover_timer: Timer,
     /// A click closes the popup until the pointer leaves the icon.
@@ -81,6 +95,7 @@ impl App {
             worker,
             tray: None,
             panel: None,
+            widgets: Widgets::default(),
             hover: None,
             hover_timer: Timer::default(),
             dismissed: false,
@@ -112,6 +127,7 @@ impl App {
             tray.update(level, self.paused);
         }
         let state = self.state.lock();
+        self.widgets.update(&state, &self.settings);
         if let Some(hover) = &mut self.hover {
             hover.update(&state, &self.settings, self.paused);
         }
@@ -166,11 +182,20 @@ impl App {
         self.refresh();
     }
 
-    fn apply(&self) {
+    /// Handles what the user and Windows did to the widgets.
+    fn widgets_changed(&mut self) {
+        if self.widgets.handle() {
+            let widgets = self.widgets.configs();
+            self.change(|s| s.widgets = widgets);
+        }
+    }
+
+    fn apply(&mut self) {
         let _ = self
             .worker
             .send(Request::Settings(Box::new(self.settings.clone())));
         self.show_settings();
+        self.widgets.sync(&self.settings.widgets);
     }
 
     fn show_settings(&self) {
@@ -296,6 +321,7 @@ impl App {
             "quit" => {
                 self.close_hover();
                 self.close_panel();
+                self.widgets = Widgets::default();
                 let _ = slint::quit_event_loop();
             }
             _ => {
@@ -448,6 +474,12 @@ pub fn run(config: PathBuf, launch: Launch) -> Result<(), Box<dyn std::error::Er
     app.error = error;
     app.tray = Some(Tray::install()?);
     APP.set(Some(app));
+    let _ = slint::invoke_from_event_loop(|| {
+        on_ui(|app| {
+            app.widgets.sync(&app.settings.widgets);
+            app.refresh();
+        })
+    });
     instance.listen();
     if !hidden {
         post("show");

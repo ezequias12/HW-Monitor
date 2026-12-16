@@ -16,7 +16,13 @@ impl Instance {
     /// `None` when another instance is running. It is asked to show its panel
     /// unless this launch was meant to stay hidden.
     pub fn acquire(hidden: bool) -> io::Result<Option<Self>> {
-        let name: Vec<u16> = r"Local\HWMonitor.Open".encode_utf16().chain([0]).collect();
+        // A development build runs next to the installed app instead of opening it.
+        let name = if cfg!(debug_assertions) {
+            r"Local\HWMonitor.Open.Debug"
+        } else {
+            r"Local\HWMonitor.Open"
+        };
+        let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
         // SAFETY: the name is NUL terminated and the handle is owned once.
         unsafe {
             let raw = CreateEventW(ptr::null(), 0, 0, name.as_ptr());
