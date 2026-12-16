@@ -111,7 +111,7 @@ Solo lo que cambia una decisión futura: fallos, límites encontrados y consumo 
 
 | Fecha | Tarea | Subagente | Resultado | Regla que queda |
 |---|---|---|---|---|
-| | | | | |
+| 16/12/2026 | F1 a F5 y 7.3 | Los tres | Sin fallos. Tokens por encargo: haiku 28 a 58 mil, low 28 a 37 mil, medium 49 a 186 mil | Falta el dato de `/usage` |
 
 ## Plan de implementación
 
@@ -119,7 +119,11 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 a F5 terminadas, cada una en su rama. F6 espera las skins que elija el usuario. **Sigue F7.**
+F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 a F5 terminadas, cada una en su rama. F6 espera las skins que elija el usuario. F7 en `widgets/f7`, que parte de `widgets/f5` e incluye todo lo anterior. Queda:
+
+- **Con el usuario:** 1.7, pantalla completa, segundo monitor, licencia y visto bueno visual, de merge y de push.
+- **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
+- **7.2:** skins a 125 % y 150 % y panel a 150 % revisados con capturas. Falta en un monitor real con esa escala.
 
 ### F1. Ventana de escritorio
 
