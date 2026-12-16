@@ -5,7 +5,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 ## [1.1.0] - 2026-12-16
 
 - Instalador para x64 y ARM64, sin permiso de administrador y con desinstalador.
-- Versión nativa para Windows en ARM64. Ahí no hay temperatura del CPU.
+- Versión nativa para Windows en ARM64. Ahí no hay temperatura del CPU ni datos de la GPU integrada.
 - Actualización desde Configuración > Acerca de, con un aviso diario opcional.
 - `actualizar.bat` para quien usa el repositorio, y `build.ps1` cierra y reabre la app.
 - Argumentos `--quit` y `--version`.

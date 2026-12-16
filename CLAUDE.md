@@ -18,7 +18,7 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 ## Proyecto
 
 - `cargo` no está en el PATH. Todo pasa por `bash scripts/check.sh`, que valida completo, o `bash scripts/check.sh cargo <...>`.
-- Release: `powershell -ExecutionPolicy Bypass -File build.ps1`. Falla si la app está abierta: pedirle al usuario que use Salir en la bandeja.
+- Release local: `powershell -ExecutionPolicy Bypass -File build.ps1`. Si la app está abierta, la cierra con `--quit` y la reabre: avisarle antes al usuario.
 - Comentarios y nombres en inglés. Textos de la interfaz en español rioplatense.
 - Pruebas en el mismo archivo. Cada `unsafe` con su `// SAFETY:`.
 - El procedimiento de ventana de los widgets **solo encola** acciones. Windows lo llama mientras `APP` está prestado y tocarlo ahí provoca un pánico.
@@ -31,7 +31,8 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 - `main` es lo publicado. Cada cambio va en una rama nueva que sale de `main`.
 - SemVer en `Cargo.toml` y `helper/Cargo.toml`, siempre iguales. Romper el formato de skin o `config.json` sube el primer número.
 - Anotar cada cambio visible en `CHANGELOG.md`, en "Sin publicar".
-- Al publicar, con el visto bueno del usuario: `check.sh`, `cargo audit` (instalado en `target/audit/bin`), commit, etiqueta `vX.Y.Z` y release en GitHub.
+- Al publicar, con el visto bueno del usuario: `check.sh`, `cargo audit` (instalado en `target/audit/bin`), commit en `main` y etiqueta `vX.Y.Z`. `.github/workflows/build.yml` compila x64 y ARM64, prueba el instalador en las dos y crea la release con el texto de `CHANGELOG.md`.
+- El instalador tiene que llamarse `HW-Monitor-Setup.exe`: la app instalada lo busca con ese nombre para actualizarse (`src/update.rs`). No cambiar el `AppId` de `packaging/installer.iss`.
 
 ## Orquestación
 
@@ -204,4 +205,4 @@ Se repite por cada skin que pase el usuario.
 - [ ] 7.1 **L** Medición de 24 h: memoria y recursos gráficos
 - [ ] 7.2 **O** Escalas de 125 % y 150 %, dos monitores
 - [x] 7.3 **H** README y guía de skins
-- [ ] 7.4 **O** Licencia MIT, elegida por el usuario. v1.0.0 se publicó solo con el código; faltan los ejecutables
+- [x] 7.4 **O** Licencia MIT y versión publicada. v1.1.0 agregó instalador, ARM64 y actualizaciones

@@ -1,8 +1,26 @@
 # HW Monitor
 
-Monitor de hardware para Windows 10/11, x64 y ARM64: panel, ícono en la bandeja y popup al pasar el mouse. Rust + Slint con render por software. No envía datos a ningún lado, salvo el nombre de una ciudad si [activás el clima](#widgets).
+**Tu PC en vivo, directo en el escritorio.** Widgets y un monitor de hardware para Windows 10 y 11, en x64 y ARM64. Gratis, de código abierto y sin cuentas ni publicidad.
 
-**[Descargar el instalador](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Setup.exe)** o [compilarlo vos](#compilar).
+![Escritorio con los widgets de reloj, sistema, red, música, tablero, clima y espectro](docs/escritorio.png)
+
+**[⬇ Descargar para Windows](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Setup.exe)** · [Compilarlo vos](#compilar) · [Crear tu skin](docs/crear-skin.md) · [Cambios](CHANGELOG.md)
+
+## De qué se trata
+
+HW Monitor muestra qué está haciendo tu computadora sin tener que abrir nada: cuánto trabajan el procesador y la placa de video, a qué temperatura están, cuánta memoria queda y qué programa la está usando. Se puede ver de tres maneras, juntas o por separado:
+
+- **Widgets en el escritorio**, al estilo de Rainmeter: reloj, sistema, red, música, espectro de sonido y clima. Los acomodás con el mouse y cada uno es un archivo de texto que podés cambiar.
+- **Un ícono en la bandeja**, que pasa a ámbar o rojo si algo se exige de más y muestra un resumen al acercar el mouse.
+- **Un panel completo**, con la curva del último minuto de cada dato.
+
+Nació para ser simple y liviano: está hecho en Rust, sin navegador adentro, y en la bandeja usa cerca de 0,1 % de CPU y 55 MB de RAM (medido en un i3-10100, leyendo cada 1 s). No envía datos a ningún lado. Solo usa internet si [activás el clima](#widgets) o [buscás una versión nueva](#actualizar).
+
+## Qué muestra
+
+- **CPU, GPU NVIDIA, GPU Intel integrada y RAM:** uso, memoria, temperatura y frecuencia.
+- **Opcionales:** consumo, ventilador, memoria comprometida, discos, red, tiempo encendida y los 3 programas que más CPU, GPU o RAM usan.
+- **Alertas por color:** los valores y el ícono de la bandeja pasan a ámbar o rojo al superar los umbrales que elijas.
 
 ![Panel con el CPU en estado crítico](docs/panel.png)
 
@@ -10,14 +28,13 @@ Monitor de hardware para Windows 10/11, x64 y ARM64: panel, ícono en la bandeja
 |---|---|
 | ![Popup en reposo](docs/popup.png) | ![Popup con el CPU al 100 %](docs/popup-alerta.png) |
 
-- **CPU, GPU NVIDIA, GPU Intel integrada y RAM:** uso, memoria, temperatura y frecuencia, con curva de los últimos 60 s.
-- **Opcionales:** consumo, ventilador, memoria comprometida, discos, red, tiempo encendida y los 3 programas que más CPU, GPU o RAM usan.
-- **Alertas por color:** los valores y el ícono de la bandeja pasan a ámbar o rojo al superar los umbrales que elijas.
-- **Liviano:** en la bandeja, cerca de 0,1 % de CPU y 55 MB de RAM (medido en un i3-10100, leyendo cada 1 s).
-
 ## Widgets
 
-![Ocho de los nueve widgets incluidos](docs/widgets.png)
+![Escritorio con pocos widgets: reloj analógico, anillos, reproductor y red](docs/escritorio-minimo.png)
+
+Vienen nueve: Reloj, Reloj analógico, Sistema, Red, Anillos, Tablero, Reproductor, Espectro y Clima. Podés abrir los que quieras, repetirlos y guardar varias disposiciones.
+
+![Galería de widgets en la configuración](docs/configuracion-widgets.png)
 
 Lecturas, reloj, música, sonido y clima directamente sobre el escritorio. Se abren desde **Configuración → Widgets** o desde el ícono de la bandeja. Con un clic derecho en cualquiera se cambia su capa, opacidad y tamaño, se lo bloquea o se lo cierra. Se arrastran con el mouse y se acomodan entre sí; con `Ctrl` apretado, no.
 
@@ -42,7 +59,7 @@ El instalador es uno solo: elige la versión x64 o ARM64 según el equipo y no p
 
 **Temperatura del CPU:** necesita un driver firmado y permiso de administrador una sola vez. Se marca en el instalador o se ejecuta `instalar-sensores.bat`. También habilita la temperatura y frecuencia de la GPU Intel. Sin esto la app funciona igual y muestra `N/D` en esas tres métricas.
 
-**En ARM64** no hay temperatura del CPU, porque el driver lee registros de Intel. El resto funciona igual.
+**En ARM64** no hay temperatura del CPU ni datos de la GPU integrada, porque se leen de componentes Intel. El resto funciona igual.
 
 ### Actualizar
 
@@ -146,3 +163,5 @@ packaging/         instalador
 [MIT](LICENSE). Los componentes de terceros conservan la suya:
 
 Slint (licencia royalty-free, atribución en Configuración > Acerca de), Geist Mono (`ui/fonts/OFL.txt`), íconos Lucide y Feather (`ui/icons/LICENSE.txt`), módulos de PawnIO (LGPL-2.1, `helper/modules/COPYING`). Datos del clima de [Open-Meteo](https://open-meteo.com) (CC BY 4.0, gratis para uso no comercial).
+
+En las capturas del escritorio, los datos de Anillos y Espectro son de ejemplo. La tapa del disco es de sus autores.

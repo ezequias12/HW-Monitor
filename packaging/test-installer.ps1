@@ -44,7 +44,7 @@ Assert ($entry.DisplayVersion -eq $Version) "it is among the installed apps"
 
 $readings = Get-Output "--once"
 Write-Host $readings
-Assert ($readings -match "(?m)^ram\S*\s+\d") "it reads the memory"
+Assert ($readings -match "(?m)^memory\.ram\s+\d") "it reads the memory"
 Assert ($readings -match "(?m)^cpu\.load\s+\d") "it reads the processor"
 Get-ChildItem "$app\skins" -Directory | ForEach-Object {
     $process = Start-Process $exe -ArgumentList "--skin-check", "`"$($_.FullName)`"" -PassThru -Wait
@@ -59,6 +59,11 @@ New-Item -ItemType Directory "$app\skins\mia" | Out-Null
 Copy-Item "$app\skins\reloj\skin.toml" "$app\skins\mia"
 Start-Process $exe
 Start-Sleep 20
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$area = [Windows.Forms.SystemInformation]::VirtualScreen
+$screen = New-Object Drawing.Bitmap $area.Width, $area.Height
+[Drawing.Graphics]::FromImage($screen).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+$screen.Save("$env:RUNNER_TEMP\screen.png")
 Assert (Get-App) "it keeps running with $($skins.Count) widgets and the panel"
 Assert ((Get-ItemProperty $run).HWMonitor -like "*$exe*") "it starts with Windows"
 $before = (Get-App).Id

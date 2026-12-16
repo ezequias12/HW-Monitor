@@ -202,7 +202,9 @@ impl App {
         {
             sections.update(&state, &self.settings, |p| p.panel);
             ui.set_paused(self.paused);
-            let absent = state.readings[Metric::IgpuLoad] == Reading::missing(INTEL_ABSENT);
+            // No ARM computer has one, so there is nothing to check.
+            let absent = cfg!(target_arch = "x86_64")
+                && state.readings[Metric::IgpuLoad] == Reading::missing(INTEL_ABSENT);
             ui.set_warning(match &self.error {
                 Some(e) => e.into(),
                 None if absent => INTEL_ABSENT.into(),

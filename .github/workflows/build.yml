@@ -96,6 +96,9 @@ jobs:
         with: { name: installer, path: setup }
       - shell: powershell
         run: packaging\test-installer.ps1 -Setup setup\HW-Monitor-Setup.exe -Version ${{ needs.installer.outputs.version }} -Arch ${{ matrix.arch }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "screen-${{ matrix.arch }}", path: "${{ runner.temp }}/screen.png", if-no-files-found: ignore }
       - if: failure()
         shell: bash
         run: tail -60 "$RUNNER_TEMP/setup.log" || true

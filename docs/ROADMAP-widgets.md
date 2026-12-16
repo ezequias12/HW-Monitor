@@ -249,7 +249,7 @@ El flujo cuando veas una que te guste:
 - [ ] Pruebas con escalas de 125 % y 150 %, y con dos monitores si hay uno disponible.
 - [x] README, capturas y guía para crear una skin.
 - [x] Elegir licencia para el repositorio: MIT.
-- [ ] Publicar una versión con los ejecutables y las skins.
+- [x] Publicar una versión con los ejecutables y las skins.
 
 ## 6. Equivalencias con Rainmeter
 
