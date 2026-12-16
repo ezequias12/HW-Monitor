@@ -17,8 +17,8 @@ function Assert($condition, $what) {
     if (!$condition) { throw "FAILED: $what" }
     Write-Host "ok: $what"
 }
-function Invoke-Setup($file, [string[]]$more) {
-    $arguments = @("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log") + $more
+function Invoke-Setup($file, [string[]]$more = @()) {
+    $arguments = @("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log") + @($more | Where-Object { $_ })
     $process = Start-Process $file -ArgumentList $arguments -PassThru
     if (!$process.WaitForExit(180000)) { throw "The installer did not end." }
     Assert ($process.ExitCode -eq 0) "$(Split-Path $file -Leaf) ends with 0"
