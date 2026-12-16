@@ -1,0 +1,198 @@
+//! The Widgets section of the settings: what it shows and what it changes.
+use crate::{
+    VarView, WidgetView,
+    settings::{Layer, MAX_WIDGETS, OPACITY, SCALE, Widget},
+    widgets::skin::{self, Skin, Var},
+};
+use slint::{Color, Model, VecModel};
+use std::{collections::BTreeMap, rc::Rc};
+
+/// Longest text that a variable admits from the settings.
+const MAX_TEXT: usize = 200;
+
+/// Rows that are updated in place, so that a field keeps the focus while
+/// something else changes.
+#[derive(Default)]
+pub struct Rows {
+    vars: Vec<Rc<VecModel<VarView>>>,
+    pub model: Rc<VecModel<WidgetView>>,
+}
+
+impl Rows {
+    pub fn update<'a>(
+        &mut self,
+        open: impl Iterator<Item = (&'a Widget, Option<&'a Skin>, Option<&'a str>)>,
+    ) {
+        let mut count = 0;
+        for (i, (widget, skin, error)) in open.enumerate() {
+            if i == self.vars.len() {
+                self.vars.push(Rc::default());
+            }
+            let vars = skin.map_or(&[][..], |s| &s.vars);
+            replace(&self.vars[i], vars.iter().map(variable).collect());
+            let row = WidgetView {
+                title: skin.map_or(&widget.skin, |s| &s.name).into(),
+                error: error.unwrap_or_default().into(),
+                layer: widget.layer as i32,
+                opacity: widget.opacity.into(),
+                scale: widget.scale.into(),
+                locked: widget.locked,
+                click_through: widget.click_through,
+                vars: self.vars[i].clone().into(),
+            };
+            if i == self.model.row_count() {
+                self.model.push(row);
+            } else if self.model.row_data(i).as_ref() != Some(&row) {
+                self.model.set_row_data(i, row);
+            }
+            count = i + 1;
+        }
+        self.vars.truncate(count);
+        while self.model.row_count() > count {
+            self.model.remove(count);
+        }
+    }
+}
+
+/// Changes only the rows that are different.
+fn replace<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    if model.row_count() != rows.len() {
+        model.set_vec(rows);
+        return;
+    }
+    for (i, row) in rows.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&row) {
+            model.set_row_data(i, row);
+        }
+    }
+}
+
+fn variable(var: &Var) -> VarView {
+    let color = skin::color(&var.value);
+    let [r, g, b, a] = color.map_or([0; 4], |c| c.0);
+    VarView {
+        name: var.name.as_str().into(),
+        label: var.label.as_str().into(),
+        value: var.value.as_str().into(),
+        is_color: skin::color(&var.default).is_some(),
+        swatch: Color::from_argb_u8(a, r, g, b),
+        changed: var.value != var.default,
+    }
+}
+
+/// Applies one option of the screen to the widget in that row.
+pub fn edit(list: &mut Vec<Widget>, row: usize, option: &str, value: i32) {
+    let count = list.len();
+    let Some(widget) = list.get_mut(row) else {
+        return;
+    };
+    let step = |now: i32, low: i32, high: i32| now.saturating_add(value).clamp(low, high);
+    match option {
+        "layer" => {
+            if let Some(&layer) = Layer::ALL.get(value as usize) {
+                widget.layer = layer;
+            }
+        }
+        "opacity" => {
+            let (low, high) = OPACITY.into_inner();
+            widget.opacity = step(widget.opacity.into(), low.into(), high.into()) as u8;
+        }
+        "scale" => {
+            let (low, high) = SCALE.into_inner();
+            widget.scale = step(widget.scale.into(), low.into(), high.into()) as u16;
+        }
+        "locked" => widget.locked = value != 0,
+        "click-through" => widget.click_through = value != 0,
+        "restore" => widget.vars.clear(),
+        "copy" if count < MAX_WIDGETS => {
+            let mut copy = widget.clone();
+            // Away from the anchor, so that it does not hide the original.
+            copy.offset = copy.offset.map(|v| v + 24);
+            list.insert(row + 1, copy);
+        }
+        "close" => {
+            list.remove(row);
+        }
+        _ => {}
+    }
+}
+
+/// Gives a variable its new value. Going back to the one in the skin forgets
+/// it, so that later editions of the skin show.
+pub fn set_variable(vars: &mut BTreeMap<String, String>, var: &Var, value: &str) {
+    let value = value.trim();
+    let fits = match skin::color(&var.default) {
+        Some(_) => skin::color(value).is_some(),
+        None => value.chars().count() <= MAX_TEXT && !value.contains(char::is_control),
+    };
+    if !fits {
+        return;
+    }
+    if value == var.default {
+        vars.remove(&var.name);
+    } else {
+        vars.insert(var.name.clone(), value.into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_stay_within_their_limits() {
+        let mut list = vec![Widget::new("a"), Widget::new("b")];
+        edit(&mut list, 1, "opacity", -500);
+        edit(&mut list, 1, "scale", 5000);
+        edit(&mut list, 1, "layer", 3);
+        edit(&mut list, 1, "layer", 4);
+        edit(&mut list, 1, "layer", -1);
+        edit(&mut list, 1, "locked", 1);
+        edit(&mut list, 9, "close", 0);
+        assert_eq!((list[1].opacity, list[1].scale), (10, 300));
+        assert_eq!((list[1].layer, list[1].locked), (Layer::Top, true));
+        assert_eq!(list[0], Widget::new("a"));
+        edit(&mut list, 1, "copy", 0);
+        assert_eq!(list[2].offset, [48, 48]);
+        edit(&mut list, 0, "close", 0);
+        assert_eq!(list.len(), 2);
+        for _ in 0..50 {
+            edit(&mut list, 0, "copy", 0);
+        }
+        assert_eq!(list.len(), MAX_WIDGETS);
+    }
+
+    #[test]
+    fn variables_keep_only_valid_changes() {
+        let var = |default: &str| Var {
+            name: "v".into(),
+            label: "V".into(),
+            default: default.into(),
+            value: default.into(),
+        };
+        let mut vars = BTreeMap::new();
+        set_variable(&mut vars, &var("#fff"), "rojo");
+        assert!(vars.is_empty());
+        set_variable(&mut vars, &var("#fff"), " #f00 ");
+        assert_eq!(vars["v"], "#f00");
+        set_variable(&mut vars, &var("#fff"), "#fff");
+        assert!(vars.is_empty());
+        set_variable(&mut vars, &var("Hola"), "Chau");
+        assert_eq!(vars["v"], "Chau");
+        set_variable(&mut vars, &var("Hola"), &"x".repeat(201));
+        assert_eq!(vars["v"], "Chau");
+    }
+
+    #[test]
+    fn rows_are_updated_in_place() {
+        let mut rows = Rows::default();
+        let (a, mut b) = (Widget::new("a"), Widget::new("b"));
+        rows.update([(&a, None, None), (&b, None, Some("falla"))].into_iter());
+        let model = rows.model.clone();
+        assert_eq!(model.row_data(1).unwrap().error, "falla");
+        b.opacity = 40;
+        rows.update([(&b, None, None)].into_iter());
+        assert_eq!(model.row_count(), 1);
+        assert_eq!(model.row_data(0).unwrap().opacity, 40);
+    }
+}

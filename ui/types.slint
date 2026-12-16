@@ -22,3 +22,21 @@ export struct Preferences {
     // load, temperature, memory; high and critical of each.
     limits: [int],
 }
+
+// A skin of the `skins` folder. `preview` is drawn at the size it is shown, one
+// image pixel per screen pixel, and is empty when `error` is not.
+export struct SkinView {
+    folder: string, name: string, description: string, credit: string, error: string,
+    preview: image,
+    // How many widgets are open with it.
+    open: int,
+}
+
+// `swatch` only means something for colours.
+export struct VarView { name: string, label: string, value: string, is-color: bool, swatch: color, changed: bool }
+
+// An open widget. `layer` is 0 desktop, 1 bottom, 2 normal, 3 top. `opacity` and `scale` are percentages.
+export struct WidgetView {
+    title: string, error: string, layer: int, opacity: int, scale: int, locked: bool, click-through: bool,
+    vars: [VarView],
+}

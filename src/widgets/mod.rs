@@ -211,8 +211,8 @@ impl Widgets {
         wanted
     }
 
-    /// Reads again the skins whose files changed.
-    pub fn reload(&mut self) {
+    /// Reads again the skins whose files changed. Returns whether any did.
+    pub fn reload(&mut self) -> bool {
         let mut changed = false;
         for open in &mut self.open {
             if open.edited() {
@@ -226,6 +226,7 @@ impl Widgets {
             }
             self.arrange();
         }
+        changed
     }
 
     /// New metrics have arrived.
@@ -277,6 +278,13 @@ impl Widgets {
             painter.forget();
         }
         self.arrange();
+    }
+
+    /// Configuration, last valid skin and current problem of each widget.
+    pub fn views(&self) -> impl Iterator<Item = (&Widget, Option<&Skin>, Option<&str>)> {
+        self.open
+            .iter()
+            .map(|o| (&o.config, o.skin.as_ref(), o.error.as_deref()))
     }
 
     pub fn configs(&self) -> Vec<Widget> {

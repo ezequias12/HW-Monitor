@@ -1,6 +1,6 @@
 //! Everything that lives on the event-loop thread: panel, popup and tray.
 use crate::{
-    Panel, Preferences, Toggle, ToggleGroup, files,
+    Panel, Preferences, Toggle, ToggleGroup, files, gallery,
     instance::Instance,
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
@@ -61,6 +61,7 @@ pub fn while_borrowed(f: impl FnOnce()) {
 struct Open {
     ui: Panel,
     sections: Sections,
+    widgets: gallery::Rows,
 }
 
 struct App {
@@ -139,7 +140,7 @@ impl App {
         if let Some(hover) = &mut self.hover {
             hover.update(&state, &self.settings, self.paused);
         }
-        if let Some(Open { ui, sections }) = &mut self.panel
+        if let Some(Open { ui, sections, .. }) = &mut self.panel
             && !ui.window().is_minimized()
         {
             sections.update(&state, &self.settings, |p| p.panel);
@@ -209,6 +210,36 @@ impl App {
     fn sync_widgets(&mut self) {
         self.widgets.sync(&self.settings.widgets);
         self.update_widgets();
+        self.show_widgets();
+    }
+
+    /// Updates the list of open widgets in the settings.
+    fn show_widgets(&mut self) {
+        if let Some(Open { widgets, .. }) = &mut self.panel {
+            widgets.update(self.widgets.views());
+        }
+    }
+
+    /// Opens one more widget with this skin.
+    fn open_skin(&mut self, folder: &str) {
+        let new = self.widgets.place_new(folder);
+        self.change(|s| {
+            if s.widgets.len() < MAX_WIDGETS {
+                s.widgets.push(new);
+            }
+        });
+    }
+
+    fn set_variable(&mut self, row: usize, name: &str, value: &str) {
+        let skin = self.widgets.views().nth(row).and_then(|(_, skin, _)| skin);
+        let var = skin.and_then(|s| s.vars.iter().find(|v| v.name == name));
+        if let Some(var) = var.cloned() {
+            self.change(|s| {
+                if let Some(widget) = s.widgets.get_mut(row) {
+                    gallery::set_variable(&mut widget.vars, &var, value);
+                }
+            });
+        }
     }
 
     fn skins_dir(&self) -> PathBuf {
@@ -232,15 +263,11 @@ impl App {
 
     /// Opens a widget with this skin, or closes all the ones it has.
     fn toggle_skin(&mut self, folder: &str) {
-        let open = self.settings.widgets.iter().any(|w| w.skin == folder);
-        let new = self.widgets.place_new(folder);
-        self.change(|s| {
-            if open {
-                s.widgets.retain(|w| w.skin != folder);
-            } else if s.widgets.len() < MAX_WIDGETS {
-                s.widgets.push(new);
-            }
-        });
+        if self.settings.widgets.iter().any(|w| w.skin == folder) {
+            self.change(|s| s.widgets.retain(|w| w.skin != folder));
+        } else {
+            self.open_skin(folder);
+        }
         // Windows ticks the entry by itself, even if this did not work.
         if let Some(tray) = &mut self.tray {
             tray.forget_skins();
@@ -263,7 +290,9 @@ impl App {
             self.second
                 .start(TimerMode::SingleShot, Duration::from_millis(rest), || {
                     on_ui(|app| {
-                        app.widgets.reload();
+                        if app.widgets.reload() {
+                            app.show_widgets();
+                        }
                         app.update_widgets();
                     })
                 });
@@ -300,9 +329,16 @@ impl App {
             connect(&ui);
             let sections = Sections::default();
             ui.set_sections(sections.model.clone().into());
+            let widgets = gallery::Rows::default();
+            ui.set_widgets(widgets.model.clone().into());
             let handle = ui.clone_strong();
-            self.panel = Some(Open { ui, sections });
+            self.panel = Some(Open {
+                ui,
+                sections,
+                widgets,
+            });
             self.show_settings();
+            self.show_widgets();
             self.refresh();
             // The native window is created later, so it is placed beforehand.
             if let Some((work, scale)) = popup::pointer_monitor() {
@@ -510,6 +546,17 @@ fn connect(ui: &Panel) {
         }
     });
     ui.on_flag(|name, on| on_ui(|app| app.flag(&name, on)));
+    ui.on_skin(|action, folder| {
+        if action == "open" {
+            on_ui(|app| app.open_skin(&folder));
+        }
+    });
+    ui.on_widget(|row, option, value| {
+        on_ui(|app| app.change(|s| gallery::edit(&mut s.widgets, row as usize, &option, value)));
+    });
+    ui.on_variable(|row, name, value| {
+        on_ui(|app| app.set_variable(row as usize, &name, &value));
+    });
     ui.on_limit(|index, delta| {
         on_ui(|app| app.change(|s| s.thresholds.step(index as usize, delta as f64)))
     });

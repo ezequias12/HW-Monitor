@@ -1,11 +1,11 @@
 import "fonts/geist-mono.ttf";
 import { Palette } from "std-widgets.slint";
 import { Theme, Label, Note, Button, ScrollPane } from "common.slint";
-import { SectionView, ToggleGroup, Preferences } from "types.slint";
+import { SectionView, ToggleGroup, Preferences, SkinView, WidgetView } from "types.slint";
 import { SectionCard } from "metrics.slint";
 import { Settings } from "settings.slint";
 export { Popup } from "popup.slint";
-export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences } from "types.slint";
+export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences, SkinView, VarView, WidgetView } from "types.slint";
 
 component ResizeHandle inherits TouchArea {
     in property <string> direction;
@@ -30,12 +30,31 @@ export component Panel inherits Window {
     in property <string> warning;
     in property <bool> paused;
     in-out property <bool> settings-open;
+    // The Widgets section of the settings. `action("widgets")` opens it.
+    in-out property <bool> widgets-open;
+    in property <[SkinView]> skins;
+    in property <[WidgetView]> widgets;
+    // Saved layouts, and the one in use or "".
+    in property <[string]> profiles;
+    in property <string> profile;
+    // "Editar disposición" is on.
+    in property <bool> editing;
     callback action(string);
     callback resize(string);
     callback toggle(int, bool, bool);
     callback interval(int);
     callback flag(string, bool);
     callback limit(int, int);
+    // "open" a new widget with the skin of this folder, or "folder" to see its files.
+    callback skin(string, string);
+    // Row, option and value: "layer" 0 to 3; "opacity" and "scale" a step in
+    // percent; "locked" and "click-through" 0 or 1; "copy", "close" and
+    // "restore" (the variables) ignore it.
+    callback widget(int, string, int);
+    // Row, name and new value of a variable. An invalid colour is ignored.
+    callback variable(int, string, string);
+    // "use", "save" the current layout as a new one, or "delete"; and its name.
+    callback layout(string, string);
     private property <length> pad: 16px;
     private property <length> top: 48px + (warning == "" ? 0px : 44px);
 

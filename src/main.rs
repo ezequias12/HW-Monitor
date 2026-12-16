@@ -4,6 +4,7 @@ slint::include_modules!();
 
 mod desktop;
 mod files;
+mod gallery;
 mod icon;
 mod instance;
 mod metrics;

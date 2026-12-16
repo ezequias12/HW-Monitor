@@ -1,4 +1,5 @@
 use super::*;
+use slint::Model;
 use std::sync::mpsc::{self, Receiver};
 
 fn init() -> (tempfile::TempDir, Panel, Receiver<Request>) {
@@ -51,12 +52,13 @@ fn closing_the_panel_keeps_the_app_and_pause_reaches_the_worker() {
 
 #[test]
 fn skins_open_and_close_from_the_menu() {
-    let (dir, _ui, rx) = init();
+    let (dir, ui, rx) = init();
     let skin = dir.path().join("skins/mio");
     std::fs::create_dir_all(&skin).unwrap();
     std::fs::write(
         skin.join("skin.toml"),
         "[skin]\nformat = 1\nname = \"Mío\"\nsize = [50, 20]\n\
+         [vars]\nfrase = \"Hola\"\n\
          [[meter]]\ntype = \"text\"\ntext = \"{net.down}\"\n",
     )
     .unwrap();
@@ -79,6 +81,17 @@ fn skins_open_and_close_from_the_menu() {
             .any(|r| matches!(r, Request::Widgets(t) if t[Metric::NetDown] == on))
     };
     assert!(asked(true));
+    // What the settings screen shows and does.
+    assert_eq!(ui.get_widgets().row_data(0).unwrap().title, "Mío");
+    ui.invoke_skin("open".into(), "mio".into());
+    ui.invoke_widget(1, "opacity".into(), -30);
+    ui.invoke_variable(1, "frase".into(), "Chau".into());
+    let second = saved().remove(1);
+    assert_eq!(
+        (second.opacity, second.vars["frase"].as_str()),
+        (70, "Chau")
+    );
+    assert_eq!(ui.get_widgets().row_count(), 2);
     on_ui(|app| app.action("widget:mio"));
     assert!(saved().is_empty());
     assert!(asked(false));
