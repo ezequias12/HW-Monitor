@@ -1,11 +1,40 @@
 //! Data that a skin can show: hardware metrics and the local time.
 use crate::{
-    metrics::{Metric, Section},
+    metrics::{Kind, Metric, Section},
     settings::Settings,
     state::State,
+    view,
 };
 use std::time::Instant;
 use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
+
+const MISSING: &str = "N/D";
+
+/// From Sunday, like `Clock::weekday`.
+const WEEKDAYS: [&str; 7] = [
+    "domingo",
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+];
+
+const MONTHS: [&str; 12] = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Time {
@@ -29,6 +58,111 @@ pub enum Key {
     /// Hardware model behind a section.
     Name(Section),
     Time(Time),
+}
+
+impl Key {
+    /// "cpu.load", "cpu.name", "time.hour"...
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "cpu.name" => Self::Name(Section::Cpu),
+            "dgpu.name" => Self::Name(Section::Dgpu),
+            "igpu.name" => Self::Name(Section::Igpu),
+            "time.hour" => Self::Time(Time::Hour),
+            "time.hour12" => Self::Time(Time::Hour12),
+            "time.minute" => Self::Time(Time::Minute),
+            "time.second" => Self::Time(Time::Second),
+            "time.ampm" => Self::Time(Time::AmPm),
+            "time.weekday" => Self::Time(Time::Weekday),
+            "time.weekday_short" => Self::Time(Time::WeekdayShort),
+            "time.day" => Self::Time(Time::Day),
+            "time.month" => Self::Time(Time::Month),
+            "time.month_short" => Self::Time(Time::MonthShort),
+            "time.month_number" => Self::Time(Time::MonthNumber),
+            "time.year" => Self::Time(Time::Year),
+            _ => Self::Metric(Metric::ALL.iter().copied().find(|m| m.key() == name)?),
+        })
+    }
+
+    /// The number behind a bar. Hours and minutes carry their fraction so that
+    /// the bar advances smoothly.
+    pub fn number(self, data: &Data) -> Option<f64> {
+        let c = &data.clock;
+        let with_fraction =
+            |whole: u16, sixtieths: u16| f64::from(whole) + f64::from(sixtieths) / 60.;
+        match self {
+            Self::Metric(m) => data.state.readings[m].number(),
+            Self::Name(_) => None,
+            Self::Time(time) => match time {
+                Time::Hour => Some(with_fraction(c.hour, c.minute)),
+                Time::Hour12 => Some(with_fraction(c.hour % 12, c.minute)),
+                Time::Minute => Some(with_fraction(c.minute, c.second)),
+                Time::Second => Some(c.second.into()),
+                Time::Day => Some(c.day.into()),
+                Time::MonthNumber => Some(c.month.into()),
+                Time::Year => Some(c.year.into()),
+                Time::AmPm
+                | Time::Weekday
+                | Time::WeekdayShort
+                | Time::Month
+                | Time::MonthShort => None,
+            },
+        }
+    }
+
+    /// Natural scale: minimum and maximum.
+    pub fn range(self) -> Option<(f64, f64)> {
+        match self {
+            Self::Metric(m) => match m.kind() {
+                Kind::Percent | Kind::Bytes | Kind::Celsius => Some((0., 100.)),
+                _ => None,
+            },
+            Self::Time(Time::Second | Time::Minute) => Some((0., 60.)),
+            Self::Time(Time::Hour) => Some((0., 24.)),
+            Self::Time(Time::Hour12) => Some((0., 12.)),
+            _ => None,
+        }
+    }
+
+    /// Value, unit and remark, like `view::text`.
+    fn text(self, data: &Data) -> (String, String, String) {
+        let value = match self {
+            Self::Metric(m) => {
+                return view::text(m, &data.state.readings[m], data.settings.fahrenheit);
+            }
+            Self::Name(section) => match data.state.name(section) {
+                "" => MISSING.into(),
+                name => name.into(),
+            },
+            Self::Time(time) => time.text(&data.clock),
+        };
+        (value, String::new(), String::new())
+    }
+}
+
+impl Time {
+    fn text(self, c: &Clock) -> String {
+        let weekday = WEEKDAYS[usize::from(c.weekday)];
+        let month = MONTHS[usize::from(c.month) - 1];
+        // By characters: "mié" and "sáb" are longer in bytes.
+        let short = |name: &str| name.chars().take(3).collect();
+        match self {
+            Self::Hour => format!("{:02}", c.hour),
+            Self::Hour12 => match c.hour % 12 {
+                0 => "12".into(),
+                hour => hour.to_string(),
+            },
+            Self::Minute => format!("{:02}", c.minute),
+            Self::Second => format!("{:02}", c.second),
+            Self::AmPm => if c.hour < 12 { "AM" } else { "PM" }.into(),
+            Self::Weekday => weekday.into(),
+            Self::WeekdayShort => short(weekday),
+            Self::Day => c.day.to_string(),
+            Self::Month => month.into(),
+            Self::MonthShort => short(month),
+            Self::MonthNumber => c.month.to_string(),
+            Self::Year => c.year.to_string(),
+        }
+    }
 }
 
 /// The local time.
@@ -79,4 +213,375 @@ pub struct Template(Vec<Part>);
 #[derive(Clone, Debug, PartialEq)]
 enum Part {
     Text(String),
+    Value { key: Key, format: Format },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Format {
+    /// Value and unit.
+    Full,
+    Value,
+    Unit,
+    Detail,
+    Upper,
+    Title,
+    /// Text before the tab of a line, from 0.
+    Left(usize),
+    /// Text after the tab of a line, from 0.
+    Right(usize),
+}
+
+impl Format {
+    fn parse(name: &str) -> Option<Self> {
+        let line = |digits: &str| match digits.as_bytes() {
+            [digit @ b'1'..=b'9'] => Some(usize::from(digit - b'1')),
+            _ => None,
+        };
+        Some(match name {
+            "value" => Self::Value,
+            "unit" => Self::Unit,
+            "detail" => Self::Detail,
+            "upper" => Self::Upper,
+            "title" => Self::Title,
+            _ => {
+                if let Some(digits) = name.strip_prefix("left") {
+                    Self::Left(line(digits)?)
+                } else {
+                    Self::Right(line(name.strip_prefix("right")?)?)
+                }
+            }
+        })
+    }
+
+    fn apply(self, (value, unit, detail): (String, String, String)) -> String {
+        match self {
+            Self::Value => return value,
+            Self::Unit => return unit,
+            Self::Detail => return detail,
+            _ => {}
+        }
+        let full = if unit.is_empty() {
+            value
+        } else {
+            format!("{value} {unit}")
+        };
+        let cells = |line: usize| {
+            let line = full.lines().nth(line).unwrap_or("");
+            line.split_once('\t').unwrap_or((line, ""))
+        };
+        match self {
+            Self::Upper => full.to_uppercase(),
+            Self::Title => {
+                let mut rest = full.chars();
+                rest.next()
+                    .map(|first| first.to_uppercase().chain(rest).collect())
+                    .unwrap_or_default()
+            }
+            Self::Left(line) => cells(line).0.into(),
+            Self::Right(line) => cells(line).1.into(),
+            _ => full,
+        }
+    }
+}
+
+impl Part {
+    /// Parses what goes between braces.
+    fn parse(inside: &str) -> Result<Self, String> {
+        let (name, format) = match inside.split_once(':') {
+            Some((name, format)) => (name.trim(), Some(format.trim())),
+            None => (inside.trim(), None),
+        };
+        let key = Key::parse(name).ok_or_else(|| format!("dato desconocido `{name}`"))?;
+        let format = match format {
+            Some(format) => Format::parse(format)
+                .ok_or_else(|| format!("formato desconocido `{format}` en `{}`", inside.trim()))?,
+            None => Format::Full,
+        };
+        Ok(Self::Value { key, format })
+    }
+}
+
+impl Template {
+    /// Errors are in Spanish and leave the location to the caller.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut parts = Vec::new();
+        let mut literal = String::new();
+        let mut rest = text;
+        while let Some(at) = rest.find(['{', '}']) {
+            literal.push_str(&rest[..at]);
+            rest = &rest[at..];
+            if let Some(after) = rest.strip_prefix("{{") {
+                literal.push('{');
+                rest = after;
+            } else if let Some(after) = rest.strip_prefix("}}") {
+                literal.push('}');
+                rest = after;
+            } else if let Some(after) = rest.strip_prefix('{') {
+                let (inside, after) = after
+                    .split_once('}')
+                    // Another opening brace means that this one was left open.
+                    .filter(|(inside, _)| !inside.contains('{'))
+                    .ok_or("falta cerrar una llave")?;
+                if !literal.is_empty() {
+                    parts.push(Part::Text(std::mem::take(&mut literal)));
+                }
+                parts.push(Part::parse(inside)?);
+                rest = after;
+            } else {
+                return Err("llave de cierre sin abrir".into());
+            }
+        }
+        literal.push_str(rest);
+        if !literal.is_empty() {
+            parts.push(Part::Text(literal));
+        }
+        Ok(Self(parts))
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = Key> + '_ {
+        self.0.iter().filter_map(|part| match part {
+            Part::Text(_) => None,
+            Part::Value { key, .. } => Some(*key),
+        })
+    }
+
+    pub fn render(&self, data: &Data) -> String {
+        self.0
+            .iter()
+            .map(|part| match part {
+                Part::Text(text) => text.clone(),
+                Part::Value { key, format } => format.apply(key.text(data)),
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metrics::Reading;
+
+    const GIB: f64 = 1024. * 1024. * 1024.;
+
+    /// Tuesday.
+    const CLOCK: Clock = Clock {
+        year: 2026,
+        month: 12,
+        day: 15,
+        weekday: 2,
+        hour: 14,
+        minute: 5,
+        second: 9,
+        millisecond: 0,
+    };
+
+    fn with_data<T>(state: &State, clock: Clock, run: impl FnOnce(&Data) -> T) -> T {
+        run(&Data {
+            state,
+            settings: &Settings::default(),
+            clock,
+            now: Instant::now(),
+        })
+    }
+
+    fn render(state: &State, text: &str) -> String {
+        let template = Template::parse(text).unwrap();
+        with_data(state, CLOCK, |data| template.render(data))
+    }
+
+    fn render_at(clock: Clock, text: &str) -> String {
+        let template = Template::parse(text).unwrap();
+        with_data(&State::new(), clock, |data| template.render(data))
+    }
+
+    fn number(key: &str, clock: Clock) -> Option<f64> {
+        let key = Key::parse(key).unwrap();
+        with_data(&State::new(), clock, |data| key.number(data))
+    }
+
+    fn close(value: Option<f64>, expected: f64) -> bool {
+        value.is_some_and(|v| (v - expected).abs() < 1e-9)
+    }
+
+    #[test]
+    fn metrics_show_value_unit_and_detail() {
+        let mut state = State::new();
+        state.readings[Metric::CpuLoad] = Reading::Value(12.4);
+        state.readings[Metric::Ram] = Reading::Used {
+            used: 8. * GIB,
+            total: 16. * GIB,
+        };
+        assert_eq!(render(&state, "{cpu.load}"), "12 %");
+        assert_eq!(render(&state, "{cpu.load:value}"), "12");
+        assert_eq!(render(&state, "{cpu.load:unit}"), "%");
+        assert_eq!(render(&state, "CPU: { cpu.load : value }!"), "CPU: 12!");
+        assert_eq!(render(&state, "{memory.ram}"), "8,0 / 16,0 GB");
+        assert_eq!(render(&state, "{memory.ram:detail}"), "50 %");
+    }
+
+    #[test]
+    fn missing_data_is_shown_only_where_the_value_goes() {
+        let state = State::new();
+        assert_eq!(render(&state, "{cpu.load}"), "N/D");
+        assert_eq!(render(&state, "{cpu.load:value}"), "N/D");
+        assert_eq!(render(&state, "{cpu.load:unit}"), "");
+        assert_eq!(render(&state, "{cpu.load:detail}"), "");
+        assert_eq!(render(&state, "{system.top_cpu:left1}"), "N/D");
+        assert_eq!(render(&state, "{system.top_cpu:left2}"), "");
+        assert_eq!(render(&state, "{system.top_cpu:right1}"), "");
+    }
+
+    #[test]
+    fn hardware_names_are_shown_when_known() {
+        let mut state = State::new();
+        state.names = vec![
+            (Section::Cpu, "Intel Core i3-10100".into()),
+            (Section::Igpu, String::new()),
+        ];
+        assert_eq!(render(&state, "{cpu.name}"), "Intel Core i3-10100");
+        assert_eq!(render(&state, "{cpu.name:unit}{cpu.name:detail}"), "");
+        assert_eq!(render(&state, "{dgpu.name} {igpu.name}"), "N/D N/D");
+    }
+
+    #[test]
+    fn time_is_written_in_spanish() {
+        for (text, expected) in [
+            (
+                "{time.weekday:title} {time.day} de {time.month}",
+                "Martes 15 de diciembre",
+            ),
+            ("{time.hour}:{time.minute}:{time.second}", "14:05:09"),
+            ("{time.hour12} {time.ampm}", "2 PM"),
+            ("{time.month_short:upper}", "DIC"),
+            ("{time.month_number}/{time.year}", "12/2026"),
+            ("{time.day:unit}{time.day:detail}", ""),
+        ] {
+            assert_eq!(render_at(CLOCK, text), expected);
+        }
+        let midnight = Clock { hour: 0, ..CLOCK };
+        assert_eq!(render_at(midnight, "{time.hour12} {time.ampm}"), "12 AM");
+        let noon = Clock { hour: 12, ..CLOCK };
+        assert_eq!(render_at(noon, "{time.hour12} {time.ampm}"), "12 PM");
+    }
+
+    #[test]
+    fn short_names_and_capitals_respect_accents() {
+        let short = "{time.weekday_short} {time.month_short}";
+        let wednesday = Clock {
+            weekday: 3,
+            month: 1,
+            ..CLOCK
+        };
+        assert_eq!(render_at(wednesday, short), "mié ene");
+        let saturday = Clock {
+            weekday: 6,
+            month: 9,
+            ..CLOCK
+        };
+        assert_eq!(render_at(saturday, short), "sáb sep");
+        assert_eq!(render_at(saturday, "{time.weekday:upper}"), "SÁBADO");
+        let title = Format::Title.apply(("ñandú".into(), String::new(), String::new()));
+        assert_eq!(title, "Ñandú");
+    }
+
+    #[test]
+    fn cells_come_from_lines_split_at_the_first_tab() {
+        let mut state = State::new();
+        state.readings[Metric::TopCpu] = Reading::Text("chrome\t12 %\ncode\t3 %".into());
+        assert_eq!(
+            render(&state, "{system.top_cpu:left2}={system.top_cpu:right2}"),
+            "code=3 %"
+        );
+        assert_eq!(render(&state, "{system.top_cpu:left3}"), "");
+        assert_eq!(render(&state, "{system.top_cpu:right3}"), "");
+        state.readings[Metric::TopCpu] = Reading::Text("a\tb\tc".into());
+        assert_eq!(render(&state, "{system.top_cpu:right1}"), "b\tc");
+    }
+
+    #[test]
+    fn doubled_braces_are_literal() {
+        let mut state = State::new();
+        state.readings[Metric::CpuLoad] = Reading::Value(12.4);
+        assert_eq!(render(&state, "{{{cpu.load}}}"), "{12 %}");
+        assert_eq!(render(&state, "{{cpu.load}}"), "{cpu.load}");
+        assert_eq!(render(&state, ""), "");
+    }
+
+    #[test]
+    fn errors_explain_what_is_wrong() {
+        for (text, expected) in [
+            ("{cpu.lod}", "dato desconocido `cpu.lod`"),
+            ("{time.name}", "dato desconocido `time.name`"),
+            ("{memory.name}", "dato desconocido `memory.name`"),
+            ("{}", "dato desconocido ``"),
+            ("{cpu.load:x}", "formato desconocido `x` en `cpu.load:x`"),
+            (
+                "{cpu.load:left0}",
+                "formato desconocido `left0` en `cpu.load:left0`",
+            ),
+            (
+                "{cpu.load:right10}",
+                "formato desconocido `right10` en `cpu.load:right10`",
+            ),
+            ("{cpu.load", "falta cerrar una llave"),
+            ("{cpu.load {cpu.temp}", "falta cerrar una llave"),
+            ("a } b", "llave de cierre sin abrir"),
+        ] {
+            assert_eq!(Template::parse(text), Err(expected.into()), "{text}");
+        }
+    }
+
+    #[test]
+    fn keys_lists_the_data_in_order() {
+        let template = Template::parse("{cpu.load} a las {time.hour:value}").unwrap();
+        assert_eq!(
+            template.keys().collect::<Vec<_>>(),
+            [Key::Metric(Metric::CpuLoad), Key::Time(Time::Hour)]
+        );
+    }
+
+    #[test]
+    fn every_metric_key_is_recognised() {
+        for &m in Metric::ALL {
+            assert_eq!(Key::parse(m.key()), Some(Key::Metric(m)));
+        }
+    }
+
+    #[test]
+    fn only_some_data_has_a_natural_scale() {
+        let range = |key| Key::parse(key).unwrap().range();
+        assert_eq!(range("cpu.load"), Some((0., 100.)));
+        assert_eq!(range("memory.ram"), Some((0., 100.)));
+        assert_eq!(range("cpu.temp"), Some((0., 100.)));
+        assert_eq!(range("time.hour"), Some((0., 24.)));
+        assert_eq!(range("time.hour12"), Some((0., 12.)));
+        assert_eq!(range("time.minute"), Some((0., 60.)));
+        assert_eq!(range("net.down"), None);
+        assert_eq!(range("time.day"), None);
+        assert_eq!(range("cpu.name"), None);
+    }
+
+    #[test]
+    fn numbers_carry_the_fraction_and_texts_have_none() {
+        assert!(close(number("time.hour", CLOCK), 14. + 5. / 60.));
+        assert!(close(number("time.hour12", CLOCK), 2. + 5. / 60.));
+        assert!(close(number("time.minute", CLOCK), 5. + 9. / 60.));
+        assert_eq!(number("time.second", CLOCK), Some(9.));
+        assert_eq!(number("time.year", CLOCK), Some(2026.));
+        for key in [
+            "time.weekday",
+            "time.month",
+            "time.ampm",
+            "cpu.name",
+            "cpu.load",
+        ] {
+            assert_eq!(number(key, CLOCK), None, "{key}");
+        }
+        let mut state = State::new();
+        state.readings[Metric::CpuLoad] = Reading::Value(12.4);
+        let load = with_data(&state, CLOCK, |data| {
+            Key::Metric(Metric::CpuLoad).number(data)
+        });
+        assert_eq!(load, Some(12.4));
+    }
 }
