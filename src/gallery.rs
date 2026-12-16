@@ -1,14 +1,76 @@
 //! The Widgets section of the settings: what it shows and what it changes.
 use crate::{
-    VarView, WidgetView,
+    SkinView, VarView, WidgetView,
     settings::{Layer, MAX_WIDGETS, OPACITY, SCALE, Widget},
-    widgets::skin::{self, Skin, Var},
+    widgets::{
+        self,
+        paint::Painter,
+        shot,
+        skin::{self, Skin, Var},
+    },
 };
 use slint::{Color, Model, VecModel};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{collections::BTreeMap, path::Path, rc::Rc};
 
 /// Longest text that a variable admits from the settings.
 const MAX_TEXT: usize = 200;
+
+/// Room for a preview in its card, in logical pixels.
+const PREVIEW: (f32, f32) = (212., 114.);
+
+/// Every installed skin with its preview for a screen of this scale. `open` is
+/// left at zero: see `count_open`.
+pub fn skins(root: &Path, dpi: f32) -> Vec<SkinView> {
+    let list = widgets::installed(root);
+    if list.is_empty() {
+        return Vec::new();
+    }
+    // Creating it is expensive, so the whole list shares one.
+    let mut painter = Painter::new().map_err(|e| e.to_string());
+    let view = |(folder, name): (String, String)| {
+        let drawn = match &mut painter {
+            Ok(painter) => {
+                shot::preview(painter, &root.join(&folder), PREVIEW, dpi).map_err(|e| e.to_string())
+            }
+            Err(e) => Err(e.clone()),
+        };
+        let view = SkinView {
+            folder: folder.into(),
+            name: name.into(),
+            ..Default::default()
+        };
+        match drawn {
+            Ok((skin, preview)) => SkinView {
+                credit: credit(&skin).into(),
+                description: skin.description.into(),
+                preview,
+                ..view
+            },
+            Err(error) => SkinView {
+                error: error.into(),
+                ..view
+            },
+        }
+    };
+    list.into_iter().map(view).collect()
+}
+
+fn credit(skin: &Skin) -> String {
+    let mut known = vec![skin.author.as_str(), skin.license.as_str()];
+    known.retain(|s| !s.is_empty());
+    known.join(" · ")
+}
+
+/// Updates how many widgets are open with each skin.
+pub fn count_open(skins: &VecModel<SkinView>, widgets: &[Widget]) {
+    for (i, mut row) in skins.iter().enumerate() {
+        let open = widgets.iter().filter(|w| row.folder == w.skin).count() as i32;
+        if row.open != open {
+            row.open = open;
+            skins.set_row_data(i, row);
+        }
+    }
+}
 
 /// Rows that are updated in place, so that a field keeps the focus while
 /// something else changes.
@@ -194,5 +256,48 @@ mod tests {
         rows.update([(&b, None, None)].into_iter());
         assert_eq!(model.row_count(), 1);
         assert_eq!(model.row_data(0).unwrap().opacity, 40);
+    }
+
+    #[test]
+    fn skins_have_a_preview_or_an_error() {
+        let root = tempfile::tempdir().unwrap();
+        let add = |folder: &str, text: &str| {
+            let dir = root.path().join(folder);
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("skin.toml"), text).unwrap();
+        };
+        assert!(skins(root.path(), 1.).is_empty());
+        add("rota", "[skin");
+        add(
+            "mio",
+            "[skin]\nformat = 1\nname = \"Mío\"\nauthor = \"Ana\"\nlicense = \"MIT\"\nsize = [50, 20]\n\
+             [[meter]]\ntype = \"text\"\ntext = \"Hola\"\n",
+        );
+        let list = skins(root.path(), 2.);
+        assert_eq!(list.len(), 2);
+        let (good, broken) = (&list[0], &list[1]);
+        assert_eq!((good.folder.as_str(), good.name.as_str()), ("mio", "Mío"));
+        assert_eq!(
+            (good.credit.as_str(), good.error.as_str()),
+            ("Ana · MIT", "")
+        );
+        assert_eq!(good.preview.size().width, 100);
+        assert_eq!(broken.name, "rota");
+        assert!(broken.error.contains("skin.toml"), "{}", broken.error);
+        assert_eq!(broken.preview.size().width, 0);
+    }
+
+    #[test]
+    fn open_counts_follow_the_widgets() {
+        let skin = |folder: &str| SkinView {
+            folder: folder.into(),
+            ..Default::default()
+        };
+        let model = VecModel::from(vec![skin("a"), skin("b")]);
+        let counts = || model.iter().map(|s| s.open).collect::<Vec<_>>();
+        count_open(&model, &[Widget::new("a"), Widget::new("a")]);
+        assert_eq!(counts(), [2, 0]);
+        count_open(&model, &[Widget::new("b")]);
+        assert_eq!(counts(), [0, 1]);
     }
 }

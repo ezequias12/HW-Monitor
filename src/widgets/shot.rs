@@ -10,6 +10,7 @@ use crate::{
     settings::Settings,
     state::State,
 };
+use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -20,7 +21,7 @@ type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// Fails with the reason when the skin is not valid.
 pub fn check(dir: &Path) -> Outcome<String> {
-    let (skin, _, _) = render(dir, 1.)?;
+    let (skin, _, _) = render(&mut Painter::new()?, dir, |_| 1.)?;
     Ok(format!(
         "{}: correcta, {} elementos, {} × {}",
         skin.name,
@@ -32,7 +33,7 @@ pub fn check(dir: &Path) -> Outcome<String> {
 
 /// Draws the skin with sample data on a transparent PNG.
 pub fn shot(dir: &Path, output: &Path, scale: f32) -> Outcome<()> {
-    let (_, (w, h), pixels) = render(dir, scale)?;
+    let (_, (w, h), pixels) = render(&mut Painter::new()?, dir, |_| scale)?;
     image::save_buffer_with_format(
         output,
         &pixels,
@@ -44,9 +45,29 @@ pub fn shot(dir: &Path, output: &Path, scale: f32) -> Outcome<()> {
     Ok(())
 }
 
-/// The skin, the size in pixels and the pixels as straight RGBA.
-fn render(dir: &Path, scale: f32) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
+/// The skin drawn with sample data, at its size or smaller to fit in `limit`,
+/// which is in logical pixels. The image has one pixel per screen pixel at `dpi`.
+pub fn preview(
+    painter: &mut Painter,
+    dir: &Path,
+    limit: (f32, f32),
+    dpi: f32,
+) -> Outcome<(Skin, slint::Image)> {
+    let fit = |[w, h]: [f32; 2]| dpi * (limit.0 / w).min(limit.1 / h).min(1.);
+    let (skin, (w, h), pixels) = render(painter, dir, fit)?;
+    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&pixels, w as u32, h as u32);
+    Ok((skin, slint::Image::from_rgba8(buffer)))
+}
+
+/// The skin, the size in pixels and the pixels as straight RGBA. `scale` is
+/// decided from the size of the skin.
+fn render(
+    painter: &mut Painter,
+    dir: &Path,
+    scale: impl Fn([f32; 2]) -> f32,
+) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
     let skin = Skin::load(dir, &BTreeMap::new())?;
+    let scale = scale(skin.size);
     let state = sample();
     let figures = scene::build(
         &skin,
@@ -58,7 +79,8 @@ fn render(dir: &Path, scale: f32) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
         },
     );
     let size = skin.size.map(|v| (v * scale).ceil() as i32).into();
-    let mut painter = Painter::new()?;
+    // Otherwise a broken image of another skin would count as one of this.
+    painter.forget();
     let mut surface = painter.surface(size)?;
     painter.draw(&mut surface, scale, &figures, &skin.fonts)?;
     if let Some(file) = painter.broken() {
@@ -150,6 +172,7 @@ mod tests {
     #[test]
     fn bundled_skins_are_valid() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("skins");
+        let mut painter = Painter::new().unwrap();
         let mut count = 0;
         for entry in std::fs::read_dir(root).unwrap() {
             let dir = entry.unwrap().path();
@@ -158,7 +181,7 @@ mod tests {
                 continue;
             }
             check(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-            let (skin, size, pixels) = render(&dir, 1.5).unwrap();
+            let (skin, size, pixels) = render(&mut painter, &dir, |_| 1.5).unwrap();
             assert_eq!(size.0, (skin.size[0] * 1.5).ceil() as i32);
             assert!(pixels.chunks(4).any(|p| p[3] > 0), "{}", dir.display());
             count += 1;
@@ -178,5 +201,21 @@ mod tests {
         let error = check(dir.path()).unwrap_err().to_string();
         assert!(error.contains("a.png"), "{error}");
         assert!(check(&dir.path().join("otra")).is_err());
+    }
+
+    #[test]
+    fn previews_shrink_to_the_limit_but_never_grow() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut painter = Painter::new().unwrap();
+        let mut size = |skin: &str| {
+            let text = format!(
+                "[skin]\nformat = 1\nname = \"x\"\nsize = {skin}\n[[meter]]\ntype = \"text\"\ntext = \"x\"\n"
+            );
+            std::fs::write(dir.path().join("skin.toml"), text).unwrap();
+            let (_, image) = preview(&mut painter, dir.path(), (150., 130.), 1.5).unwrap();
+            (image.size().width, image.size().height)
+        };
+        assert_eq!(size("[300, 100]"), (225, 75));
+        assert_eq!(size("[50, 20]"), (75, 30));
     }
 }

@@ -49,6 +49,8 @@ export component Hit inherits FocusScope {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
+        // Already on the press, so that a field stores its text before the click.
+        pointer-event(e) => { if e.kind == PointerEventKind.down { root.focus(); } }
         clicked => { root.focus(); root.clicked(); }
     }
 }
@@ -69,9 +71,12 @@ export component Button inherits Rectangle {
         width: 15px; height: 15px; source: root.icon;
         colorize: hit.hovered ? Theme.text : Theme.muted;
     }
-    if root.title != "": Label {
-        width: parent.width; horizontal-alignment: center;
+    // Not a `Label`: that one can only be hidden from screen readers in its own
+    // definition, and the button already says its name.
+    if root.title != "": Text {
+        width: parent.width; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         text: root.title; font-size: 12px; color: root.selected ? Theme.base : Theme.text;
+        accessible-role: none;
     }
     hit := Hit { accessible-label: root.hint; }
 }
@@ -92,6 +97,70 @@ export component Check inherits Rectangle {
         accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.checked;
         accessible-label: root.hint;
         clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// Edits a copy of `value`. It is stored with Enter or when the focus leaves, and
+// then the field shows what `value` has become: the old one if it was rejected.
+export component Field inherits Rectangle {
+    in-out property <string> value;
+    in property <string> placeholder;
+    in property <string> hint;
+    out property <string> text: input.text;
+    callback edited(string);
+    public function clear() {
+        root.value = "";
+        input.text = "";
+    }
+    function commit() {
+        if input.text != root.value { root.edited(input.text); }
+        input.text = root.value;
+    }
+    // Typing breaks a binding on `text`, so it is always assigned.
+    init => { input.text = root.value; }
+    changed value => { input.text = root.value; }
+    height: 26px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.text : Theme.line;
+    background: Theme.base;
+    // Takes the focus after Escape: the next one belongs to the window.
+    rest := FocusScope { focus-on-click: false; focus-on-tab-navigation: false; }
+    Rectangle {
+        x: 8px; width: parent.width - 16px; clip: true;
+        if input.text == "": Text {
+            width: parent.width; vertical-alignment: center; overflow: elide;
+            text: root.placeholder; color: Theme.muted; font-size: 12px;
+            accessible-role: none;
+        }
+        input := TextInput {
+            property <length> shift;
+            x: min(0px, max(parent.width - self.width, self.shift));
+            width: max(parent.width, self.preferred-width + self.text-cursor-width);
+            height: parent.height;
+            vertical-alignment: center; single-line: true;
+            color: Theme.text; font-size: 12px;
+            accessible-label: root.hint;
+            accessible-placeholder-text: root.placeholder;
+            cursor-position-changed(at) => {
+                if at.x + self.shift < 0px {
+                    self.shift = -at.x;
+                } else if at.x + self.shift > parent.width - self.text-cursor-width {
+                    self.shift = parent.width - at.x - self.text-cursor-width;
+                }
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    self.text = root.value;
+                    rest.focus();
+                    return accept;
+                }
+                return reject;
+            }
+            accepted => { root.commit(); }
+            // Without the focus, the text comes from an accessibility tool.
+            edited => { if !self.has-focus { root.commit(); } }
+            changed has-focus => { if !self.has-focus { root.commit(); } }
+        }
     }
 }
 

@@ -33,6 +33,8 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
     windows_resources().expect("Windows resources");
     let config = slint_build::CompilerConfiguration::new()
+        // The tests look for elements by their label.
+        .with_debug_info(env::var("PROFILE").as_deref() == Ok("debug"))
         .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles);
     slint_build::compile_with_config("ui/app.slint", config).expect("Slint interface");
 }

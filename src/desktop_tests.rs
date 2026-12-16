@@ -98,6 +98,119 @@ fn skins_open_and_close_from_the_menu() {
     APP.set(None);
 }
 
+/// A skin with a text and a colour to change.
+fn add_skin(dir: &tempfile::TempDir, folder: &str) {
+    let skin = dir.path().join("skins").join(folder);
+    std::fs::create_dir_all(&skin).unwrap();
+    std::fs::write(
+        skin.join("skin.toml"),
+        "[skin]\nformat = 1\nname = \"Mío\"\nsize = [50, 20]\n\
+         [vars]\nfrase = \"Hola\"\ntono = \"#ffffff\"\n\
+         [[meter]]\ntype = \"text\"\ntext = \"{net.down}\"\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn skins_are_only_loaded_while_their_section_is_open() {
+    let (dir, ui, _rx) = init();
+    add_skin(&dir, "mio");
+    let opens = || ui.get_skins().iter().map(|s| s.open).collect::<Vec<_>>();
+    assert!(opens().is_empty());
+    on_ui(|app| app.action("widgets"));
+    assert!(ui.get_settings_open() && ui.get_widgets_open());
+    assert_eq!(opens(), [0]);
+    ui.invoke_skin("open".into(), "mio".into());
+    ui.invoke_skin("open".into(), "mio".into());
+    assert_eq!(opens(), [2]);
+    ui.invoke_widget(0, "close".into(), 0);
+    assert_eq!(opens(), [1]);
+    on_ui(|app| app.action("widgets-closed"));
+    assert!(opens().is_empty());
+    // From the tray, with the panel closed.
+    on_ui(|app| {
+        app.action("close");
+        app.action("widgets");
+        assert_eq!(app.panel.as_ref().unwrap().skins.row_count(), 1);
+    });
+    APP.set(None);
+}
+
+#[test]
+fn fields_store_their_text_before_the_next_click_acts() {
+    use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+    let (dir, ui, _rx) = init();
+    add_skin(&dir, "mio");
+    ui.window().set_size(PhysicalSize::new(900, 1600));
+    on_ui(|app| app.action("widgets"));
+    ui.invoke_skin("open".into(), "mio".into());
+    ui.invoke_skin("open".into(), "mio".into());
+    let find = |label: &str| {
+        mock_elapsed_time(Duration::from_millis(10));
+        let mut found = ElementHandle::find_by_accessible_label(&ui, label);
+        found.next().unwrap_or_else(|| panic!("{label}"))
+    };
+    let click = |label: &str| {
+        find(label).mock_single_click(PointerEventButton::Left);
+        mock_elapsed_time(Duration::from_millis(10));
+    };
+    let key = |text: slint::SharedString| {
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        window.dispatch_event(WindowEvent::KeyReleased { text });
+        mock_elapsed_time(Duration::from_millis(10));
+    };
+    let shown = |label: &str| find(label).accessible_value().unwrap();
+    let saved = |row: usize, name: &str| {
+        let settings = Settings::load(&dir.path().join("config.json")).unwrap();
+        settings.widgets[row].vars.get(name).cloned()
+    };
+    click("Mío 2: mostrar opciones");
+    let (text, color) = ("Mío 2: frase", "Mío 2: tono");
+    click(text);
+    key("X".into());
+    assert_eq!(saved(1, "frase"), None);
+    key(Key::Return.into());
+    let first = saved(1, "frase").unwrap();
+    assert!(first.contains('X'), "{first}");
+
+    // An invalid colour goes back, and a preset wins over half-written text.
+    click(color);
+    key("z".into());
+    key(Key::Return.into());
+    assert_eq!(shown(color), "#ffffff");
+    key("z".into());
+    click("Mío 2: tono: verde");
+    assert_eq!(shown(color), "#3ecf8e");
+    assert_eq!(saved(1, "tono").unwrap(), "#3ecf8e");
+
+    // Closing the widget above moves this one up, with its text.
+    click(text);
+    key("Y".into());
+    click("Mío 1: cerrar");
+    let second = saved(0, "frase").unwrap();
+    assert!(second.contains('Y'), "{second}");
+    assert_eq!(shown("Mío 1: frase"), second.as_str());
+
+    // Neither does it come back after a reset.
+    click("Mío 1: frase");
+    key("Z".into());
+    click("Mío 1: restablecer los valores del skin");
+    assert_eq!((saved(0, "frase"), saved(0, "tono")), (None, None));
+
+    // Escape first leaves the field and then the settings.
+    click("Mío 1: frase");
+    key("W".into());
+    key(Key::Escape.into());
+    assert_eq!(shown("Mío 1: frase"), "Hola");
+    assert!(ui.get_settings_open());
+    key(Key::Escape.into());
+    assert!(!ui.get_settings_open() && !ui.get_widgets_open());
+    assert_eq!(saved(0, "frase"), None);
+    APP.set(None);
+}
+
 #[test]
 fn missing_intel_gpu_is_announced() {
     let (_dir, ui, _rx) = init();

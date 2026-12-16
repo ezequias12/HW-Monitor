@@ -1,0 +1,378 @@
+import { Theme, Label, Note, Button, Field, ScrollPane } from "common.slint";
+import { Block, Row, Stepper, Switch } from "settings.slint";
+import { SkinView, VarView, WidgetView } from "types.slint";
+
+component SkinCard inherits Rectangle {
+    in property <SkinView> skin;
+    callback action(string);
+    // The folder tells apart two skins with the same name.
+    private property <string> who: skin.name == skin.folder ? skin.name : skin.name + " (" + skin.folder + ")";
+    height: 226px;
+    border-width: 1px; border-color: Theme.line;
+    Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: 130px;
+        background: Theme.raised; clip: true;
+        if root.skin.error == "": Image {
+            width: root.skin.preview.width * 1phx; height: root.skin.preview.height * 1phx;
+            source: root.skin.preview; accessible-role: none;
+        }
+        if root.skin.error != "": Label {
+            x: 12px; y: 8px; width: parent.width - 24px; height: parent.height - 16px;
+            text: root.skin.error; color: Theme.danger; font-size: 11px;
+            wrap: word-wrap; horizontal-alignment: center;
+        }
+    }
+    Label {
+        x: 12px; y: 140px; height: 18px; width: parent.width - 24px - (count.visible ? count.width + 8px : 0px);
+        text: root.skin.name; font-weight: 600;
+    }
+    count := Note {
+        visible: root.skin.open > 0;
+        x: parent.width - self.width - 12px; y: 140px; height: 18px; width: self.preferred-width;
+        text: root.skin.open + (root.skin.open == 1 ? " abierto" : " abiertos"); font-size: 11px;
+    }
+    Note {
+        x: 12px; y: 159px; height: 16px; width: parent.width - 24px; font-size: 11px;
+        text: root.skin.description != "" ? root.skin.description : root.skin.credit;
+    }
+    HorizontalLayout {
+        x: 12px; y: 186px; width: self.preferred-width; height: 28px; spacing: 6px;
+        if root.skin.error == "": Button {
+            width: 76px; title: "Abrir"; hint: "Abrir " + root.who;
+            clicked => { root.action("open"); }
+        }
+        Button {
+            width: 76px; title: "Carpeta"; hint: "Carpeta de " + root.who;
+            clicked => { root.action("folder"); }
+        }
+    }
+}
+
+component Layers inherits Rectangle {
+    in property <int> layer;
+    in property <string> who;
+    callback picked(int);
+    width: 339px; height: 26px;
+    for option[i] in [
+        { title: "Escritorio", x: 0px, width: 88px },
+        { title: "Al fondo", x: 87px, width: 74px },
+        { title: "Normal", x: 160px, width: 60px },
+        { title: "Siempre encima", x: 219px, width: 120px },
+    ]: Button {
+        x: option.x; width: option.width; height: 26px; title: option.title;
+        hint: root.who + ": capa: " + option.title;
+        selected: root.layer == i; clicked => { root.picked(i); }
+    }
+}
+
+component Presets inherits Rectangle {
+    in property <string> who;
+    callback picked(string);
+    width: 172px; height: 26px;
+    for preset[i] in [
+        { name: "blanco", value: "#ededed", color: #ededed },
+        { name: "gris", value: "#a1a1a1", color: #a1a1a1 },
+        { name: "verde", value: "#3ecf8e", color: #3ecf8e },
+        { name: "ámbar", value: "#f5a524", color: #f5a524 },
+        { name: "rojo", value: "#ff6369", color: #ff6369 },
+        { name: "celeste", value: "#52a8ff", color: #52a8ff },
+        { name: "violeta", value: "#bf7af0", color: #bf7af0 },
+        { name: "rosa", value: "#f75f8f", color: #f75f8f },
+    ]: Rectangle {
+        x: i * 22px; width: 18px; height: 18px;
+        // The colour leaves the border of the button in sight, for the focus.
+        Button {
+            width: 18px; height: 18px; hint: root.who + ": " + preset.name;
+            clicked => { root.picked(preset.value); }
+        }
+        Rectangle { width: 14px; height: 14px; background: preset.color; }
+    }
+}
+
+component Variable inherits VerticalLayout {
+    in property <VarView> item;
+    in property <string> who;
+    in property <bool> wide;
+    callback edited(string);
+    callback picked(string);
+    private property <string> hint: who + ": " + item.label;
+    Row {
+        title: root.item.label;
+        if root.item.is-color && root.wide: Presets {
+            x: field.x - 44px - self.width; who: root.hint; picked(v) => { root.picked(v); }
+        }
+        if root.item.is-color: Rectangle {
+            x: field.x - 32px; width: 26px; height: 26px;
+            border-width: 1px; border-color: Theme.line; background: root.item.swatch;
+        }
+        field := Field {
+            x: parent.width - self.width - 12px;
+            width: root.item.is-color ? 110px : min(326px, parent.width * 0.45 - 12px);
+            value: root.item.value; hint: root.hint;
+            edited(text) => { root.edited(text); }
+        }
+    }
+    if root.item.is-color && !root.wide: Rectangle {
+        height: 34px;
+        Presets { x: parent.width - self.width - 12px; y: 0; who: root.hint; picked(v) => { root.picked(v); } }
+    }
+}
+
+component OpenWidget inherits VerticalLayout {
+    in property <WidgetView> item;
+    in property <int> index;
+    in property <bool> expanded;
+    in property <bool> wide;
+    callback expand;
+    callback option(string, int);
+    callback variable(string, string);
+    // Like the previous two, for what must wait until a field that loses the
+    // focus has stored its text.
+    callback option-later(string);
+    callback variable-later(string, string);
+    private property <string> who: item.title + " " + (index + 1);
+    Rectangle {
+        height: root.wide ? 44px : 80px;
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        VerticalLayout {
+            x: 14px; y: 4px; height: 36px; alignment: center;
+            width: parent.width - 26px - (root.wide ? buttons.width + 12px : 0px);
+            Label { text: root.who; }
+            Note {
+                font-size: 11px;
+                text: (root.item.layer == 0 ? "Escritorio" : root.item.layer == 1 ? "Al fondo" : root.item.layer == 2 ? "Normal" : "Siempre encima")
+                    + (root.item.locked ? " · bloqueado" : "");
+            }
+        }
+        buttons := HorizontalLayout {
+            x: root.wide ? parent.width - self.width - 12px : 14px; y: root.wide ? 8px : 42px;
+            width: self.preferred-width; height: 28px; spacing: 6px;
+            Button {
+                width: 80px; title: "Opciones"; selected: root.expanded;
+                hint: root.who + (root.expanded ? ": ocultar opciones" : ": mostrar opciones");
+                clicked => { root.expand(); }
+            }
+            Button { width: 80px; title: "Duplicar"; hint: root.who + ": duplicar"; clicked => { root.option-later("copy"); } }
+            Button { width: 66px; title: "Cerrar"; hint: root.who + ": cerrar"; clicked => { root.option-later("close"); } }
+        }
+    }
+    if root.item.error != "": VerticalLayout {
+        padding-left: 14px; padding-right: 14px; padding-bottom: 10px;
+        Label { text: root.item.error; color: Theme.warn; font-size: 11px; wrap: word-wrap; }
+    }
+    if root.expanded: Rectangle {
+        Rectangle { x: 1px; width: parent.width - 2px; background: Theme.raised; }
+        VerticalLayout {
+            Row {
+                title: "Capa";
+                if root.wide: Layers {
+                    x: parent.width - self.width - 12px; layer: root.item.layer; who: root.who;
+                    picked(i) => { root.option("layer", i); }
+                }
+            }
+            if !root.wide: Rectangle {
+                height: 34px;
+                Layers {
+                    x: 14px; y: 0; layer: root.item.layer; who: root.who;
+                    picked(i) => { root.option("layer", i); }
+                }
+            }
+            Row {
+                title: "Opacidad";
+                Stepper {
+                    x: parent.width - self.width - 12px; by: 10; value: root.item.opacity; unit: "%";
+                    hint: root.who + ": opacidad"; step(d) => { root.option("opacity", d); }
+                }
+            }
+            Row {
+                title: "Tamaño";
+                Stepper {
+                    x: parent.width - self.width - 12px; by: 10; value: root.item.scale; unit: "%";
+                    hint: root.who + ": tamaño"; step(d) => { root.option("scale", d); }
+                }
+            }
+            Switch {
+                title: "Bloquear posición"; hint: root.who + ": bloquear posición";
+                checked: root.item.locked; toggled(v) => { root.option("locked", v ? 1 : 0); }
+            }
+            Switch {
+                title: "Dejar pasar los clics"; note: "Para volver a moverlo, desactivalo acá";
+                hint: root.who + ": dejar pasar los clics";
+                checked: root.item.click-through; toggled(v) => { root.option("click-through", v ? 1 : 0); }
+            }
+            for item in root.item.vars: Variable {
+                item: item; who: root.who; wide: root.wide;
+                edited(text) => { root.variable(item.name, text); }
+                picked(color) => { root.variable-later(item.name, color); }
+            }
+            if changes.preferred-height > 0px: Row {
+                title: "Valores del skin";
+                Button {
+                    x: parent.width - self.width - 12px; width: 104px; height: 26px;
+                    title: "Restablecer"; hint: root.who + ": restablecer los valores del skin";
+                    clicked => { root.option-later("restore"); }
+                }
+            }
+        }
+        // Slint cannot ask whether any element of a list meets a condition, so
+        // each changed variable adds some height to this.
+        changes := VerticalLayout {
+            visible: false; width: 0; height: 0;
+            for item in root.item.vars: Rectangle { height: item.changed ? 1px : 0px; }
+        }
+    }
+}
+
+export component WidgetSettings inherits ScrollPane {
+    in property <[SkinView]> skins;
+    in property <[WidgetView]> widgets;
+    in property <[string]> profiles;
+    in property <string> profile;
+    in property <bool> editing;
+    in property <length> pad;
+    callback skin(string, string);
+    callback widget(int, string, int);
+    callback variable(int, string, string);
+    callback layout(string, string);
+    callback edit-layout;
+    private property <length> frame: self.width - 2 * pad;
+    private property <bool> wide: frame >= 600px;
+    private property <int> columns: max(1, floor((frame - 28px + 12px) / 242px));
+    private property <length> card: (frame - 28px - (columns - 1) * 12px) / columns;
+    content-height: list.preferred-height + pad;
+
+    // The rows are updated in place, so which one is expanded is kept here. It
+    // follows its widget when another one above is duplicated or closed.
+    private property <int> expanded: -1;
+    private property <int> count: widgets.length;
+    private property <int> known: count;
+    init => { root.known = root.count; }
+    changed count => {
+        // Closed from elsewhere: there is no way to tell which one it was.
+        if root.count < root.known { root.expanded = -1; }
+        root.known = root.count;
+    }
+    function run(row: int, option: string) {
+        let before = root.widgets.length;
+        root.widget(row, option, 0);
+        if root.widgets.length < before && row <= root.expanded {
+            root.expanded = row == root.expanded ? -1 : root.expanded - 1;
+        } else if root.widgets.length > before && row < root.expanded {
+            root.expanded += 1;
+        }
+        root.known = root.widgets.length;
+        // The button may be gone, and without a focus no key would arrive.
+        rest.focus();
+    }
+
+    // A quick click moves the focus and acts in the same step, but the field
+    // stores its text right after it. These changes wait for that: otherwise the
+    // text would undo them or end up in another widget.
+    private property <string> pending;
+    private property <int> pending-row;
+    private property <string> pending-name;
+    private property <string> pending-value;
+    Timer {
+        interval: 1ms; running: root.pending != "";
+        triggered => {
+            let option = root.pending;
+            root.pending = "";
+            if option == "variable" {
+                root.variable(root.pending-row, root.pending-name, root.pending-value);
+            } else {
+                root.run(root.pending-row, option);
+            }
+        }
+    }
+    rest := FocusScope { width: 0; height: 0; focus-on-click: false; focus-on-tab-navigation: false; }
+
+    list := VerticalLayout {
+        x: root.pad; y: 0; width: root.frame; height: self.preferred-height; spacing: 12px;
+        Block {
+            title: "Skins";
+            height: root.skins.length == 0 ? 72px : 32px + ceil(root.skins.length / root.columns) * 238px + 2px;
+            if root.skins.length == 0: Note {
+                x: 14px; y: 32px; width: parent.width - 28px; height: 32px; wrap: word-wrap;
+                text: "No hay skins. Van en la carpeta skins, al lado del programa.";
+            }
+            for skin[i] in root.skins: SkinCard {
+                x: 14px + mod(i, root.columns) * (root.card + 12px); y: 32px + floor(i / root.columns) * 238px;
+                width: root.card; skin: skin;
+                action(what) => { root.skin(what, skin.folder); }
+            }
+        }
+        Block {
+            title: "Abiertos";
+            height: 32px + (root.widgets.length == 0 ? 40px : open.preferred-height + 1px);
+            if root.widgets.length == 0: Note {
+                x: 14px; y: 32px; width: parent.width - 28px; height: 32px; wrap: word-wrap;
+                text: "No hay widgets abiertos. Abrí uno de la lista.";
+            }
+            open := VerticalLayout {
+                y: 32px; height: self.preferred-height;
+                for widget[i] in root.widgets: OpenWidget {
+                    item: widget; index: i; wide: root.wide; expanded: root.expanded == i;
+                    expand => { root.expanded = root.expanded == i ? -1 : i; }
+                    option(name, value) => { root.widget(i, name, value); }
+                    variable(name, value) => { root.variable(i, name, value); }
+                    option-later(name) => { root.pending-row = i; root.pending = name; }
+                    variable-later(name, value) => {
+                        root.pending-row = i;
+                        root.pending-name = name;
+                        root.pending-value = value;
+                        root.pending = "variable";
+                    }
+                }
+            }
+        }
+        Block {
+            title: "Disposiciones";
+            height: 32px + layouts.preferred-height + 1px;
+            layouts := VerticalLayout {
+                y: 32px; height: self.preferred-height;
+                if root.profiles.length == 0: Rectangle {
+                    height: 32px;
+                    Note { x: 14px; y: 0; text: "No hay disposiciones guardadas."; }
+                }
+                if root.profiles.length > 0: FlexboxLayout {
+                    padding-left: 14px; padding-right: 14px; padding-bottom: 12px; spacing: 6px;
+                    for saved in root.profiles: Button {
+                        // The font is monospaced.
+                        width: min(root.frame - 28px, saved.character-count * 7.3px + 24px); height: 28px;
+                        title: saved; hint: "Usar la disposición " + saved; selected: saved == root.profile;
+                        clicked => { root.layout("use", saved); }
+                    }
+                }
+                if root.profile != "": Row {
+                    title: "En uso: " + root.profile;
+                    Button {
+                        x: parent.width - self.width - 12px; width: 80px; height: 26px;
+                        title: "Eliminar"; hint: "Eliminar la disposición " + root.profile;
+                        clicked => { root.layout("delete", root.profile); rest.focus(); }
+                    }
+                }
+                Row {
+                    name := Field {
+                        x: 14px; width: min(326px, parent.width - 14px - 12px - save.width - 8px);
+                        placeholder: "Nombre"; hint: "Nombre de la disposición nueva";
+                        edited(text) => { self.value = text; }
+                    }
+                    save := Button {
+                        x: name.x + name.width + 8px; width: 154px; height: 26px; title: "Guardar como nueva";
+                        hint: "Guardar como disposición nueva";
+                        clicked => {
+                            if name.text != "" {
+                                root.layout("save", name.text);
+                                name.clear();
+                            }
+                        }
+                    }
+                }
+                Switch {
+                    title: "Editar disposición"; note: "Muestra los bordes y deja mover todos";
+                    checked: root.editing; toggled => { root.edit-layout(); }
+                }
+            }
+        }
+    }
+}

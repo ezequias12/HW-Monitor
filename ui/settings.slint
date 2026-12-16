@@ -2,40 +2,44 @@ import { AboutSlint } from "std-widgets.slint";
 import { Theme, Label, Note, Button, Check, ScrollPane } from "common.slint";
 import { Toggle, ToggleGroup, Preferences } from "types.slint";
 
-component Row inherits Rectangle {
+export component Row inherits Rectangle {
     in property <string> title;
     in property <string> note;
+    in property <length> text-width: self.width * 0.55;
     height: 40px;
     Rectangle { y: 0; height: 1px; background: Theme.line; }
     VerticalLayout {
-        x: 14px; width: parent.width * 0.55; alignment: center;
+        x: 14px; width: root.text-width; alignment: center;
         Label { text: root.title; wrap: no-wrap; }
         if root.note != "": Note { text: root.note; font-size: 11px; }
     }
     @children
 }
 
-component Switch inherits Row {
+export component Switch inherits Row {
     in property <bool> checked;
+    in property <string> hint: root.title;
+    text-width: self.width - 78px;
     callback toggled(bool);
     Check {
         x: parent.width - self.width; height: parent.height;
-        checked: root.checked; hint: root.title; toggled(v) => { root.toggled(v); }
+        checked: root.checked; hint: root.hint; toggled(v) => { root.toggled(v); }
     }
 }
 
-component Stepper inherits Rectangle {
+export component Stepper inherits Rectangle {
     in property <int> value;
     in property <string> unit;
     in property <string> hint;
+    in property <int> by: 5;
     callback step(int);
     width: 108px; height: 26px;
-    Button { x: 0; width: 26px; height: 26px; title: "−"; hint: root.hint + ": bajar"; clicked => { root.step(-5); } }
+    Button { x: 0; width: 26px; height: 26px; title: "−"; hint: root.hint + ": bajar"; clicked => { root.step(-root.by); } }
     Label { x: 26px; width: 56px; horizontal-alignment: center; text: root.value + " " + root.unit; font-size: 12px; }
-    Button { x: 82px; width: 26px; height: 26px; title: "+"; hint: root.hint + ": subir"; clicked => { root.step(5); } }
+    Button { x: 82px; width: 26px; height: 26px; title: "+"; hint: root.hint + ": subir"; clicked => { root.step(root.by); } }
 }
 
-component Block inherits Rectangle {
+export component Block inherits Rectangle {
     in property <string> title;
     border-width: 1px; border-color: Theme.line;
     Label { x: 14px; y: 0; height: 32px; text: root.title; font-weight: 600; }

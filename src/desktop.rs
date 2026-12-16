@@ -1,6 +1,6 @@
 //! Everything that lives on the event-loop thread: panel, popup and tray.
 use crate::{
-    Panel, Preferences, Toggle, ToggleGroup, files, gallery,
+    Panel, Preferences, SkinView, Toggle, ToggleGroup, files, gallery,
     instance::Instance,
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
@@ -19,6 +19,7 @@ use slint::{
 use std::{
     cell::RefCell,
     path::PathBuf,
+    rc::Rc,
     sync::mpsc::Sender,
     time::{Duration, SystemTime},
 };
@@ -62,6 +63,8 @@ struct Open {
     ui: Panel,
     sections: Sections,
     widgets: gallery::Rows,
+    /// Empty unless the Widgets section is on screen.
+    skins: Rc<VecModel<SkinView>>,
 }
 
 struct App {
@@ -215,8 +218,21 @@ impl App {
 
     /// Updates the list of open widgets in the settings.
     fn show_widgets(&mut self) {
-        if let Some(Open { widgets, .. }) = &mut self.panel {
+        if let Some(Open { widgets, skins, .. }) = &mut self.panel {
             widgets.update(self.widgets.views());
+            gallery::count_open(skins, &self.settings.widgets);
+        }
+    }
+
+    /// Reads the skins and draws their previews, if the Widgets section is open.
+    fn show_skins(&self) {
+        if let Some(Open { ui, skins, .. }) = &self.panel
+            && ui.get_settings_open()
+            && ui.get_widgets_open()
+        {
+            let scale = ui.window().scale_factor();
+            skins.set_vec(gallery::skins(&self.skins_dir(), scale));
+            gallery::count_open(skins, &self.settings.widgets);
         }
     }
 
@@ -292,6 +308,7 @@ impl App {
                     on_ui(|app| {
                         if app.widgets.reload() {
                             app.show_widgets();
+                            app.show_skins();
                         }
                         app.update_widgets();
                     })
@@ -331,11 +348,14 @@ impl App {
             ui.set_sections(sections.model.clone().into());
             let widgets = gallery::Rows::default();
             ui.set_widgets(widgets.model.clone().into());
+            let skins = Rc::<VecModel<SkinView>>::default();
+            ui.set_skins(skins.clone().into());
             let handle = ui.clone_strong();
             self.panel = Some(Open {
                 ui,
                 sections,
                 widgets,
+                skins,
             });
             self.show_settings();
             self.show_widgets();
@@ -401,13 +421,22 @@ impl App {
 
     fn action(&mut self, action: &str) {
         match action {
-            "show" | "settings" => {
+            "show" | "settings" | "widgets" => {
                 if let Err(e) = self.show() {
                     eprintln!("HW Monitor: {e}");
-                } else if action == "settings"
-                    && let Some(panel) = &self.panel
+                } else if action != "show"
+                    && let Some(Open { ui, .. }) = &self.panel
                 {
-                    panel.ui.set_settings_open(true);
+                    ui.set_settings_open(true);
+                    if action == "widgets" {
+                        ui.set_widgets_open(true);
+                        self.show_skins();
+                    }
+                }
+            }
+            "widgets-closed" => {
+                if let Some(Open { skins, .. }) = &self.panel {
+                    skins.clear();
                 }
             }
             "close" => self.close_panel(),
