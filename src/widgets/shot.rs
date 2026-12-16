@@ -59,13 +59,12 @@ fn render(dir: &Path, scale: f32) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
     );
     let size = skin.size.map(|v| (v * scale).ceil() as i32).into();
     let mut painter = Painter::new()?;
-    let mut pixels = painter
-        .draw(size, scale, &figures, &skin.fonts)?
-        .pixels()
-        .to_vec();
+    let mut surface = painter.surface(size)?;
+    painter.draw(&mut surface, scale, &figures, &skin.fonts)?;
     if let Some(file) = painter.broken() {
         return Err(format!("no se puede leer la imagen `{}`", file.display()).into());
     }
+    let mut pixels = surface.canvas().pixels().to_vec();
     for pixel in pixels.as_chunks_mut::<4>().0 {
         let [b, g, r, a] = [pixel[0], pixel[1], pixel[2], pixel[3]].map(u32::from);
         let straight = |v: u32| (v * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;

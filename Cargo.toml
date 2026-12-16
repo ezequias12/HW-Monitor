@@ -24,8 +24,9 @@ tempfile = "3"
 toml = { version = "1.2", default-features = false, features = ["parse", "std"] }
 tray-icon = { version = "0.27", default-features = false }
 windows = { version = "0.62", features = [
-    "Foundation_Numerics", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common",
-    "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_System_Com"
+    "Foundation_Numerics", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging",
+    "Win32_System_Com"
 ] }
 windows-numerics = "0.3"
 windows-sys = { version = "0.61", features = [

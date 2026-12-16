@@ -14,7 +14,7 @@ use crate::{
     settings::{Layer, Settings, Widget},
     state::State,
 };
-use paint::Painter;
+use paint::{Painter, Surface};
 use place::Rect;
 use scene::{Align, Area, CRITICAL, Figure, Font, HIGH, Rgba};
 use skin::Skin;
@@ -46,6 +46,8 @@ struct Open {
     /// Files of the skin and when they were changed.
     stamps: Vec<(PathBuf, Option<SystemTime>)>,
     window: Window,
+    /// `None` until it is painted, and after a change of size or files.
+    surface: Option<Surface>,
     area: Rect,
     /// Where it is shown, which differs from the configured monitor while that
     /// one is disconnected.
@@ -75,6 +77,7 @@ impl Open {
             error: None,
             stamps: Vec::new(),
             window: Window::new(&config.skin)?,
+            surface: None,
             area: Rect::default(),
             monitor: String::new(),
             scale: 1.,
@@ -104,6 +107,7 @@ impl Open {
                 (file, modified)
             })
             .collect();
+        self.surface = None;
         self.stale = true;
     }
 
@@ -229,7 +233,7 @@ impl Widgets {
             };
             self.open.push(open);
         }
-        // Closed widgets may have left images and typefaces behind.
+        // Closed widgets may have left typefaces behind.
         if let Some(painter) = &mut self.painter {
             painter.forget();
         }
@@ -256,7 +260,11 @@ impl Widgets {
                 &monitor.work,
                 monitor.scale,
             );
-            open.area = Rect::new(position, size.into());
+            let area = Rect::new(position, size.into());
+            if (area.width(), area.height()) != (open.area.width(), open.area.height()) {
+                open.surface = None;
+            }
+            open.area = area;
             open.stale = true;
             open.window.set_click_through(open.config.click_through);
             if let Some(stack) = &self.stack {
@@ -289,6 +297,7 @@ impl Widgets {
     }
 
     fn paint(&mut self) {
+        let mut failed = false;
         for open in &mut self.open {
             let hidden =
                 open.config.layer == Layer::Top && self.covered.as_ref() == Some(&open.monitor);
@@ -301,13 +310,20 @@ impl Widgets {
                     Ok(()) => open.stale = false,
                     Err(e) => {
                         report(&e);
-                        // Start again from scratch on the next sample.
-                        self.painter = None;
+                        failed = true;
                         continue;
                     }
                 }
             }
             open.window.show(true);
+        }
+        if failed {
+            // Start again from scratch the next time.
+            self.painter = None;
+            for open in &mut self.open {
+                open.surface = None;
+                open.stale = true;
+            }
         }
     }
 
@@ -439,16 +455,20 @@ impl Widgets {
     }
 }
 
-fn draw(painter: &mut Option<Painter>, open: &Open) -> Result<(), Box<dyn Error>> {
+fn draw(painter: &mut Option<Painter>, open: &mut Open) -> Result<(), Box<dyn Error>> {
     let painter = match painter {
         Some(painter) => painter,
         None => painter.insert(Painter::new()?),
     };
     let size = (open.area.width(), open.area.height());
     let fonts = open.skin.as_ref().map_or(&[][..], |skin| &skin.fonts);
-    let canvas = painter.draw(size, open.scale, &open.figures, fonts)?;
+    let surface = match &mut open.surface {
+        Some(surface) => surface,
+        None => open.surface.insert(painter.surface(size)?),
+    };
+    painter.draw(surface, open.scale, &open.figures, fonts)?;
     open.window
-        .present(canvas, &open.area, open.config.opacity)?;
+        .present(surface.canvas(), &open.area, open.config.opacity)?;
     Ok(())
 }
 

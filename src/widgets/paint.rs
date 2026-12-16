@@ -1,5 +1,9 @@
 //! Draws figures with Direct2D, in software, on a bitmap with per-pixel alpha.
 //! Only this file knows about Direct2D, DirectWrite and WIC.
+//!
+//! The simpler software targets of Direct2D split every drawing among several
+//! threads. For something this small that takes up to three times the processor
+//! time, so the device is created here with that turned off.
 use super::{
     scene::{Align, Area, CRITICAL, Figure, Font, Rgba},
     skin::Fit,
@@ -7,30 +11,39 @@ use super::{
 use std::{
     collections::HashMap,
     fs,
+    mem::ManuallyDrop,
     path::{Path, PathBuf},
     ptr, slice,
 };
 use windows::{
     Win32::{
         Foundation::{
-            E_INVALIDARG, GENERIC_READ, RECT, WINCODEC_ERR_IMAGESIZEOUTOFRANGE,
+            E_INVALIDARG, E_POINTER, GENERIC_READ, HMODULE, WINCODEC_ERR_IMAGESIZEOUTOFRANGE,
             WINCODEC_ERR_UNKNOWNIMAGEFORMAT,
         },
         Graphics::{
             Direct2D::{
                 Common::{
-                    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F,
+                    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F,
                     D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
                     D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
                 },
-                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP,
-                D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-                D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
-                D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
-                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap,
-                ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
-                ID2D1StrokeStyle,
+                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET,
+                D2D1_BITMAP_PROPERTIES1, D2D1_CAP_STYLE_ROUND, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
+                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_LINEAR,
+                D2D1_LINE_JOIN_ROUND, D2D1_MAP_OPTIONS_READ, D2D1_ROUNDED_RECT,
+                D2D1_STROKE_STYLE_PROPERTIES1, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+                D2D1CreateFactory, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Factory1,
+                ID2D1PathGeometry1, ID2D1SolidColorBrush, ID2D1StrokeStyle1,
+            },
+            Direct3D::D3D_DRIVER_TYPE_WARP,
+            Direct3D11::{
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+                D3D11_CREATE_DEVICE_SINGLETHREADED, D3D11_SDK_VERSION, D3D11CreateDevice,
+                ID3D11Device,
             },
             DirectWrite::{
                 DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_ITALIC,
@@ -41,7 +54,7 @@ use windows::{
                 IDWriteFontCollection, IDWriteFontCollection1, IDWriteFontFile,
                 IDWriteInMemoryFontFileLoader, IDWriteTextFormat,
             },
-            Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
+            Dxgi::{Common::DXGI_FORMAT_B8G8R8A8_UNORM, IDXGIDevice},
             Gdi::{
                 BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
                 DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, HBITMAP, HDC, HGDIOBJ,
@@ -64,9 +77,16 @@ use windows_numerics::Vector2;
 /// The typeface of the app. It is not installed in Windows.
 const APP_FONT: &[u8] = include_bytes!("../../ui/fonts/geist-mono.ttf");
 
-const PIXELS: D2D1_PIXEL_FORMAT = D2D1_PIXEL_FORMAT {
-    format: DXGI_FORMAT_B8G8R8A8_UNORM,
-    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+/// With 96 dpi the size is in pixels, whatever an image file says.
+const BITMAP: D2D1_BITMAP_PROPERTIES1 = D2D1_BITMAP_PROPERTIES1 {
+    pixelFormat: D2D1_PIXEL_FORMAT {
+        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+    },
+    dpiX: 96.,
+    dpiY: 96.,
+    bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+    colorContext: ManuallyDrop::new(None),
 };
 /// Longest side of an image, in pixels.
 const MAX_IMAGE: u32 = 4096;
@@ -88,7 +108,7 @@ pub struct Canvas {
     dc: HDC,
     bitmap: HBITMAP,
     previous: HGDIOBJ,
-    bits: *const u8,
+    bits: *mut u8,
     size: (i32, i32),
 }
 
@@ -130,6 +150,21 @@ impl Canvas {
         }
     }
 
+    /// Copies rows of premultiplied BGRA that are `pitch` bytes apart.
+    ///
+    /// # Safety
+    /// `rows` has to cover an area at least as large as the canvas.
+    unsafe fn fill(&mut self, rows: *const u8, pitch: usize) {
+        let (width, height) = (self.size.0 as usize * 4, self.size.1 as usize);
+        for y in 0..height {
+            // SAFETY: the section holds width * height bytes, and the caller
+            // answers for the source.
+            unsafe {
+                ptr::copy_nonoverlapping(rows.add(y * pitch), self.bits.add(y * width), width)
+            }
+        }
+    }
+
     pub fn dc(&self) -> *mut core::ffi::c_void {
         self.dc.0
     }
@@ -156,19 +191,32 @@ impl Drop for Canvas {
     }
 }
 
+/// Where one widget is drawn.
+pub struct Surface {
+    /// Direct2D draws here, and can only be read back through `copy`.
+    target: ID2D1Bitmap1,
+    copy: ID2D1Bitmap1,
+    canvas: Canvas,
+}
+
+impl Surface {
+    pub fn canvas(&self) -> &Canvas {
+        &self.canvas
+    }
+}
+
+/// What all the widgets share.
 pub struct Painter {
     write: IDWriteFactory5,
     loader: IDWriteInMemoryFontFileLoader,
     fonts: IDWriteFontCollection1,
-    factory: ID2D1Factory,
+    factory: ID2D1Factory1,
+    context: ID2D1DeviceContext,
     /// Round joins and ends.
-    stroke: ID2D1StrokeStyle,
-    target: ID2D1DCRenderTarget,
-    /// Reused between widgets of the same size.
-    canvas: Option<Canvas>,
+    stroke: ID2D1StrokeStyle1,
     /// By path. The ones that cannot be read are kept as `None`, so that the
     /// disk is not read again on every drawing.
-    images: HashMap<PathBuf, Option<ID2D1Bitmap>>,
+    images: HashMap<PathBuf, Option<ID2D1Bitmap1>>,
     /// Typefaces of the skins, by their list of files.
     collections: HashMap<Vec<PathBuf>, Option<IDWriteFontCollection1>>,
 }
@@ -178,16 +226,32 @@ impl Painter {
         COM.with(|()| ());
         // SAFETY: plain factory calls with valid arguments.
         unsafe {
-            let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-            let target = factory.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
-                // In software: loading the graphics driver costs far more
-                // memory than these small bitmaps need.
-                r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-                pixelFormat: PIXELS,
-                ..Default::default()
-            })?;
+            let factory: ID2D1Factory1 =
+                D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+            let mut device: Option<ID3D11Device> = None;
+            // WARP is the software driver: the one of the graphics card costs
+            // far more memory than these small bitmaps need.
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_WARP,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT
+                    | D3D11_CREATE_DEVICE_SINGLETHREADED
+                    | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                None,
+            )?;
+            let device: IDXGIDevice = device.ok_or(E_POINTER)?.cast()?;
+            let context = factory
+                .CreateDevice(&device)?
+                .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            // ClearType needs an opaque background.
+            context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let stroke = factory.CreateStrokeStyle(
-                &D2D1_STROKE_STYLE_PROPERTIES {
+                &D2D1_STROKE_STYLE_PROPERTIES1 {
                     startCap: D2D1_CAP_STYLE_ROUND,
                     endCap: D2D1_CAP_STYLE_ROUND,
                     lineJoin: D2D1_LINE_JOIN_ROUND,
@@ -196,9 +260,6 @@ impl Painter {
                 },
                 None,
             )?;
-            // ClearType needs an opaque background.
-            target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-
             let write: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let loader = write.CreateInMemoryFontFileLoader()?;
             write.RegisterFontFileLoader(&loader)?;
@@ -216,36 +277,57 @@ impl Painter {
                 loader,
                 fonts,
                 factory,
+                context,
                 stroke,
-                target,
-                canvas: None,
                 images: HashMap::new(),
                 collections: HashMap::new(),
             })
         }
     }
 
-    /// Drops the images and typefaces, so that they are read from disk again.
-    pub fn forget(&mut self) {
-        self.images.clear();
-        self.collections.clear();
-    }
-
-    /// An image of the last drawings that could not be read.
+    /// An image that could not be read.
     pub fn broken(&self) -> Option<&Path> {
         let failed = self.images.iter().find(|(_, image)| image.is_none());
         failed.map(|(file, _)| file.as_path())
     }
 
-    /// `size` is in physical pixels, the figures in logical ones. `fonts` are
-    /// files of the skin: their families go before those of the app and Windows.
+    /// Drops images and typefaces, so that they are read from disk again.
+    pub fn forget(&mut self) {
+        self.images.clear();
+        self.collections.clear();
+    }
+
+    /// `size` is in physical pixels.
+    pub fn surface(&self, size: (i32, i32)) -> Result<Surface> {
+        let size = (size.0.max(1), size.1.max(1));
+        let pixels = D2D_SIZE_U {
+            width: size.0 as u32,
+            height: size.1 as u32,
+        };
+        let bitmap = |options| {
+            let properties = D2D1_BITMAP_PROPERTIES1 {
+                bitmapOptions: options,
+                ..BITMAP
+            };
+            // SAFETY: the properties outlive the call and there is no source.
+            unsafe { self.context.CreateBitmap(pixels, None, 0, &properties) }
+        };
+        Ok(Surface {
+            target: bitmap(D2D1_BITMAP_OPTIONS_TARGET)?,
+            copy: bitmap(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW)?,
+            canvas: Canvas::new(size)?,
+        })
+    }
+
+    /// The figures are in logical pixels. `fonts` are files of the skin: their
+    /// families go before those of the app and Windows.
     pub fn draw(
         &mut self,
-        size: (i32, i32),
+        surface: &mut Surface,
         scale: f32,
         figures: &[Figure],
         fonts: &[PathBuf],
-    ) -> Result<&Canvas> {
+    ) -> Result<()> {
         for figure in figures {
             if let Figure::Image { file, .. } = figure
                 && !self.images.contains_key(file)
@@ -259,74 +341,21 @@ impl Painter {
             self.collections.insert(fonts.to_vec(), collection);
         }
         let skin = self.collections.get(fonts).and_then(Option::as_ref);
-        let size = (size.0.max(1), size.1.max(1));
-        let canvas = match self.canvas.take().filter(|c| c.size == size) {
-            Some(canvas) => canvas,
-            None => Canvas::new(size)?,
-        };
-        let bounds = RECT {
-            left: 0,
-            top: 0,
-            right: size.0,
-            bottom: size.1,
-        };
-        // SAFETY: the DC is alive and every BeginDraw is paired with an EndDraw.
+        // SAFETY: every BeginDraw is paired with an EndDraw, and every Map with
+        // an Unmap. The mapped rows are those of a bitmap as big as the canvas.
         unsafe {
-            self.target.BindDC(canvas.dc, &bounds)?;
-            self.target.SetDpi(96. * scale, 96. * scale);
-            self.target.BeginDraw();
-            self.target.Clear(None);
+            self.context.SetTarget(&surface.target);
+            self.context.SetDpi(96. * scale, 96. * scale);
+            self.context.BeginDraw();
+            self.context.Clear(None);
             let drawn = figures.iter().try_for_each(|f| self.figure(f, skin));
-            self.target.EndDraw(None, None).and(drawn)?;
-        }
-        Ok(self.canvas.insert(canvas))
-    }
-
-    /// Decodes an image completely, which leaves its file free.
-    fn load(&self, file: &Path) -> Result<ID2D1Bitmap> {
-        // SAFETY: COM was started in `new`, and `Painter` cannot leave its
-        // thread. Every argument outlives the call that reads it.
-        unsafe {
-            let wic: IWICImagingFactory =
-                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-            let decoder = wic.CreateDecoderFromFilename(
-                &HSTRING::from(file),
-                None,
-                GENERIC_READ,
-                WICDecodeMetadataCacheOnLoad,
-            )?;
-            // The extension says nothing about the content, and Windows may have
-            // codecs for many other formats.
-            let format = decoder.GetContainerFormat()?;
-            if format != GUID_ContainerFormatPng && format != GUID_ContainerFormatJpeg {
-                return Err(WINCODEC_ERR_UNKNOWNIMAGEFORMAT.into());
-            }
-            let frame = decoder.GetFrame(0)?;
-            let (mut w, mut h) = (0, 0);
-            frame.GetSize(&mut w, &mut h)?;
-            if w.max(h) > MAX_IMAGE {
-                return Err(WINCODEC_ERR_IMAGESIZEOUTOFRANGE.into());
-            }
-            let converter = wic.CreateFormatConverter()?;
-            converter.Initialize(
-                &frame,
-                &GUID_WICPixelFormat32bppPBGRA,
-                WICBitmapDitherTypeNone,
-                None,
-                0.,
-                WICBitmapPaletteTypeCustom,
-            )?;
-            // Direct2D keeps its source alive, and that one would keep the file
-            // open. A copy in memory depends on nothing.
-            let pixels = wic.CreateBitmapFromSource(&converter, WICBitmapCacheOnLoad)?;
-            // With 96 dpi its size is in pixels, whatever the file says.
-            let properties = D2D1_BITMAP_PROPERTIES {
-                pixelFormat: PIXELS,
-                dpiX: 96.,
-                dpiY: 96.,
-            };
-            self.target
-                .CreateBitmapFromWicBitmap(&pixels, Some(&properties))
+            let ended = self.context.EndDraw(None, None);
+            self.context.SetTarget(None);
+            ended.and(drawn)?;
+            surface.copy.CopyFromBitmap(None, &surface.target, None)?;
+            let source = surface.copy.Map(D2D1_MAP_OPTIONS_READ)?;
+            surface.canvas.fill(source.bits, source.pitch as usize);
+            surface.copy.Unmap()
         }
     }
 
@@ -346,6 +375,41 @@ impl Painter {
         }
     }
 
+    /// Looks for the family in the skin, then in the app and then in Windows.
+    unsafe fn format(
+        &self,
+        font: &Font,
+        skin: Option<&IDWriteFontCollection1>,
+    ) -> Result<IDWriteTextFormat> {
+        let family = HSTRING::from(&font.family);
+        let style = if font.italic {
+            DWRITE_FONT_STYLE_ITALIC
+        } else {
+            DWRITE_FONT_STYLE_NORMAL
+        };
+        // SAFETY: the outputs are valid and the strings are NUL terminated.
+        unsafe {
+            let mut bundled: Option<IDWriteFontCollection> = None;
+            for fonts in skin.into_iter().chain([&self.fonts]) {
+                let (mut index, mut found) = (0, BOOL(0));
+                fonts.FindFamilyName(&family, &mut index, &mut found)?;
+                if found.as_bool() {
+                    bundled = Some(fonts.cast()?);
+                    break;
+                }
+            }
+            self.write.CreateTextFormat(
+                &family,
+                bundled.as_ref(),
+                DWRITE_FONT_WEIGHT(font.weight.into()),
+                style,
+                DWRITE_FONT_STRETCH_NORMAL,
+                font.size,
+                w!("es"),
+            )
+        }
+    }
+
     unsafe fn figure(&self, figure: &Figure, skin: Option<&IDWriteFontCollection1>) -> Result<()> {
         // SAFETY: called between BeginDraw and EndDraw, with live resources.
         unsafe {
@@ -358,13 +422,13 @@ impl Painter {
                     clip,
                 } => {
                     if let Some(clip) = clip {
-                        self.target
+                        self.context
                             .PushAxisAlignedClip(&rect(clip), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
                     }
                     let drawn = self.shape(area, *radius, *fill, *border);
                     // Before looking at the result: each Push needs its Pop.
                     if clip.is_some() {
-                        self.target.PopAxisAlignedClip();
+                        self.context.PopAxisAlignedClip();
                     }
                     drawn
                 }
@@ -422,7 +486,7 @@ impl Painter {
         // SAFETY: called between BeginDraw and EndDraw, with live resources.
         unsafe {
             if let Some(color) = fill {
-                self.target
+                self.context
                     .FillRoundedRectangle(&rounded(0.), &self.brush(color)?);
             }
             if let Some((color, width)) = border {
@@ -432,10 +496,10 @@ impl Painter {
                     let (shape, brush) = (rounded(width / 2.), self.brush(color)?);
                     // With a radius of 0 the other call still blurs the corners.
                     if shape.radiusX > 0. {
-                        self.target
+                        self.context
                             .DrawRoundedRectangle(&shape, &brush, width, None);
                     } else {
-                        self.target.DrawRectangle(&shape.rect, &brush, width, None);
+                        self.context.DrawRectangle(&shape.rect, &brush, width, None);
                     }
                 }
             }
@@ -463,11 +527,14 @@ impl Painter {
             };
             if let Some((color, base)) = fill {
                 points.extend([last, first].map(|p| Vector2 { X: p[0], Y: base }));
-                self.target
-                    .FillGeometry(&self.geometry(&points, true)?, &self.brush(color)?, None);
+                self.context.FillGeometry(
+                    &self.geometry(&points, true)?,
+                    &self.brush(color)?,
+                    None,
+                );
             }
             if let Some(stroke) = stroke {
-                self.target
+                self.context
                     .DrawGeometry(&stroke, &self.brush(color)?, width, &self.stroke);
             }
         }
@@ -475,7 +542,7 @@ impl Painter {
     }
 
     /// A single figure through these points, filled only when it is closed.
-    unsafe fn geometry(&self, points: &[Vector2], closed: bool) -> Result<ID2D1PathGeometry> {
+    unsafe fn geometry(&self, points: &[Vector2], closed: bool) -> Result<ID2D1PathGeometry1> {
         let (begin, end) = if closed {
             (D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED)
         } else {
@@ -528,12 +595,13 @@ impl Painter {
                 Fit::Cover => from = centred(&from, to.w / x.max(y), to.h / x.max(y)),
                 Fit::Fill => {}
             }
-            self.target.DrawBitmap(
+            self.context.DrawBitmap(
                 image,
                 Some(&rect(&to)),
                 opacity,
-                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                D2D1_INTERPOLATION_MODE_LINEAR,
                 Some(&rect(&from)),
+                None,
             );
         }
         Ok(())
@@ -543,7 +611,7 @@ impl Painter {
         let [r, g, b, a] = color.0.map(|v| f32::from(v) / 255.);
         // SAFETY: the colour outlives the call.
         unsafe {
-            self.target
+            self.context
                 .CreateSolidColorBrush(&D2D1_COLOR_F { r, g, b, a }, None)
         }
     }
@@ -586,7 +654,7 @@ impl Painter {
                     _ => metrics.widthIncludingTrailingWhitespace,
                 };
             }
-            self.target.DrawTextLayout(
+            self.context.DrawTextLayout(
                 Vector2 { X: x, Y: area.y },
                 &layout,
                 &self.brush(color)?,
@@ -596,38 +664,45 @@ impl Painter {
         Ok(())
     }
 
-    /// Looks for the family in the skin, then in the app and then in Windows.
-    unsafe fn format(
-        &self,
-        font: &Font,
-        skin: Option<&IDWriteFontCollection1>,
-    ) -> Result<IDWriteTextFormat> {
-        let family = HSTRING::from(&font.family);
-        let style = if font.italic {
-            DWRITE_FONT_STYLE_ITALIC
-        } else {
-            DWRITE_FONT_STYLE_NORMAL
-        };
-        // SAFETY: the outputs are valid and the strings are NUL terminated.
+    /// Decodes an image completely, which leaves its file free.
+    fn load(&self, file: &Path) -> Result<ID2D1Bitmap1> {
+        // SAFETY: COM was started in `new`, and `Painter` cannot leave its
+        // thread. Every argument outlives the call that reads it.
         unsafe {
-            let mut bundled: Option<IDWriteFontCollection> = None;
-            for fonts in skin.into_iter().chain([&self.fonts]) {
-                let (mut index, mut found) = (0, BOOL(0));
-                fonts.FindFamilyName(&family, &mut index, &mut found)?;
-                if found.as_bool() {
-                    bundled = Some(fonts.cast()?);
-                    break;
-                }
+            let wic: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let decoder = wic.CreateDecoderFromFilename(
+                &HSTRING::from(file),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnLoad,
+            )?;
+            // The extension says nothing about the content, and Windows may have
+            // codecs for many other formats.
+            let format = decoder.GetContainerFormat()?;
+            if format != GUID_ContainerFormatPng && format != GUID_ContainerFormatJpeg {
+                return Err(WINCODEC_ERR_UNKNOWNIMAGEFORMAT.into());
             }
-            self.write.CreateTextFormat(
-                &family,
-                bundled.as_ref(),
-                DWRITE_FONT_WEIGHT(font.weight.into()),
-                style,
-                DWRITE_FONT_STRETCH_NORMAL,
-                font.size,
-                w!("es"),
-            )
+            let frame = decoder.GetFrame(0)?;
+            let (mut w, mut h) = (0, 0);
+            frame.GetSize(&mut w, &mut h)?;
+            if w.max(h) > MAX_IMAGE {
+                return Err(WINCODEC_ERR_IMAGESIZEOUTOFRANGE.into());
+            }
+            let converter = wic.CreateFormatConverter()?;
+            converter.Initialize(
+                &frame,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.,
+                WICBitmapPaletteTypeCustom,
+            )?;
+            // Direct2D keeps its source alive, and that one would keep the file
+            // open. A copy in memory depends on nothing.
+            let pixels = wic.CreateBitmapFromSource(&converter, WICBitmapCacheOnLoad)?;
+            self.context
+                .CreateBitmapFromWicBitmap(&pixels, Some(&BITMAP))
         }
     }
 }
@@ -676,6 +751,40 @@ fn rect(area: &Area) -> D2D_RECT_F {
 mod tests {
     use super::*;
 
+    /// A painter with its surface, which is replaced when the size changes.
+    struct Easel {
+        painter: Painter,
+        surface: Surface,
+    }
+
+    impl Easel {
+        fn new() -> Self {
+            let painter = Painter::new().unwrap();
+            let surface = painter.surface((1, 1)).unwrap();
+            Self { painter, surface }
+        }
+
+        fn draw(
+            &mut self,
+            size: (i32, i32),
+            scale: f32,
+            figures: &[Figure],
+            fonts: &[PathBuf],
+        ) -> Result<&Canvas> {
+            if self.surface.canvas.size != size {
+                self.surface = self.painter.surface(size)?;
+            }
+            self.painter
+                .draw(&mut self.surface, scale, figures, fonts)?;
+            Ok(self.surface.canvas())
+        }
+
+        fn forget(&mut self) {
+            self.painter.forget();
+            self.surface = self.painter.surface((1, 1)).unwrap();
+        }
+    }
+
     fn pixel(canvas: &Canvas, x: i32, y: i32) -> [u8; 4] {
         let at = ((y * canvas.size.0 + x) * 4) as usize;
         canvas.pixels()[at..at + 4].try_into().unwrap()
@@ -698,7 +807,7 @@ mod tests {
 
     #[test]
     fn boxes_are_premultiplied_scaled_and_leave_the_rest_transparent() {
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let canvas = painter
             .draw((40, 20), 1.5, &[square(0., [255, 0, 0, 128])], &[])
             .unwrap();
@@ -723,7 +832,7 @@ mod tests {
 
     #[test]
     fn text_is_anchored_at_its_position_and_cut_at_its_width() {
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let mut draw = |x: f32, w: f32, align| {
             let figure = Figure::Text {
                 area: Area { x, y: 0., w, h: 0. },
@@ -764,7 +873,7 @@ mod tests {
 
     #[test]
     fn borders_stay_inside_their_box() {
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let mut draw = |radius| {
             let figure = Figure::Box {
                 area: area(5., 5., 20., 20.),
@@ -801,7 +910,7 @@ mod tests {
             border: None,
             clip: Some(area(0., 0., 10., 10.)),
         };
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let figures = [clipped, square(20., [0, 0, 255, 255])];
         let canvas = painter.draw((30, 10), 1., &figures, &[]).unwrap();
         assert_eq!(pixel(canvas, 9, 5), RED);
@@ -812,7 +921,7 @@ mod tests {
 
     #[test]
     fn paths_are_stroked_over_their_fill() {
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let mut draw = |alpha, width, fill| {
             let figure = Figure::Path {
                 lines: vec![vec![[5., 10.5], [20., 10.5], [35., 10.5]]],
@@ -859,7 +968,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.png");
         flag(&file);
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let mut draw = |side, fit, points: [(i32, i32); 5]| {
             let figures = [picture(&file, side, fit)];
             let canvas = painter.draw((50, 50), 1., &figures, &[]).unwrap();
@@ -901,7 +1010,7 @@ mod tests {
         )
         .unwrap();
         image::RgbaImage::new(MAX_IMAGE + 1, 1).save(&wide).unwrap();
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         for file in [&missing, &garbage, &gif, &wide] {
             for (side, last) in [(20., 19), (0., 31)] {
                 let figures = [picture(file, side, Fit::Contain)];
@@ -918,7 +1027,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.png");
         let figures = [picture(&file, 20., Fit::Fill)];
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let mut corner = |forget| {
             if forget {
                 painter.forget();
@@ -957,21 +1066,21 @@ mod tests {
             align: Align::Start,
             wrap: false,
         };
-        let mut painter = Painter::new().unwrap();
+        let mut painter = Easel::new();
         let canvas = painter
             .draw((200, 30), 1., slice::from_ref(&figure), &fonts)
             .unwrap();
         let (a, b) = ink(canvas).unwrap();
         assert!(a <= 3 && (90..=96).contains(&b), "{a} {b}");
         // The app has the same typeface, so the text alone proves nothing.
-        let skin = painter.collections[&fonts[..]].as_ref().unwrap();
+        let skin = painter.painter.collections[&fonts[..]].as_ref().unwrap();
         // SAFETY: plain getters of live objects.
         unsafe {
             assert_eq!(skin.GetFontFamilyCount(), 1);
             let Figure::Text { font, .. } = &figure else {
                 unreachable!()
             };
-            let used = painter.format(font, Some(skin)).unwrap();
+            let used = painter.painter.format(font, Some(skin)).unwrap();
             let used = used.GetFontCollection().unwrap();
             assert_eq!(used, skin.cast().unwrap());
         }
