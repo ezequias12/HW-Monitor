@@ -6,10 +6,10 @@ use crate::{
     popup::{self, Hover},
     sensors::INTEL_ABSENT,
     settings::{INTERVALS, Level, MAX_WIDGETS, Settings},
-    startup,
-    tray::{SkinItem, Tray},
+    shell, startup,
+    tray::{SkinItem, Tray, WidgetMenu},
     view::{self, Sections},
-    widgets::{self, Widgets, value::Clock},
+    widgets::{self, Event, Widgets, skin::Click, value::Clock},
     worker::{self, Request, Shared},
 };
 use slint::{
@@ -22,6 +22,10 @@ use std::{
     rc::Rc,
     sync::mpsc::Sender,
     time::{Duration, SystemTime},
+};
+
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
 };
 
 thread_local! {
@@ -196,10 +200,61 @@ impl App {
 
     /// Handles what the user and Windows did to the widgets.
     fn widgets_changed(&mut self) {
-        if self.widgets.handle() {
-            let widgets = self.widgets.configs();
-            self.change(|s| s.widgets = widgets);
+        for event in self.widgets.handle() {
+            match event {
+                Event::Moved => {
+                    let widgets = self.widgets.configs();
+                    self.change(|s| s.widgets = widgets);
+                }
+                Event::Menu(id) => self.widgets.open_menu(id),
+                Event::Click(Click::Panel) => self.action("show"),
+                Event::Click(Click::Play) => shell::press(VK_MEDIA_PLAY_PAUSE),
+                Event::Click(Click::Next) => shell::press(VK_MEDIA_NEXT_TRACK),
+                Event::Click(Click::Previous) => shell::press(VK_MEDIA_PREV_TRACK),
+                Event::Click(Click::Web(address)) => shell::open(address),
+            }
         }
+    }
+
+    /// An entry of the menu of a widget: `<window>:<option>:<value>`.
+    fn widget_action(&mut self, action: &str) {
+        let mut parts = action.split(':');
+        let mut next = || parts.next().unwrap_or_default();
+        let (id, option, value) = (next().parse(), next(), next().parse().unwrap_or(0));
+        // It may have been closed while the menu was open.
+        let Some(row) = id.ok().and_then(|id| self.widgets.index(id)) else {
+            return;
+        };
+        let Some(widget) = self.settings.widgets.get(row) else {
+            return;
+        };
+        match option {
+            "folder" => shell::open(self.skins_dir().join(&widget.skin)),
+            "options" => self.action("widgets"),
+            "edit" => self.action("edit-layout"),
+            "reload" => {
+                self.widgets.refresh(row);
+                self.update_widgets();
+                self.show_widgets();
+            }
+            _ => {
+                let step = match option {
+                    "opacity" => value - i32::from(widget.opacity),
+                    "scale" => value - i32::from(widget.scale),
+                    _ => value,
+                };
+                self.change(|s| gallery::edit(&mut s.widgets, row, option, step));
+            }
+        }
+    }
+
+    fn layout(&mut self, action: &str, name: &str) {
+        self.change(|s| match action {
+            "use" => s.use_layout(name),
+            "save" => s.save_layout(name),
+            "delete" => s.delete_layout(name),
+            _ => {}
+        });
     }
 
     fn apply(&mut self) {
@@ -218,7 +273,11 @@ impl App {
 
     /// Updates the list of open widgets in the settings.
     fn show_widgets(&mut self) {
-        if let Some(Open { widgets, skins, .. }) = &mut self.panel {
+        if let Some(Open {
+            ui, widgets, skins, ..
+        }) = &mut self.panel
+        {
+            ui.set_editing(self.widgets.editing());
             widgets.update(self.widgets.views());
             gallery::count_open(skins, &self.settings.widgets);
         }
@@ -272,8 +331,15 @@ impl App {
             folder,
             name,
         });
+        let menu = WidgetMenu {
+            skins: items.collect(),
+            layouts: self.settings.layouts.keys().cloned().collect(),
+            layout: self.settings.layout.clone(),
+            any: !open.is_empty(),
+            editing: self.widgets.editing(),
+        };
         if let Some(tray) = &mut self.tray {
-            tray.set_skins(items.collect());
+            tray.set_widgets(menu);
         }
     }
 
@@ -284,9 +350,12 @@ impl App {
         } else {
             self.open_skin(folder);
         }
-        // Windows ticks the entry by itself, even if this did not work.
+    }
+
+    /// Windows ticks the entries by itself, even if the action did not work.
+    fn restore_menu(&mut self) {
         if let Some(tray) = &mut self.tray {
-            tray.forget_skins();
+            tray.forget_widgets();
         }
         self.list_skins();
     }
@@ -320,6 +389,9 @@ impl App {
         if let Some(Open { ui, .. }) = &self.panel {
             ui.set_prefs(preferences(&self.settings));
             ui.set_groups(groups(&self.settings));
+            let names = self.settings.layouts.keys().map(Into::into);
+            ui.set_profiles(ModelRc::new(names.collect::<VecModel<_>>()));
+            ui.set_profile(self.settings.layout.as_str().into());
         }
     }
 
@@ -463,7 +535,21 @@ impl App {
                 self.second.stop();
                 let _ = slint::quit_event_loop();
             }
-            _ if action.starts_with("widget:") => self.toggle_skin(&action[7..]),
+            "edit-layout" => {
+                self.widgets.set_editing(!self.widgets.editing());
+                self.update_widgets();
+                self.show_widgets();
+                self.restore_menu();
+            }
+            _ if action.starts_with("widget:") => {
+                self.toggle_skin(&action[7..]);
+                self.restore_menu();
+            }
+            _ if action.starts_with("layout:") => {
+                self.layout("use", &action[7..]);
+                self.restore_menu();
+            }
+            _ if action.starts_with("at:") => self.widget_action(&action[3..]),
             _ => {
                 if let Some(Open { ui, .. }) = &self.panel {
                     let window = ui.window();
@@ -576,13 +662,16 @@ fn connect(ui: &Panel) {
     });
     ui.on_flag(|name, on| on_ui(|app| app.flag(&name, on)));
     ui.on_skin(|action, folder| {
-        if action == "open" {
-            on_ui(|app| app.open_skin(&folder));
-        }
+        on_ui(|app| match action.as_str() {
+            "open" => app.open_skin(&folder),
+            "folder" => shell::open(app.skins_dir().join(folder.as_str())),
+            _ => {}
+        });
     });
     ui.on_widget(|row, option, value| {
         on_ui(|app| app.change(|s| gallery::edit(&mut s.widgets, row as usize, &option, value)));
     });
+    ui.on_layout(|action, name| on_ui(|app| app.layout(&action, &name)));
     ui.on_variable(|row, name, value| {
         on_ui(|app| app.set_variable(row as usize, &name, &value));
     });

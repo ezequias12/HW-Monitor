@@ -49,6 +49,9 @@ Cada `[[meter]]` es un elemento. Se dibujan en el orden del archivo. Hasta 256.
 | `type` | Obligatorio |
 | `at` | `[x, y]` de la esquina superior izquierda. `[0, 0]` si falta |
 | `size` | `[ancho, alto]` |
+| `click` | Qué hace un clic. Necesita `size` |
+
+`click` admite `panel` (abre la app), `play`, `next` y `previous` (teclas multimedia) o una dirección que empiece con `https://`. Si dos elementos se superponen, gana el último. Windows no manda los clics que caen en puntos totalmente transparentes: para una zona cómoda, poné detrás un `box` con `fill = "#ffffff02"`.
 
 Un número también se puede escribir como texto, por ejemplo `radius = "$radius"`. Una clave desconocida es un error, para detectar errores de tipeo.
 

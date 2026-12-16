@@ -19,6 +19,7 @@ pub const INTERVALS: [u64; 4] = [500, 1000, 2000, 5000];
 pub const OPACITY: RangeInclusive<u8> = 10..=100;
 pub const SCALE: RangeInclusive<u16> = 50..=300;
 pub const MAX_WIDGETS: usize = 32;
+const MAX_LAYOUTS: usize = 12;
 /// Farther than any real desktop, and small enough to scale without overflow.
 const MAX_OFFSET: i64 = 20_000;
 
@@ -222,7 +223,13 @@ pub struct Settings {
     pub dynamic_icon: bool,
     pub metrics: Table<Place>,
     pub thresholds: Thresholds,
+    /// The ones on screen.
     pub widgets: Vec<Widget>,
+    /// Saved sets of widgets. The one in use is only brought up to date when
+    /// another one replaces it.
+    pub layouts: BTreeMap<String, Vec<Widget>>,
+    /// Name of the one in use, or empty.
+    pub layout: String,
 }
 
 impl Default for Settings {
@@ -250,6 +257,8 @@ impl Default for Settings {
                 memory: [75., 90.],
             },
             widgets: Vec::new(),
+            layouts: BTreeMap::new(),
+            layout: String::new(),
         }
     }
 }
@@ -285,9 +294,29 @@ fn integer(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| v.as_u64().map(|_| i64::MAX))
 }
 
+fn widgets(v: &Value) -> Vec<Widget> {
+    let list = v.as_array().into_iter().flatten();
+    list.filter_map(Widget::load).take(MAX_WIDGETS).collect()
+}
+
+fn valid_layout(name: &str) -> bool {
+    (1..=40).contains(&name.chars().count())
+        && name.trim() == name
+        && !name.contains(char::is_control)
+}
+
 impl Settings {
     pub fn load(path: &Path) -> Result<Self, String> {
         let raw = read(path)?;
+        let layouts: BTreeMap<_, _> = raw["layouts"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(name, _)| valid_layout(name))
+            .map(|(name, list)| (name.clone(), widgets(list)))
+            .take(MAX_LAYOUTS)
+            .collect();
+        let layout = raw["layout"].as_str().unwrap_or_default();
         let base = Self::default();
         let flag = |v: &Value, fallback: bool| v.as_bool().unwrap_or(fallback);
         let mut metrics = base.metrics.clone();
@@ -314,13 +343,13 @@ impl Settings {
                 temperature: pair(&limits["temperature"], base.thresholds.temperature),
                 memory: pair(&limits["memory"], base.thresholds.memory),
             },
-            widgets: raw["widgets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Widget::load)
-                .take(MAX_WIDGETS)
-                .collect(),
+            widgets: widgets(&raw["widgets"]),
+            layout: if layouts.contains_key(layout) {
+                layout.into()
+            } else {
+                base.layout
+            },
+            layouts,
         })
     }
 
@@ -342,10 +371,54 @@ impl Settings {
         let t = &self.thresholds;
         raw["thresholds"] =
             json!({ "load": t.load, "temperature": t.temperature, "memory": t.memory });
-        raw["widgets"] = self.widgets.iter().map(Widget::json).collect();
+        let list = |widgets: &[Widget]| widgets.iter().map(Widget::json).collect::<Value>();
+        raw["widgets"] = list(&self.widgets);
+        raw["layout"] = json!(self.layout);
+        raw["layouts"] = self
+            .layouts
+            .iter()
+            .map(|(name, widgets)| (name.clone(), list(widgets)))
+            .collect();
         let data = serde_json::to_string_pretty(&raw).map_err(|e| e.to_string())? + "\n";
         atomic_write(path, data.as_bytes())
             .map_err(|e| format!("No se puede guardar config.json: {e}"))
+    }
+
+    /// Replaces the widgets with a saved set, after saving the current ones.
+    pub fn use_layout(&mut self, name: &str) {
+        let Some(next) = self.layouts.get(name).cloned() else {
+            return;
+        };
+        if name == self.layout {
+            return;
+        }
+        let current = std::mem::replace(&mut self.widgets, next);
+        if let Some(saved) = self.layouts.get_mut(&self.layout) {
+            *saved = current;
+        }
+        self.layout = name.into();
+    }
+
+    /// Saves the current widgets with this name, which becomes the one in use.
+    pub fn save_layout(&mut self, name: &str) {
+        let name = name.trim();
+        let full = self.layouts.len() >= MAX_LAYOUTS && !self.layouts.contains_key(name);
+        if full || !valid_layout(name) {
+            return;
+        }
+        if let Some(saved) = self.layouts.get_mut(&self.layout) {
+            saved.clone_from(&self.widgets);
+        }
+        self.layouts.insert(name.into(), self.widgets.clone());
+        self.layout = name.into();
+    }
+
+    /// Forgets a saved set. The widgets on screen stay.
+    pub fn delete_layout(&mut self, name: &str) {
+        self.layouts.remove(name);
+        if self.layout == name {
+            self.layout.clear();
+        }
     }
 
     /// Metrics worth reading: shown in the panel, the popup or both.
@@ -489,6 +562,38 @@ mod tests {
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path).unwrap(), s);
         assert_eq!(read(&path).unwrap()["widgets"][1]["vars"], json!({}));
+    }
+
+    #[test]
+    fn layouts_keep_their_own_widgets() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut s = Settings {
+            widgets: vec![Widget::new("a")],
+            ..Settings::default()
+        };
+        s.save_layout(" Trabajo ");
+        s.save_layout("Juego");
+        assert_eq!(s.layout, "Juego");
+        s.widgets.push(Widget::new("b"));
+        s.use_layout("Trabajo");
+        assert_eq!(s.widgets.len(), 1);
+        s.widgets.clear();
+        s.save(&path).unwrap();
+        s = Settings::load(&path).unwrap();
+        s.use_layout("no existe");
+        s.use_layout("Juego");
+        assert_eq!(s.widgets.len(), 2);
+        assert!(s.layouts["Trabajo"].is_empty());
+        s.delete_layout("Juego");
+        assert_eq!((s.layout.as_str(), s.widgets.len()), ("", 2));
+        for bad in ["", "  ", "a\nb", &"x".repeat(41)] {
+            s.save_layout(bad);
+        }
+        for i in 0..20 {
+            s.save_layout(&i.to_string());
+        }
+        assert_eq!(s.layouts.len(), MAX_LAYOUTS);
     }
 
     #[test]

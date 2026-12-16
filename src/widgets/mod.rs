@@ -1,4 +1,5 @@
 //! Desktop widgets: small layered windows drawn with Direct2D.
+pub mod menu;
 pub mod paint;
 pub mod place;
 pub mod scene;
@@ -17,7 +18,7 @@ use crate::{
 use paint::{Painter, Surface};
 use place::Rect;
 use scene::{Align, Area, CRITICAL, Figure, Font, HIGH, Rgba};
-use skin::Skin;
+use skin::{Click, Skin};
 use stack::Stack;
 use std::{
     error::Error,
@@ -32,6 +33,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTR
 const REACH: f32 = 10.;
 /// Between a new widget and whatever is next to it, in logical pixels.
 const GAP: f32 = 16.;
+/// Least opacity while the layout is edited, so that nothing goes unnoticed.
+const VISIBLE: u8 = 60;
 /// Movement that turns a click into a drag, in physical pixels.
 const SLACK: i32 = 4;
 
@@ -83,8 +86,19 @@ pub fn installed(root: &Path) -> Vec<(String, String)> {
     list
 }
 
+/// What the app has to do after `Widgets::handle`.
+#[derive(Debug, PartialEq)]
+pub enum Event {
+    /// A widget has a new position: see `Widgets::configs`.
+    Moved,
+    Menu(window::Id),
+    Click(Click),
+}
+
 struct Drag {
     index: usize,
+    /// The widget does not follow the pointer.
+    locked: bool,
     /// Pointer position when the button went down.
     from: (i32, i32),
     /// Widget position at that moment.
@@ -145,13 +159,35 @@ impl Open {
         self.skin.as_ref().map_or(BROKEN, |skin| skin.size)
     }
 
-    fn figures(&self, data: &Data) -> Vec<Figure> {
+    /// What a click does at this point of the screen.
+    fn click(&self, (x, y): (i32, i32)) -> Option<&Click> {
+        let at = |v: i32, start: i32| (v - start) as f32 / self.scale;
+        let (x, y) = (at(x, self.area.left), at(y, self.area.top));
+        let inside = |a: &Area| x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h;
+        let meters = self.skin.as_ref()?.meters.iter().rev();
+        meters
+            .filter(|m| inside(&m.area))
+            .find_map(|m| m.click.as_ref())
+    }
+
+    fn figures(&self, data: &Data, editing: bool) -> Vec<Figure> {
         let mut figures = match &self.skin {
             Some(skin) => scene::build(skin, data),
             None => Vec::new(),
         };
         if let Some(error) = &self.error {
             figures.extend(warning(error, &self.config.skin, self.size(), &self.skin));
+        }
+        if editing {
+            let [w, h] = self.size();
+            figures.push(Figure::Box {
+                area: Area { x: 0., y: 0., w, h },
+                radius: 0.,
+                // Also lets the transparent parts be dragged.
+                fill: Some(Rgba([255, 255, 255, 24])),
+                border: Some((Rgba([255; 4]), 1.)),
+                clip: None,
+            });
         }
         figures
     }
@@ -172,6 +208,8 @@ pub struct Widgets {
     /// Monitor with a program in full screen.
     covered: Option<String>,
     drag: Option<Drag>,
+    /// Every widget is in sight, with its border, and can be moved.
+    editing: bool,
 }
 
 impl Widgets {
@@ -209,6 +247,37 @@ impl Widgets {
             wanted[metric] = true;
         }
         wanted
+    }
+
+    pub fn editing(&self) -> bool {
+        self.editing
+    }
+
+    /// Call `update` afterwards.
+    pub fn set_editing(&mut self, on: bool) {
+        self.editing = on && !self.is_empty();
+        self.drag = None;
+        self.arrange();
+    }
+
+    /// Reads a skin again even if its files look the same.
+    pub fn refresh(&mut self, row: usize) {
+        if let Some(open) = self.open.get_mut(row) {
+            open.stamps.clear();
+            open.stamps.push((open.dir.clone(), None));
+            self.reload();
+        }
+    }
+
+    pub fn open_menu(&self, id: window::Id) {
+        let Some(open) = self.index(id).map(|i| &self.open[i]) else {
+            return;
+        };
+        let title = open.skin.as_ref().map_or(&open.config.skin, |s| &s.name);
+        match menu::build(id, title, &open.config, self.editing) {
+            Ok(menu) => open.window.open_menu(menu),
+            Err(e) => report(&e),
+        }
     }
 
     /// Reads again the skins whose files changed. Returns whether any did.
@@ -313,9 +382,15 @@ impl Widgets {
             }
             open.area = area;
             open.stale = true;
-            open.window.set_click_through(open.config.click_through);
+            open.window
+                .set_click_through(open.config.click_through && !self.editing);
             if let Some(stack) = &self.stack {
-                stack.place(&open.window, open.config.layer);
+                let layer = if self.editing {
+                    Layer::Top
+                } else {
+                    open.config.layer
+                };
+                stack.place(&open.window, layer);
             }
         }
         self.paint();
@@ -334,7 +409,7 @@ impl Widgets {
             now: self.sampled.unwrap_or_else(Instant::now),
         };
         for open in &mut self.open {
-            let figures = open.figures(&data);
+            let figures = open.figures(&data, self.editing);
             if figures != open.figures {
                 open.figures = figures;
                 open.stale = true;
@@ -353,7 +428,9 @@ impl Widgets {
                 continue;
             }
             if open.stale {
-                match draw(&mut self.painter, open) {
+                let least = if self.editing { VISIBLE } else { 0 };
+                let opacity = open.config.opacity.max(least);
+                match draw(&mut self.painter, open, opacity) {
                     Ok(()) => open.stale = false,
                     Err(e) => {
                         report(&e);
@@ -377,7 +454,7 @@ impl Widgets {
     /// Follows "show desktop" and full-screen programs.
     fn restack(&mut self) {
         let Some(stack) = &mut self.stack else { return };
-        if stack.refresh() {
+        if stack.refresh() && !self.editing {
             for open in &self.open {
                 if open.config.layer == Layer::Desktop {
                     stack.place(&open.window, Layer::Desktop);
@@ -391,15 +468,15 @@ impl Widgets {
         }
     }
 
-    /// Handles the queued notices. Returns whether a configuration changed.
-    pub fn handle(&mut self) -> bool {
-        let mut changed = false;
+    /// Handles the queued notices.
+    pub fn handle(&mut self) -> Vec<Event> {
+        let mut events = Vec::new();
         for notice in window::take() {
             match notice {
                 Notice::Press(id, at) => self.press(id, at),
                 Notice::Move(id, at) => self.pull(id, at),
-                Notice::Release(id) => changed |= self.release(id),
-                Notice::Menu(..) => {}
+                Notice::Release(id) => events.extend(self.release(id)),
+                Notice::Menu(id, _) => events.push(Event::Menu(id)),
                 Notice::Screens => {
                     self.monitors = window::monitors();
                     self.arrange();
@@ -421,20 +498,25 @@ impl Widgets {
                 Notice::Settled => self.restack(),
             }
         }
-        changed
+        events
     }
 
-    fn index(&self, id: window::Id) -> Option<usize> {
+    #[cfg(test)]
+    pub fn id(&self, row: usize) -> window::Id {
+        self.open[row].window.id()
+    }
+
+    /// Position in the configuration of the widget with this window.
+    pub fn index(&self, id: window::Id) -> Option<usize> {
         self.open.iter().position(|o| o.window.id() == id)
     }
 
     fn press(&mut self, id: window::Id, from: (i32, i32)) {
-        if let Some(index) = self.index(id)
-            && !self.open[index].config.locked
-        {
-            let area = self.open[index].area;
+        if let Some(index) = self.index(id) {
+            let Open { area, config, .. } = &self.open[index];
             self.drag = Some(Drag {
                 index,
+                locked: config.locked && !self.editing,
                 from,
                 origin: (area.left, area.top),
                 moving: false,
@@ -450,7 +532,7 @@ impl Widgets {
         }
         let moved = (at.0 - drag.from.0, at.1 - drag.from.1);
         drag.moving |= moved.0.abs().max(moved.1.abs()) >= SLACK;
-        if !drag.moving {
+        if !drag.moving || drag.locked {
             return;
         }
         let size = (open.area.width(), open.area.height());
@@ -470,19 +552,22 @@ impl Widgets {
         open.window.move_to(to);
     }
 
-    fn release(&mut self, id: window::Id) -> bool {
-        let Some(drag) = self.drag.take() else {
-            return false;
-        };
+    fn release(&mut self, id: window::Id) -> Option<Event> {
+        let drag = self.drag.take()?;
         let open = &mut self.open[drag.index];
-        if open.window.id() != id || !drag.moving {
-            return false;
+        if open.window.id() != id {
+            return None;
+        }
+        if !drag.moving {
+            let click = open.click(drag.from).filter(|_| !self.editing);
+            return click.cloned().map(Event::Click);
+        }
+        if drag.locked {
+            return None;
         }
         let area = open.area;
         let centre = ((area.left + area.right) / 2, (area.top + area.bottom) / 2);
-        let Some(monitor) = at_point(&self.monitors, centre) else {
-            return false;
-        };
+        let monitor = at_point(&self.monitors, centre)?;
         let (anchor, offset) = place::anchored(
             (area.left, area.top),
             (area.width(), area.height()),
@@ -498,11 +583,11 @@ impl Widgets {
             monitor.name.clone()
         };
         self.arrange();
-        true
+        Some(Event::Moved)
     }
 }
 
-fn draw(painter: &mut Option<Painter>, open: &mut Open) -> Result<(), Box<dyn Error>> {
+fn draw(painter: &mut Option<Painter>, open: &mut Open, opacity: u8) -> Result<(), Box<dyn Error>> {
     let painter = match painter {
         Some(painter) => painter,
         None => painter.insert(Painter::new()?),
@@ -515,7 +600,7 @@ fn draw(painter: &mut Option<Painter>, open: &mut Open) -> Result<(), Box<dyn Er
     };
     let dirty = painter.draw(surface, open.scale, &open.figures, fonts)?;
     open.window
-        .present(surface.canvas(), &open.area, open.config.opacity, dirty)?;
+        .present(surface.canvas(), &open.area, opacity, dirty)?;
     Ok(())
 }
 
@@ -586,6 +671,25 @@ fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_finds_the_last_meter_under_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let skin = dir.path().join("a");
+        std::fs::create_dir(&skin).unwrap();
+        let meter = |at: &str, click: &str| {
+            format!("[[meter]]\ntype='box'\nfill='#fff'\nat={at}\nsize=[20,20]\nclick='{click}'\n")
+        };
+        let head = "[skin]\nformat=1\nname='a'\nsize=[50,50]\n";
+        let (first, second) = (meter("[0,0]", "panel"), meter("[10,0]", "https://a.b"));
+        std::fs::write(skin.join(skin::FILE), format!("{head}{first}{second}")).unwrap();
+        let mut open = Open::new(&Widget::new("a"), dir.path()).unwrap();
+        (open.scale, open.area) = (2., Rect::new((100, 100), (100, 100)));
+        assert_eq!(open.click((119, 100)), Some(&Click::Panel));
+        let web = Click::Web("https://a.b".into());
+        assert_eq!(open.click((121, 139)), Some(&web));
+        assert_eq!(open.click((121, 141)), None);
+    }
 
     fn monitor(name: &str, left: i32, primary: bool) -> Monitor {
         Monitor {

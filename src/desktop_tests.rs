@@ -112,6 +112,38 @@ fn add_skin(dir: &tempfile::TempDir, folder: &str) {
 }
 
 #[test]
+fn layouts_and_menu_entries_change_the_widgets() {
+    let (dir, ui, _rx) = init();
+    add_skin(&dir, "mio");
+    on_ui(|app| app.action("edit-layout"));
+    assert!(!ui.get_editing(), "there is nothing to edit");
+    ui.invoke_skin("open".into(), "mio".into());
+    ui.invoke_layout("save".into(), "Trabajo".into());
+    ui.invoke_layout("save".into(), "Juego".into());
+    assert_eq!(ui.get_profiles().row_count(), 2);
+    assert_eq!(ui.get_profile(), "Juego");
+    on_ui(|app| {
+        app.action("edit-layout");
+        let id = app.widgets.id(0);
+        app.action(&format!("at:{id}:opacity:40"));
+        app.action(&format!("at:{id}:locked:1"));
+        let widget = &app.settings.widgets[0];
+        assert_eq!((widget.opacity, widget.locked), (40, true));
+        app.action(&format!("at:{id}:close:0"));
+        app.action(&format!("at:{id}:close:0"));
+        assert!(app.settings.widgets.is_empty());
+    });
+    assert!(!ui.get_editing(), "closing the last one ends the edition");
+    on_ui(|app| {
+        app.action("layout:Trabajo");
+        assert_eq!(app.settings.widgets[0].opacity, 100);
+        app.action("layout:Juego");
+        assert!(app.settings.widgets.is_empty());
+    });
+    APP.set(None);
+}
+
+#[test]
 fn skins_are_only_loaded_while_their_section_is_open() {
     let (dir, ui, _rx) = init();
     add_skin(&dir, "mio");

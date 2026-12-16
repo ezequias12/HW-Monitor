@@ -4,6 +4,7 @@
 //! borrowed, so it only queues notices. They are handled later by the event loop.
 use super::{paint::Canvas, place::Rect};
 use std::{cell::RefCell, io, ptr, sync::Once};
+use tray_icon::menu::{ContextMenu, Menu};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM},
     Graphics::Gdi::{
@@ -15,12 +16,13 @@ use windows_sys::Win32::{
         HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
         Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture},
         WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetWindowLongPtrW,
-            GetWindowRect, IDC_ARROW, IsWindowVisible, LoadCursorW, MA_NOACTIVATE,
-            MONITORINFOF_PRIMARY, PBT_APMRESUMEAUTOMATIC, RegisterClassExW, RegisterWindowMessageW,
-            SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-            SetWindowLongPtrW, SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
-            UpdateLayeredWindowIndirect, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetForegroundWindow,
+            GetWindowLongPtrW, GetWindowRect, IDC_ARROW, IsWindowVisible, LoadCursorW,
+            MA_NOACTIVATE, MONITORINFOF_PRIMARY, PBT_APMRESUMEAUTOMATIC, PostMessageW,
+            RegisterClassExW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE,
+            SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW,
+            SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
+            UpdateLayeredWindowIndirect, WM_APP, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
             WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
             WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_LAYERED,
             WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
@@ -51,7 +53,12 @@ pub enum Notice {
 
 thread_local! {
     static QUEUE: RefCell<Vec<Notice>> = const { RefCell::new(Vec::new()) };
+    /// Waits for `OPEN_MENU`.
+    static MENU: RefCell<Option<Menu>> = const { RefCell::new(None) };
 }
+
+/// Posted by `Window::open_menu`.
+const OPEN_MENU: u32 = WM_APP;
 
 pub fn take() -> Vec<Notice> {
     QUEUE.take()
@@ -113,6 +120,22 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
         }
         WM_CAPTURECHANGED => push(Notice::Release(id)),
         WM_RBUTTONUP => push(Notice::Menu(id, pointer())),
+        // Posted, so it arrives from the event loop, when nothing is borrowed.
+        // The menu has its own loop, which keeps the app going meanwhile.
+        OPEN_MENU => {
+            if let Some(menu) = MENU.take() {
+                // SAFETY: the window belongs to this thread. If it is destroyed
+                // meanwhile, Windows closes the menu.
+                unsafe {
+                    let before = GetForegroundWindow();
+                    menu.show_context_menu_for_hwnd(hwnd as isize, None);
+                    // The menu needs the focus, but the widget does not keep it.
+                    if GetForegroundWindow() == hwnd && !before.is_null() {
+                        SetForegroundWindow(before);
+                    }
+                }
+            }
+        }
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
         // Only the app closes its widgets.
         WM_CLOSE => {}
@@ -242,6 +265,13 @@ impl Window {
             return Err(io::Error::last_os_error());
         }
         Ok(())
+    }
+
+    /// Shows a menu at the pointer, once the current work is done.
+    pub fn open_menu(&self, menu: Menu) {
+        MENU.set(Some(menu));
+        // SAFETY: no pointers involved.
+        unsafe { PostMessageW(self.0, OPEN_MENU, 0, 0) };
     }
 
     pub fn move_to(&self, (x, y): (i32, i32)) {

@@ -53,7 +53,19 @@ impl Look {
     }
 }
 
-/// Entry of the Widgets submenu.
+/// What the Widgets submenu shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WidgetMenu {
+    pub skins: Vec<SkinItem>,
+    /// Names of the saved layouts.
+    pub layouts: Vec<String>,
+    /// The one in use, or empty.
+    pub layout: String,
+    /// There is something to edit.
+    pub any: bool,
+    pub editing: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SkinItem {
     /// Folder under `skins`, such as "red" or "local/red".
@@ -80,23 +92,40 @@ fn entries(skins: &[SkinItem]) -> Vec<(String, String, bool)> {
 
 /// Replaces the children of the Widgets submenu. The placeholder has no id
 /// because it is disabled and never fires an event.
-fn fill(submenu: &Submenu, skins: &[SkinItem]) {
+fn fill(submenu: &Submenu, menu: &WidgetMenu) -> tray_icon::menu::Result<()> {
     while submenu.remove_at(0).is_some() {}
-    if skins.is_empty() {
-        let _ = submenu.append(&MenuItem::new("No hay skins instaladas", false, None));
-        return;
+    if menu.skins.is_empty() {
+        submenu.append(&MenuItem::new("No hay skins instaladas", false, None))?;
     }
-    for (id, text, checked) in entries(skins) {
-        let _ = submenu.append(&CheckMenuItem::with_id(id, text, true, checked, None));
+    for (id, text, checked) in entries(&menu.skins) {
+        submenu.append(&CheckMenuItem::with_id(id, text, true, checked, None))?;
     }
+    submenu.append(&PredefinedMenuItem::separator())?;
+    if !menu.layouts.is_empty() {
+        let layouts = Submenu::new("Disposiciones", true);
+        for name in &menu.layouts {
+            let (id, text) = (format!("layout:{name}"), name.replace('&', "&&"));
+            let used = *name == menu.layout;
+            layouts.append(&CheckMenuItem::with_id(id, text, true, used, None))?;
+        }
+        submenu.append(&layouts)?;
+    }
+    submenu.append(&CheckMenuItem::with_id(
+        "edit-layout",
+        "Editar disposición",
+        menu.any,
+        menu.editing,
+        None,
+    ))?;
+    submenu.append(&MenuItem::with_id("widgets", "Administrar", true, None))
 }
 
 pub struct Tray {
     icon: TrayIcon,
     pause: MenuItem,
     widgets: Submenu,
-    /// `None` when forgotten, so the next `set_skins` rebuilds the submenu.
-    skins: Option<Vec<SkinItem>>,
+    /// `None` when forgotten, so the next `set_widgets` rebuilds the submenu.
+    shown: Option<WidgetMenu>,
     look: Look,
 }
 
@@ -105,7 +134,7 @@ impl Tray {
         let item = |id: &str, label: &str| MenuItem::with_id(id, label, true, None);
         let pause = item("pause", "Pausar");
         let widgets = Submenu::new("Widgets", true);
-        fill(&widgets, &[]);
+        fill(&widgets, &WidgetMenu::default())?;
         let menu = Menu::with_items(&[
             &item("show", "Abrir"),
             &item("settings", "Configuración"),
@@ -143,7 +172,7 @@ impl Tray {
             icon,
             pause,
             widgets,
-            skins: Some(Vec::new()),
+            shown: None,
             look,
         })
     }
@@ -165,19 +194,17 @@ impl Tray {
         }
     }
 
-    /// Rebuilds the Widgets submenu, only when the list changed.
-    pub fn set_skins(&mut self, skins: Vec<SkinItem>) {
-        if self.skins.as_ref() == Some(&skins) {
-            return;
+    /// Rebuilds the Widgets submenu, only when something changed.
+    pub fn set_widgets(&mut self, menu: WidgetMenu) {
+        if self.shown.as_ref() != Some(&menu) && fill(&self.widgets, &menu).is_ok() {
+            self.shown = Some(menu);
         }
-        fill(&self.widgets, &skins);
-        self.skins = Some(skins);
     }
 
-    /// Makes the next `set_skins` rebuild even with the same list. Windows
+    /// Makes the next `set_widgets` rebuild even with the same list. Windows
     /// toggles the check by itself on click, so the menu can drift from it.
-    pub fn forget_skins(&mut self) {
-        self.skins = None;
+    pub fn forget_widgets(&mut self) {
+        self.shown = None;
     }
 
     pub fn rect(&self) -> Option<Rect> {

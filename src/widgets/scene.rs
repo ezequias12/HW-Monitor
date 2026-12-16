@@ -298,7 +298,11 @@ mod tests {
             vars: Vec::new(),
             meters: shapes
                 .into_iter()
-                .map(|shape| Meter { area: AREA, shape })
+                .map(|shape| Meter {
+                    area: AREA,
+                    shape,
+                    click: None,
+                })
                 .collect(),
             fonts: Vec::new(),
         }

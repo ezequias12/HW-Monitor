@@ -119,7 +119,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 terminada en `widgets/f2`. **Sigue F3.**
+F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 terminada en `widgets/f2` y F3 en `widgets/f3`. **Sigue F4.**
 
 ### F1. Ventana de escritorio
 
@@ -150,13 +150,13 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 
 ### F3. Manejo desde la app
 
-- [ ] 3.1 **O** Contrato entre Slint y Rust para la sección Widgets
-- [ ] 3.2 **M** Pantalla: lista con vista previa, opciones y editor de `vars`
-- [ ] 3.3 **L** Conectar las opciones con `config.json`
-- [ ] 3.4 **L** Menú con clic derecho
-- [ ] 3.5 **M** Modo "Editar disposición"
-- [ ] 3.6 **L** Perfiles
-- [ ] 3.7 **O** Acciones al hacer clic, de una lista cerrada
+- [x] 3.1 **O** Contrato entre Slint y Rust para la sección Widgets
+- [x] 3.2 **M** Pantalla: lista con vista previa, opciones y editor de `vars`
+- [x] 3.3 **L** Conectar las opciones con `config.json`
+- [x] 3.4 **L** Menú con clic derecho
+- [x] 3.5 **M** Modo "Editar disposición"
+- [x] 3.6 **L** Perfiles
+- [x] 3.7 **O** Acciones al hacer clic, de una lista cerrada
 
 ### F4. Elementos avanzados
 

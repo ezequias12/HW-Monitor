@@ -61,6 +61,18 @@ pub struct Meter {
     /// Width and height are zero when the skin does not give them.
     pub area: Area,
     pub shape: Shape,
+    pub click: Option<Click>,
+}
+
+/// What a click on a meter does. A skin can only choose from this list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Click {
+    Panel,
+    Play,
+    Next,
+    Previous,
+    /// An address that starts with `https://`.
+    Web(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -576,6 +588,29 @@ impl<'a> Field<'a> {
         }
     }
 
+    fn click(&self) -> Checked<Click> {
+        let text = self.text()?;
+        Ok(match text.as_str() {
+            "panel" => Click::Panel,
+            "play" => Click::Play,
+            "next" => Click::Next,
+            "previous" => Click::Previous,
+            web if web.starts_with("https://")
+                && web.len() > 8
+                && !web.contains(|c: char| c.is_whitespace() || c.is_control()) =>
+            {
+                Click::Web(text)
+            }
+            _ => {
+                let why = format!(
+                    "`click` no admite `{text}`; opciones: `panel`, `play`, `next`, `previous` o \
+                     una dirección `https://`"
+                );
+                return Err(self.fault(why));
+            }
+        })
+    }
+
     /// The name of a datum that is a number.
     fn numeric(&self) -> Checked<Key> {
         let name = self.text()?;
@@ -793,14 +828,22 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
     } else {
         fields.get("size")
     };
-    let [w, h] = match size {
+    let [w, h] = match &size {
         Some(size) => size.pair((0., 10000.))?,
         None => [0.; 2],
+    };
+    let click = match fields.get("click") {
+        Some(field) if size.is_none() => {
+            return Err(field.fault("`click` necesita `size`"));
+        }
+        Some(field) => Some(field.click()?),
+        None => None,
     };
     fields.finish()?;
     Ok(Meter {
         area: Area { x, y, w, h },
         shape,
+        click,
     })
 }
 
@@ -1029,6 +1072,7 @@ color = "level:cpu.temp $soft"
             ],
             meters: vec![
                 Meter {
+                    click: None,
                     area: area(0., 0., 260., 120.),
                     shape: Shape::Box {
                         fill: Some(Ink::Fixed(Rgba([11, 11, 11, 204]))),
@@ -1037,6 +1081,7 @@ color = "level:cpu.temp $soft"
                     },
                 },
                 Meter {
+                    click: None,
                     area: area(16., 34., 0., 0.),
                     shape: Shape::Text {
                         text: Template::parse("{cpu.load}").unwrap(),
@@ -1047,6 +1092,7 @@ color = "level:cpu.temp $soft"
                     },
                 },
                 Meter {
+                    click: None,
                     area: area(244., 12.5, 0., 0.),
                     shape: Shape::Text {
                         text: Template::parse("Año {time.year}").unwrap(),
@@ -1057,6 +1103,7 @@ color = "level:cpu.temp $soft"
                     },
                 },
                 Meter {
+                    click: None,
                     area: area(16., 80., 228., 6.),
                     shape: Shape::Bar {
                         source: Gauge {
@@ -1071,6 +1118,7 @@ color = "level:cpu.temp $soft"
                     },
                 },
                 Meter {
+                    click: None,
                     area: area(16., 90., 228., 24.),
                     shape: Shape::Line {
                         source: Metric::CpuTemp,
@@ -1240,6 +1288,16 @@ max = "$total""#
             ("otra = 1", 5, "clave desconocida `otra` en `[skin]`"),
             ("[extra]", 5, "clave desconocida `extra` en la raíz"),
             ("a = ", 5, "TOML inválido: "),
+            (
+                "[[meter]]\ntype = 'text'\ntext = 'x'\nclick = 'panel'",
+                8,
+                "`click` necesita `size`",
+            ),
+            (
+                "[[meter]]\ntype = 'box'\nfill = '#fff'\nsize = [9, 9]\nclick = 'http://a'",
+                9,
+                "`click` no admite `http://a`",
+            ),
             ("[vars]\nAcc = 1", 6, "nombre de variable inválido `Acc`"),
             ("[vars]\na = true", 6, "`a` tiene que ser un texto o un"),
             ("[vars]\na = nan", 6, "`a` tiene que ser un texto o un"),
