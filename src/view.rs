@@ -39,9 +39,23 @@ pub fn text(metric: Metric, reading: &Reading, fahrenheit: bool) -> (String, Str
     }
 }
 
-/// Curve in a 600 x 100 box: ten units per second, newest on the right.
+/// Point of a curve in a 600 x 100 box: ten units per second, newest on the
+/// right, y growing downwards.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Point {
+    /// Connected to the previous point. False for the first one and after a gap.
+    pub joined: bool,
+    pub x: f32,
+    pub y: f32,
+}
+
 /// Interruptions longer than three intervals leave a gap.
-fn curve(history: &History, kind: Kind, interval_ms: u64, now: Instant) -> String {
+pub fn points(
+    history: &History,
+    kind: Kind,
+    interval_ms: u64,
+    now: Instant,
+) -> impl Iterator<Item = Point> + '_ {
     let (low, high) = match kind {
         Kind::Percent | Kind::Bytes => (0., 100.),
         Kind::Celsius => (20., 100.),
@@ -51,19 +65,26 @@ fn curve(history: &History, kind: Kind, interval_ms: u64, now: Instant) -> Strin
             (0., if top > 0. { top * 1.15 } else { 1. })
         }
     };
-    let mut path = String::with_capacity(history.len() * 14);
     let mut last: Option<Instant> = None;
-    for &(at, v) in history {
+    history.iter().filter_map(move |&(at, v)| {
         let age = now.saturating_duration_since(at);
         if age > WINDOW {
-            continue;
+            return None;
         }
         let joined =
             last.is_some_and(|l| at.duration_since(l).as_millis() as u64 <= interval_ms * 3 + 500);
         let x = 600. - age.as_secs_f32() * 10.;
         let y = 100. - ((v - low) / (high - low)).clamp(0., 1.) * 100.;
-        let _ = write!(path, "{}{x:.0} {y:.0}", if joined { "L" } else { "M" });
         last = Some(at);
+        Some(Point { joined, x, y })
+    })
+}
+
+/// Path text of `points`: `M` starts a new piece, `L` continues the previous one.
+fn curve(history: &History, kind: Kind, interval_ms: u64, now: Instant) -> String {
+    let mut path = String::with_capacity(history.len() * 14);
+    for Point { joined, x, y } in points(history, kind, interval_ms, now) {
+        let _ = write!(path, "{}{x:.0} {y:.0}", if joined { "L" } else { "M" });
     }
     path
 }
@@ -245,6 +266,25 @@ mod tests {
         ]);
         assert_eq!(curve(&h, Kind::Percent, 1000, now), "M0 100L10 50M600 0");
         assert_eq!(curve(&History::new(), Kind::Percent, 1000, now), "");
+    }
+
+    #[test]
+    fn points_keep_unrounded_values_and_break_on_gaps() {
+        let now = Instant::now();
+        let start = now - Duration::from_secs(60);
+        let h = History::from([
+            (start, 0.),
+            (start + Duration::from_secs(1), 50.),
+            (start + Duration::from_secs(60), 100.),
+        ]);
+        let got: Vec<Point> = points(&h, Kind::Percent, 1000, now).collect();
+        let want: [(bool, f32, f32); 3] = [(false, 0., 100.), (true, 10., 50.), (false, 600., 0.)];
+        assert_eq!(got.len(), want.len());
+        for (p, (joined, x, y)) in got.iter().zip(want) {
+            assert_eq!(p.joined, joined);
+            assert!((p.x - x).abs() < 0.01, "x {} != {x}", p.x);
+            assert!((p.y - y).abs() < 0.01, "y {} != {y}", p.y);
+        }
     }
 
     #[test]

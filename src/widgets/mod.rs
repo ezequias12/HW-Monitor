@@ -365,7 +365,9 @@ fn figures(state: &State, settings: &Settings) -> Vec<Figure> {
         Figure::Box {
             area: Area { x: 0., y: 0., w, h },
             radius: 14.,
-            fill: Rgba([11, 11, 11, 204]),
+            fill: Some(Rgba([11, 11, 11, 204])),
+            border: None,
+            clip: None,
         },
         text(16., 12., "CPU".into(), 13., [255, 255, 255, 153]),
         text(16., 34., show(Metric::CpuLoad), 34., [255; 4]),

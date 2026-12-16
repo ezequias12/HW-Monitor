@@ -197,14 +197,16 @@ impl Painter {
         // SAFETY: called between BeginDraw and EndDraw, with live resources.
         unsafe {
             match figure {
-                Figure::Box { area, radius, fill } => {
+                Figure::Box {
+                    area, radius, fill, ..
+                } => {
                     let shape = D2D1_ROUNDED_RECT {
                         rect: rect(area),
                         radiusX: *radius,
                         radiusY: *radius,
                     };
                     self.target
-                        .FillRoundedRectangle(&shape, &self.brush(*fill)?);
+                        .FillRoundedRectangle(&shape, &self.brush(fill.unwrap_or(Rgba([0; 4])))?);
                 }
                 Figure::Text {
                     area,
@@ -213,6 +215,7 @@ impl Painter {
                     color,
                     align,
                 } => self.text(area, text, font, *color, *align)?,
+                Figure::Path { .. } | Figure::Image { .. } => {}
             }
         }
         Ok(())
@@ -341,7 +344,9 @@ mod tests {
                 h: 10.,
             },
             radius: 0.,
-            fill: Rgba(fill),
+            fill: Some(Rgba(fill)),
+            border: None,
+            clip: None,
         }
     }
 
