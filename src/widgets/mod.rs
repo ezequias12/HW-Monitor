@@ -314,7 +314,7 @@ fn draw(painter: &mut Option<Painter>, open: &Open) -> Result<(), Box<dyn Error>
         None => painter.insert(Painter::new()?),
     };
     let size = (open.area.width(), open.area.height());
-    let canvas = painter.draw(size, open.scale, &open.figures)?;
+    let canvas = painter.draw(size, open.scale, &open.figures, &[])?;
     open.window
         .present(canvas, &open.area, open.config.opacity)?;
     Ok(())

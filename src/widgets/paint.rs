@@ -1,20 +1,36 @@
 //! Draws figures with Direct2D, in software, on a bitmap with per-pixel alpha.
-//! Only this file knows about Direct2D and DirectWrite.
-use super::scene::{Align, Area, Figure, Font, Rgba};
-use std::{ptr, slice};
+//! Only this file knows about Direct2D, DirectWrite and WIC.
+use super::{
+    scene::{Align, Area, CRITICAL, Figure, Font, Rgba},
+    skin::Fit,
+};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    ptr, slice,
+};
 use windows::{
     Win32::{
-        Foundation::RECT,
+        Foundation::{
+            E_INVALIDARG, GENERIC_READ, RECT, WINCODEC_ERR_IMAGESIZEOUTOFRANGE,
+            WINCODEC_ERR_UNKNOWNIMAGEFORMAT,
+        },
         Graphics::{
             Direct2D::{
                 Common::{
-                    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+                    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F,
+                    D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
+                    D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
                 },
-                D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
-                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
-                D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT,
-                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget,
-                ID2D1Factory, ID2D1SolidColorBrush,
+                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+                D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
+                D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
+                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap,
+                ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
+                ID2D1StrokeStyle,
             },
             DirectWrite::{
                 DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_ITALIC,
@@ -22,8 +38,8 @@ use windows::{
                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
                 DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
                 DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory5,
-                IDWriteFontCollection, IDWriteFontCollection1, IDWriteInMemoryFontFileLoader,
-                IDWriteTextFormat,
+                IDWriteFontCollection, IDWriteFontCollection1, IDWriteFontFile,
+                IDWriteInMemoryFontFileLoader, IDWriteTextFormat,
             },
             Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
             Gdi::{
@@ -31,6 +47,14 @@ use windows::{
                 DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, HBITMAP, HDC, HGDIOBJ,
                 SelectObject,
             },
+            Imaging::{
+                CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_ContainerFormatPng,
+                GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapCacheOnLoad,
+                WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnLoad,
+            },
+        },
+        System::Com::{
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
         },
     },
     core::{BOOL, HSTRING, Interface, Result, w},
@@ -39,6 +63,25 @@ use windows_numerics::Vector2;
 
 /// The typeface of the app. It is not installed in Windows.
 const APP_FONT: &[u8] = include_bytes!("../../ui/fonts/geist-mono.ttf");
+
+const PIXELS: D2D1_PIXEL_FORMAT = D2D1_PIXEL_FORMAT {
+    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+};
+/// Longest side of an image, in pixels.
+const MAX_IMAGE: u32 = 4096;
+/// Side of the warning shown instead of a broken image without a size.
+const BROKEN: f32 = 32.;
+
+thread_local! {
+    /// WIC needs COM in the thread. The window of the app may have already
+    /// started it, with this mode or another one, and both are fine: the result
+    /// is ignored, and it is never undone because others may depend on it.
+    static COM: () = {
+        // SAFETY: no pointers involved.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    };
+}
 
 /// A bitmap that both Direct2D and `UpdateLayeredWindow` can use.
 pub struct Canvas {
@@ -117,27 +160,42 @@ pub struct Painter {
     write: IDWriteFactory5,
     loader: IDWriteInMemoryFontFileLoader,
     fonts: IDWriteFontCollection1,
+    factory: ID2D1Factory,
+    /// Round joins and ends.
+    stroke: ID2D1StrokeStyle,
     target: ID2D1DCRenderTarget,
     /// Reused between widgets of the same size.
     canvas: Option<Canvas>,
+    /// By path. The ones that cannot be read are kept as `None`, so that the
+    /// disk is not read again on every drawing.
+    images: HashMap<PathBuf, Option<ID2D1Bitmap>>,
+    /// Typefaces of the skins, by their list of files.
+    collections: HashMap<Vec<PathBuf>, Option<IDWriteFontCollection1>>,
 }
 
 impl Painter {
     pub fn new() -> Result<Self> {
-        // SAFETY: plain factory calls with valid arguments. `loader` copies the
-        // font data because no owner object is given.
+        COM.with(|()| ());
+        // SAFETY: plain factory calls with valid arguments.
         unsafe {
             let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let target = factory.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
                 // In software: loading the graphics driver costs far more
                 // memory than these small bitmaps need.
                 r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-                pixelFormat: D2D1_PIXEL_FORMAT {
-                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                },
+                pixelFormat: PIXELS,
                 ..Default::default()
             })?;
+            let stroke = factory.CreateStrokeStyle(
+                &D2D1_STROKE_STYLE_PROPERTIES {
+                    startCap: D2D1_CAP_STYLE_ROUND,
+                    endCap: D2D1_CAP_STYLE_ROUND,
+                    lineJoin: D2D1_LINE_JOIN_ROUND,
+                    miterLimit: 1.,
+                    ..Default::default()
+                },
+                None,
+            )?;
             // ClearType needs an opaque background.
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
@@ -145,12 +203,7 @@ impl Painter {
             let loader = write.CreateInMemoryFontFileLoader()?;
             write.RegisterFontFileLoader(&loader)?;
             let fonts = (|| {
-                let file = loader.CreateInMemoryFontFileReference(
-                    &write,
-                    APP_FONT.as_ptr().cast(),
-                    APP_FONT.len() as u32,
-                    None,
-                )?;
+                let file = memory_font(&write, &loader, APP_FONT)?;
                 let set = write.CreateFontSetBuilder()?;
                 set.AddFontFile(&file)?;
                 write.CreateFontCollectionFromFontSet(&set.CreateFontSet()?)
@@ -162,14 +215,44 @@ impl Painter {
                 write,
                 loader,
                 fonts,
+                factory,
+                stroke,
                 target,
                 canvas: None,
+                images: HashMap::new(),
+                collections: HashMap::new(),
             })
         }
     }
 
-    /// `size` is in physical pixels, the figures in logical ones.
-    pub fn draw(&mut self, size: (i32, i32), scale: f32, figures: &[Figure]) -> Result<&Canvas> {
+    /// Drops the images and typefaces, so that they are read from disk again.
+    pub fn forget(&mut self) {
+        self.images.clear();
+        self.collections.clear();
+    }
+
+    /// `size` is in physical pixels, the figures in logical ones. `fonts` are
+    /// files of the skin: their families go before those of the app and Windows.
+    pub fn draw(
+        &mut self,
+        size: (i32, i32),
+        scale: f32,
+        figures: &[Figure],
+        fonts: &[PathBuf],
+    ) -> Result<&Canvas> {
+        for figure in figures {
+            if let Figure::Image { file, .. } = figure
+                && !self.images.contains_key(file)
+            {
+                let image = self.load(file).ok();
+                self.images.insert(file.clone(), image);
+            }
+        }
+        if !fonts.is_empty() && !self.collections.contains_key(fonts) {
+            let collection = self.collect(fonts).ok();
+            self.collections.insert(fonts.to_vec(), collection);
+        }
+        let skin = self.collections.get(fonts).and_then(Option::as_ref);
         let size = (size.0.max(1), size.1.max(1));
         let canvas = match self.canvas.take().filter(|c| c.size == size) {
             Some(canvas) => canvas,
@@ -187,26 +270,97 @@ impl Painter {
             self.target.SetDpi(96. * scale, 96. * scale);
             self.target.BeginDraw();
             self.target.Clear(None);
-            let drawn = figures.iter().try_for_each(|f| self.figure(f));
+            let drawn = figures.iter().try_for_each(|f| self.figure(f, skin));
             self.target.EndDraw(None, None).and(drawn)?;
         }
         Ok(self.canvas.insert(canvas))
     }
 
-    unsafe fn figure(&self, figure: &Figure) -> Result<()> {
+    /// Decodes an image completely, which leaves its file free.
+    fn load(&self, file: &Path) -> Result<ID2D1Bitmap> {
+        // SAFETY: COM was started in `new`, and `Painter` cannot leave its
+        // thread. Every argument outlives the call that reads it.
+        unsafe {
+            let wic: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let decoder = wic.CreateDecoderFromFilename(
+                &HSTRING::from(file),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnLoad,
+            )?;
+            // The extension says nothing about the content, and Windows may have
+            // codecs for many other formats.
+            let format = decoder.GetContainerFormat()?;
+            if format != GUID_ContainerFormatPng && format != GUID_ContainerFormatJpeg {
+                return Err(WINCODEC_ERR_UNKNOWNIMAGEFORMAT.into());
+            }
+            let frame = decoder.GetFrame(0)?;
+            let (mut w, mut h) = (0, 0);
+            frame.GetSize(&mut w, &mut h)?;
+            if w.max(h) > MAX_IMAGE {
+                return Err(WINCODEC_ERR_IMAGESIZEOUTOFRANGE.into());
+            }
+            let converter = wic.CreateFormatConverter()?;
+            converter.Initialize(
+                &frame,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.,
+                WICBitmapPaletteTypeCustom,
+            )?;
+            // Direct2D keeps its source alive, and that one would keep the file
+            // open. A copy in memory depends on nothing.
+            let pixels = wic.CreateBitmapFromSource(&converter, WICBitmapCacheOnLoad)?;
+            // With 96 dpi its size is in pixels, whatever the file says.
+            let properties = D2D1_BITMAP_PROPERTIES {
+                pixelFormat: PIXELS,
+                dpiX: 96.,
+                dpiY: 96.,
+            };
+            self.target
+                .CreateBitmapFromWicBitmap(&pixels, Some(&properties))
+        }
+    }
+
+    /// The typefaces of these files, without the ones that cannot be read.
+    fn collect(&self, files: &[PathBuf]) -> Result<IDWriteFontCollection1> {
+        // SAFETY: plain factory calls with valid arguments.
+        unsafe {
+            let set = self.write.CreateFontSetBuilder()?;
+            for file in files {
+                let _ = fs::read(file)
+                    .map_err(Into::into)
+                    .and_then(|data| memory_font(&self.write, &self.loader, &data))
+                    .and_then(|font| set.AddFontFile(&font));
+            }
+            self.write
+                .CreateFontCollectionFromFontSet(&set.CreateFontSet()?)
+        }
+    }
+
+    unsafe fn figure(&self, figure: &Figure, skin: Option<&IDWriteFontCollection1>) -> Result<()> {
         // SAFETY: called between BeginDraw and EndDraw, with live resources.
         unsafe {
             match figure {
                 Figure::Box {
-                    area, radius, fill, ..
+                    area,
+                    radius,
+                    fill,
+                    border,
+                    clip,
                 } => {
-                    let shape = D2D1_ROUNDED_RECT {
-                        rect: rect(area),
-                        radiusX: *radius,
-                        radiusY: *radius,
-                    };
-                    self.target
-                        .FillRoundedRectangle(&shape, &self.brush(fill.unwrap_or(Rgba([0; 4])))?);
+                    if let Some(clip) = clip {
+                        self.target
+                            .PushAxisAlignedClip(&rect(clip), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                    }
+                    let drawn = self.shape(area, *radius, *fill, *border);
+                    // Before looking at the result: each Push needs its Pop.
+                    if clip.is_some() {
+                        self.target.PopAxisAlignedClip();
+                    }
+                    drawn
                 }
                 Figure::Text {
                     area,
@@ -214,9 +368,160 @@ impl Painter {
                     font,
                     color,
                     align,
-                } => self.text(area, text, font, *color, *align)?,
-                Figure::Path { .. } | Figure::Image { .. } => {}
+                } => self.text(area, text, font, *color, *align, skin),
+                Figure::Path {
+                    lines,
+                    color,
+                    width,
+                    fill,
+                } => lines
+                    .iter()
+                    .try_for_each(|line| self.line(line, *color, *width, *fill)),
+                Figure::Image {
+                    area,
+                    file,
+                    opacity,
+                    fit,
+                } => self.image(area, file, *opacity, *fit),
             }
+        }
+    }
+
+    unsafe fn shape(
+        &self,
+        area: &Area,
+        radius: f32,
+        fill: Option<Rgba>,
+        border: Option<(Rgba, f32)>,
+    ) -> Result<()> {
+        let half = area.w.min(area.h) / 2.;
+        let radius = radius.min(half).max(0.);
+        let rounded = |inset: f32| D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F {
+                left: area.x + inset,
+                top: area.y + inset,
+                right: area.x + area.w - inset,
+                bottom: area.y + area.h - inset,
+            },
+            radiusX: (radius - inset).max(0.),
+            radiusY: (radius - inset).max(0.),
+        };
+        // SAFETY: called between BeginDraw and EndDraw, with live resources.
+        unsafe {
+            if let Some(color) = fill {
+                self.target
+                    .FillRoundedRectangle(&rounded(0.), &self.brush(color)?);
+            }
+            if let Some((color, width)) = border {
+                // Half of the box already covers it whole.
+                let width = width.min(half);
+                if width > 0. {
+                    let (shape, brush) = (rounded(width / 2.), self.brush(color)?);
+                    // With a radius of 0 the other call still blurs the corners.
+                    if shape.radiusX > 0. {
+                        self.target
+                            .DrawRoundedRectangle(&shape, &brush, width, None);
+                    } else {
+                        self.target.DrawRectangle(&shape.rect, &brush, width, None);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    unsafe fn line(
+        &self,
+        line: &[[f32; 2]],
+        color: Rgba,
+        width: f32,
+        fill: Option<(Rgba, f32)>,
+    ) -> Result<()> {
+        let (Some(first), Some(last)) = (line.first(), line.last()) else {
+            return Ok(());
+        };
+        let mut points: Vec<_> = line.iter().map(|&[x, y]| Vector2 { X: x, Y: y }).collect();
+        // SAFETY: called between BeginDraw and EndDraw, with live resources.
+        unsafe {
+            let stroke = if width > 0. && color.0[3] > 0 {
+                Some(self.geometry(&points, false)?)
+            } else {
+                None
+            };
+            if let Some((color, base)) = fill {
+                points.extend([last, first].map(|p| Vector2 { X: p[0], Y: base }));
+                self.target
+                    .FillGeometry(&self.geometry(&points, true)?, &self.brush(color)?, None);
+            }
+            if let Some(stroke) = stroke {
+                self.target
+                    .DrawGeometry(&stroke, &self.brush(color)?, width, &self.stroke);
+            }
+        }
+        Ok(())
+    }
+
+    /// A single figure through these points, filled only when it is closed.
+    unsafe fn geometry(&self, points: &[Vector2], closed: bool) -> Result<ID2D1PathGeometry> {
+        let (begin, end) = if closed {
+            (D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED)
+        } else {
+            (D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN)
+        };
+        let (first, rest) = points.split_first().ok_or(E_INVALIDARG)?;
+        // SAFETY: the sink copies the points. The figure is ended and the sink
+        // closed before the geometry is used.
+        unsafe {
+            let path = self.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            sink.BeginFigure(*first, begin);
+            sink.AddLines(rest);
+            sink.EndFigure(end);
+            sink.Close()?;
+            Ok(path)
+        }
+    }
+
+    unsafe fn image(&self, area: &Area, file: &Path, opacity: f32, fit: Fit) -> Result<()> {
+        let sized = area.w > 0. && area.h > 0.;
+        // SAFETY: called between BeginDraw and EndDraw, with live resources. The
+        // rectangles outlive the call that reads them.
+        unsafe {
+            let Some(image) = self.images.get(file).and_then(Option::as_ref) else {
+                let side = |v| if sized { v } else { BROKEN };
+                let area = Area {
+                    w: side(area.w),
+                    h: side(area.h),
+                    ..*area
+                };
+                return self.shape(&area, 0., None, Some((CRITICAL, 1.)));
+            };
+            let size = image.GetSize();
+            let (mut to, mut from) = (
+                *area,
+                Area {
+                    x: 0.,
+                    y: 0.,
+                    w: size.width,
+                    h: size.height,
+                },
+            );
+            if !sized {
+                (to.w, to.h) = (from.w, from.h);
+            }
+            let (x, y) = (to.w / from.w, to.h / from.h);
+            match fit {
+                Fit::Contain => to = centred(&to, from.w * x.min(y), from.h * x.min(y)),
+                Fit::Cover => from = centred(&from, to.w / x.max(y), to.h / x.max(y)),
+                Fit::Fill => {}
+            }
+            self.target.DrawBitmap(
+                image,
+                Some(&rect(&to)),
+                opacity,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                Some(&rect(&from)),
+            );
         }
         Ok(())
     }
@@ -237,13 +542,14 @@ impl Painter {
         font: &Font,
         color: Rgba,
         align: Align,
+        skin: Option<&IDWriteFontCollection1>,
     ) -> Result<()> {
         let text: Vec<u16> = text.encode_utf16().collect();
         let free = area.w <= 0.;
         let height = if area.h > 0. { area.h } else { f32::MAX };
         // SAFETY: the buffers outlive the calls that read them.
         unsafe {
-            let format = self.format(font)?;
+            let format = self.format(font, skin)?;
             format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             let mut x = area.x;
             let (width, options) = if free {
@@ -280,10 +586,13 @@ impl Painter {
         Ok(())
     }
 
-    /// Looks for the family among the bundled fonts first, then in Windows.
-    unsafe fn format(&self, font: &Font) -> Result<IDWriteTextFormat> {
+    /// Looks for the family in the skin, then in the app and then in Windows.
+    unsafe fn format(
+        &self,
+        font: &Font,
+        skin: Option<&IDWriteFontCollection1>,
+    ) -> Result<IDWriteTextFormat> {
         let family = HSTRING::from(&font.family);
-        let (mut index, mut found) = (0, BOOL(0));
         let style = if font.italic {
             DWRITE_FONT_STYLE_ITALIC
         } else {
@@ -291,9 +600,15 @@ impl Painter {
         };
         // SAFETY: the outputs are valid and the strings are NUL terminated.
         unsafe {
-            self.fonts.FindFamilyName(&family, &mut index, &mut found)?;
-            let bundled: Option<IDWriteFontCollection> =
-                found.as_bool().then(|| self.fonts.cast()).transpose()?;
+            let mut bundled: Option<IDWriteFontCollection> = None;
+            for fonts in skin.into_iter().chain([&self.fonts]) {
+                let (mut index, mut found) = (0, BOOL(0));
+                fonts.FindFamilyName(&family, &mut index, &mut found)?;
+                if found.as_bool() {
+                    bundled = Some(fonts.cast()?);
+                    break;
+                }
+            }
             self.write.CreateTextFormat(
                 &family,
                 bundled.as_ref(),
@@ -314,6 +629,27 @@ impl Drop for Painter {
         unsafe {
             let _ = self.write.UnregisterFontFileLoader(&self.loader);
         }
+    }
+}
+
+fn memory_font(
+    write: &IDWriteFactory5,
+    loader: &IDWriteInMemoryFontFileLoader,
+    data: &[u8],
+) -> Result<IDWriteFontFile> {
+    let size = u32::try_from(data.len()).map_err(|_| E_INVALIDARG)?;
+    // SAFETY: `data` has that size, and the loader copies it because no owner
+    // object is given.
+    unsafe { loader.CreateInMemoryFontFileReference(write, data.as_ptr().cast(), size, None) }
+}
+
+/// An area of this size with the same centre.
+fn centred(area: &Area, w: f32, h: f32) -> Area {
+    Area {
+        x: area.x + (area.w - w) / 2.,
+        y: area.y + (area.h - h) / 2.,
+        w,
+        h,
     }
 }
 
@@ -354,14 +690,14 @@ mod tests {
     fn boxes_are_premultiplied_scaled_and_leave_the_rest_transparent() {
         let mut painter = Painter::new().unwrap();
         let canvas = painter
-            .draw((40, 20), 1.5, &[square(0., [255, 0, 0, 128])])
+            .draw((40, 20), 1.5, &[square(0., [255, 0, 0, 128])], &[])
             .unwrap();
         // Blue, green, red, alpha.
         assert_eq!(pixel(canvas, 14, 14), [0, 0, 128, 128]);
         assert_eq!(pixel(canvas, 16, 5), [0, 0, 0, 0]);
         // Nothing of the previous drawing is left on a reused bitmap.
         let canvas = painter
-            .draw((40, 20), 1., &[square(20., [0, 255, 0, 255])])
+            .draw((40, 20), 1., &[square(20., [0, 255, 0, 255])], &[])
             .unwrap();
         assert_eq!(pixel(canvas, 5, 5), [0, 0, 0, 0]);
         assert_eq!(pixel(canvas, 25, 5), [0, 255, 0, 255]);
@@ -391,7 +727,7 @@ mod tests {
                 color: Rgba([255; 4]),
                 align,
             };
-            ink(painter.draw((200, 30), 1., &[figure]).unwrap()).unwrap()
+            ink(painter.draw((200, 30), 1., &[figure], &[]).unwrap()).unwrap()
         };
         // Eight digits of a 20 px monospaced face are 96 px wide.
         let (a, b) = draw(0., 0., Align::Start);
@@ -405,5 +741,228 @@ mod tests {
         );
         let (_, b) = draw(0., 60., Align::Start);
         assert!(b <= 60, "{b}");
+    }
+
+    const RED: [u8; 4] = [0, 0, 255, 255];
+    const BLUE: [u8; 4] = [255, 0, 0, 255];
+    const NONE: [u8; 4] = [0; 4];
+
+    fn area(x: f32, y: f32, w: f32, h: f32) -> Area {
+        Area { x, y, w, h }
+    }
+
+    #[test]
+    fn borders_stay_inside_their_box() {
+        let mut painter = Painter::new().unwrap();
+        let mut draw = |radius| {
+            let figure = Figure::Box {
+                area: area(5., 5., 20., 20.),
+                radius,
+                fill: None,
+                border: Some((Rgba([255, 0, 0, 255]), 2.)),
+                clip: None,
+            };
+            let canvas = painter.draw((30, 30), 1., &[figure], &[]).unwrap();
+            [
+                (5, 15),
+                (6, 15),
+                (7, 15),
+                (15, 15),
+                (4, 15),
+                (25, 15),
+                (5, 5),
+            ]
+            .map(|(x, y)| pixel(canvas, x, y))
+        };
+        assert_eq!(draw(0.), [RED, RED, NONE, NONE, NONE, NONE, RED]);
+        // A radius that does not fit gives a circle.
+        let round = draw(100.);
+        assert_eq!(round[3..], [NONE; 4]);
+        assert!(round[0][3] > 200, "{round:?}");
+    }
+
+    #[test]
+    fn clips_cut_their_box_and_nothing_else() {
+        let clipped = Figure::Box {
+            area: area(0., 0., 20., 10.),
+            radius: 0.,
+            fill: Some(Rgba([255, 0, 0, 255])),
+            border: None,
+            clip: Some(area(0., 0., 10., 10.)),
+        };
+        let mut painter = Painter::new().unwrap();
+        let figures = [clipped, square(20., [0, 0, 255, 255])];
+        let canvas = painter.draw((30, 10), 1., &figures, &[]).unwrap();
+        assert_eq!(pixel(canvas, 9, 5), RED);
+        assert_eq!(pixel(canvas, 10, 5), NONE);
+        assert_eq!(pixel(canvas, 25, 5), BLUE);
+        assert_eq!(pixel(canvas, 29, 0), BLUE);
+    }
+
+    #[test]
+    fn paths_are_stroked_over_their_fill() {
+        let mut painter = Painter::new().unwrap();
+        let mut draw = |alpha, width, fill| {
+            let figure = Figure::Path {
+                lines: vec![vec![[5., 10.5], [20., 10.5], [35., 10.5]]],
+                color: Rgba([255, 0, 0, alpha]),
+                width,
+                fill,
+            };
+            let canvas = painter.draw((40, 30), 1., &[figure], &[]).unwrap();
+            [(20, 10), (20, 11), (20, 15), (20, 25), (20, 5)].map(|(x, y)| pixel(canvas, x, y))
+        };
+        let fill = Some((Rgba([0, 0, 255, 255]), 20.));
+        assert_eq!(draw(255, 3., None), [RED, RED, NONE, NONE, NONE]);
+        assert_eq!(draw(255, 3., fill), [RED, RED, BLUE, NONE, NONE]);
+        for (alpha, width) in [(0, 3.), (255, 0.)] {
+            assert_eq!(draw(alpha, width, None), [NONE; 5]);
+            assert_eq!(draw(alpha, width, fill)[1..], [BLUE, BLUE, NONE, NONE]);
+        }
+    }
+
+    /// Four by two pixels: the left half is red and the right one is blue.
+    fn flag(file: &Path) {
+        image::RgbaImage::from_fn(4, 2, |x, _| {
+            image::Rgba(if x < 2 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 255, 255]
+            })
+        })
+        .save(file)
+        .unwrap();
+    }
+
+    fn picture(file: &Path, side: f32, fit: Fit) -> Figure {
+        Figure::Image {
+            area: area(0., 0., side, side),
+            file: file.into(),
+            opacity: 1.,
+            fit,
+        }
+    }
+
+    #[test]
+    fn images_fit_their_area() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        flag(&file);
+        let mut painter = Painter::new().unwrap();
+        let mut draw = |side, fit, points: [(i32, i32); 5]| {
+            let figures = [picture(&file, side, fit)];
+            let canvas = painter.draw((50, 50), 1., &figures, &[]).unwrap();
+            points.map(|(x, y)| pixel(canvas, x, y))
+        };
+        let points = [(0, 0), (39, 39), (2, 20), (37, 20), (40, 20)];
+        assert_eq!(draw(40., Fit::Fill, points), [RED, BLUE, RED, BLUE, NONE]);
+        assert_eq!(
+            draw(40., Fit::Contain, points),
+            [NONE, NONE, RED, BLUE, NONE]
+        );
+        let points = [(20, 9), (2, 11), (2, 28), (20, 30), (37, 28)];
+        assert_eq!(
+            draw(40., Fit::Contain, points),
+            [NONE, RED, RED, NONE, BLUE]
+        );
+        // Twice as large as in `Contain`, the change of colour is twice as wide.
+        let points = [(0, 0), (9, 20), (30, 20), (39, 39), (40, 20)];
+        assert_eq!(draw(40., Fit::Cover, points), [RED, RED, BLUE, BLUE, NONE]);
+        let points = [(0, 0), (1, 1), (2, 0), (3, 1), (4, 0)];
+        assert_eq!(draw(0., Fit::Contain, points), [RED, RED, BLUE, BLUE, NONE]);
+        let points = [(0, 1), (1, 0), (2, 1), (3, 0), (0, 2)];
+        assert_eq!(draw(0., Fit::Cover, points), [RED, RED, BLUE, BLUE, NONE]);
+    }
+
+    /// Premultiplied BGRA of the warning.
+    const WARNING: [u8; 4] = [105, 99, 255, 255];
+
+    #[test]
+    fn unreadable_images_show_a_red_border() {
+        let dir = tempfile::tempdir().unwrap();
+        let [missing, garbage, gif, wide] =
+            ["a.png", "b.png", "c.png", "d.png"].map(|name| dir.path().join(name));
+        fs::write(&garbage, "x").unwrap();
+        // A complete image of one pixel, in a format that is not allowed.
+        fs::write(
+            &gif,
+            b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;",
+        )
+        .unwrap();
+        image::RgbaImage::new(MAX_IMAGE + 1, 1).save(&wide).unwrap();
+        let mut painter = Painter::new().unwrap();
+        for file in [&missing, &garbage, &gif, &wide] {
+            for (side, last) in [(20., 19), (0., 31)] {
+                let figures = [picture(file, side, Fit::Contain)];
+                let canvas = painter.draw((40, 40), 1., &figures, &[]).unwrap();
+                let seen = [(0, 5), (5, last), (last, 5), (5, 5), (last + 1, 5)]
+                    .map(|(x, y)| pixel(canvas, x, y));
+                assert_eq!(seen, [WARNING, WARNING, WARNING, NONE, NONE], "{file:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn images_leave_their_file_free_and_are_kept_until_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        let figures = [picture(&file, 20., Fit::Fill)];
+        let mut painter = Painter::new().unwrap();
+        let mut corner = |forget| {
+            if forget {
+                painter.forget();
+            }
+            pixel(painter.draw((20, 20), 1., &figures, &[]).unwrap(), 0, 0)
+        };
+        // Failures are remembered as well.
+        assert_eq!(corner(false), WARNING);
+        flag(&file);
+        assert_eq!(corner(false), WARNING);
+        assert_eq!(corner(true), RED);
+        fs::write(&file, "x").unwrap();
+        assert_eq!(corner(false), RED);
+        fs::remove_file(&file).unwrap();
+        assert_eq!(corner(false), RED);
+        assert_eq!(corner(true), WARNING);
+    }
+
+    #[test]
+    fn skin_fonts_are_used_even_next_to_a_broken_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let [broken, good, missing] = ["a.ttf", "b.ttf", "c.ttf"].map(|name| dir.path().join(name));
+        fs::write(&broken, "garbage").unwrap();
+        fs::copy("ui/fonts/geist-mono.ttf", &good).unwrap();
+        let fonts = [broken, good.clone(), missing];
+        let figure = Figure::Text {
+            area: area(0., 0., 0., 0.),
+            text: "00000000".into(),
+            font: Font {
+                family: "Geist Mono".into(),
+                size: 20.,
+                weight: 400,
+                italic: false,
+            },
+            color: Rgba([255; 4]),
+            align: Align::Start,
+        };
+        let mut painter = Painter::new().unwrap();
+        let canvas = painter
+            .draw((200, 30), 1., slice::from_ref(&figure), &fonts)
+            .unwrap();
+        let (a, b) = ink(canvas).unwrap();
+        assert!(a <= 3 && (90..=96).contains(&b), "{a} {b}");
+        // The app has the same typeface, so the text alone proves nothing.
+        let skin = painter.collections[&fonts[..]].as_ref().unwrap();
+        // SAFETY: plain getters of live objects.
+        unsafe {
+            assert_eq!(skin.GetFontFamilyCount(), 1);
+            let Figure::Text { font, .. } = &figure else {
+                unreachable!()
+            };
+            let used = painter.format(font, Some(skin)).unwrap();
+            let used = used.GetFontCollection().unwrap();
+            assert_eq!(used, skin.cast().unwrap());
+        }
+        fs::remove_file(&good).unwrap();
     }
 }
