@@ -11,7 +11,7 @@ pub mod window;
 use crate::{
     files,
     metrics::Table,
-    settings::{Layer, Settings, Widget},
+    settings::{Layer, Settings, Widget, valid_skin},
     state::State,
 };
 use paint::{Painter, Surface};
@@ -30,6 +30,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTR
 
 /// Distance at which edges attract, in logical pixels.
 const REACH: f32 = 10.;
+/// Between a new widget and whatever is next to it, in logical pixels.
+const GAP: f32 = 16.;
 /// Movement that turns a click into a drag, in physical pixels.
 const SLACK: i32 = 4;
 
@@ -57,6 +59,28 @@ struct Open {
     figures: Vec<Figure>,
     /// The window no longer matches `figures`.
     stale: bool,
+}
+
+/// Folder and name of the skins in `root`, and of those under `local`, which
+/// are not part of the app. A broken skin goes by the name of its folder.
+pub fn installed(root: &Path) -> Vec<(String, String)> {
+    let folders = |prefix: &str| {
+        let list = std::fs::read_dir(root.join(prefix)).into_iter().flatten();
+        list.flatten()
+            .filter_map(|entry| Some(format!("{prefix}{}", entry.file_name().to_str()?)))
+            .filter(|name| valid_skin(name) && root.join(name).join(skin::FILE).is_file())
+            .collect::<Vec<_>>()
+    };
+    let mut list: Vec<_> = [folders(""), folders("local/")]
+        .concat()
+        .into_iter()
+        .map(|folder| {
+            let skin = Skin::load(&root.join(&folder), &Default::default());
+            (folder.clone(), skin.map_or(folder, |s| s.name))
+        })
+        .collect();
+    list.sort_by_key(|(_, name)| name.to_lowercase());
+    list
 }
 
 struct Drag {
@@ -160,6 +184,21 @@ impl Widgets {
 
     pub fn is_empty(&self) -> bool {
         self.open.is_empty()
+    }
+
+    /// A widget of this skin in the first free place of the main monitor.
+    pub fn place_new(&self, folder: &str) -> Widget {
+        let mut widget = Widget::new(folder);
+        let size = Skin::load(&self.root.join(folder), &widget.vars).map_or(BROKEN, |s| s.size);
+        if let Some(monitor) = window::monitors().first() {
+            let size = size.map(|v| (v * monitor.scale).ceil() as i32).into();
+            let taken: Vec<_> = self.open.iter().map(|o| o.area).collect();
+            let margin = (GAP * monitor.scale) as i32;
+            let at = place::free(size, &monitor.work, &taken, margin);
+            (widget.anchor, widget.offset) =
+                place::anchored(at, size, &monitor.work, monitor.scale);
+        }
+        widget
     }
 
     /// Metrics that the open skins show.

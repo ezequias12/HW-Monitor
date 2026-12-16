@@ -5,11 +5,11 @@ use crate::{
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
     sensors::INTEL_ABSENT,
-    settings::{INTERVALS, Level, Settings},
+    settings::{INTERVALS, Level, MAX_WIDGETS, Settings},
     startup,
-    tray::Tray,
+    tray::{SkinItem, Tray},
     view::{self, Sections},
-    widgets::{Widgets, value::Clock},
+    widgets::{self, Widgets, value::Clock},
     worker::{self, Request, Shared},
 };
 use slint::{
@@ -211,6 +211,43 @@ impl App {
         self.update_widgets();
     }
 
+    fn skins_dir(&self) -> PathBuf {
+        self.config.with_file_name("skins")
+    }
+
+    /// Fills the Widgets submenu. Done when the pointer reaches the icon, so
+    /// that a skin that was just copied is there when the menu opens.
+    fn list_skins(&mut self) {
+        let skins = widgets::installed(&self.skins_dir());
+        let open = &self.settings.widgets;
+        let items = skins.into_iter().map(|(folder, name)| SkinItem {
+            open: open.iter().any(|w| w.skin == folder),
+            folder,
+            name,
+        });
+        if let Some(tray) = &mut self.tray {
+            tray.set_skins(items.collect());
+        }
+    }
+
+    /// Opens a widget with this skin, or closes all the ones it has.
+    fn toggle_skin(&mut self, folder: &str) {
+        let open = self.settings.widgets.iter().any(|w| w.skin == folder);
+        let new = self.widgets.place_new(folder);
+        self.change(|s| {
+            if open {
+                s.widgets.retain(|w| w.skin != folder);
+            } else if s.widgets.len() < MAX_WIDGETS {
+                s.widgets.push(new);
+            }
+        });
+        // Windows ticks the entry by itself, even if this did not work.
+        if let Some(tray) = &mut self.tray {
+            tray.forget_skins();
+        }
+        self.list_skins();
+    }
+
     fn update_widgets(&mut self) {
         let wanted = self.widgets.wanted();
         if wanted != self.demand {
@@ -345,6 +382,7 @@ impl App {
             }
             "enter" => {
                 self.dismissed = false;
+                self.list_skins();
                 self.watch_hover();
             }
             "hover" => self.watch_hover(),
@@ -360,6 +398,7 @@ impl App {
                 self.second.stop();
                 let _ = slint::quit_event_loop();
             }
+            _ if action.starts_with("widget:") => self.toggle_skin(&action[7..]),
             _ => {
                 if let Some(Open { ui, .. }) = &self.panel {
                     let window = ui.window();
@@ -513,6 +552,7 @@ pub fn run(config: PathBuf, launch: Launch) -> Result<(), Box<dyn std::error::Er
     let _ = slint::invoke_from_event_loop(|| {
         on_ui(|app| {
             app.sync_widgets();
+            app.list_skins();
             app.refresh();
         })
     });

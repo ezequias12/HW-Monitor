@@ -166,6 +166,31 @@ pub fn snap(
     )
 }
 
+/// Top-left corner for a new widget: the first gap in columns that go down
+/// from the top right corner, at `margin` from the edges and the neighbours.
+pub fn free(size: (i32, i32), work: &Rect, taken: &[Rect], margin: i32) -> (i32, i32) {
+    let first = (work.right - margin - size.0, work.top + margin);
+    let (mut x, mut y) = first;
+    while x >= work.left {
+        let spot = Rect::new((x, y), size);
+        let blocking = taken.iter().find(|other| {
+            spot.left < other.right + margin
+                && other.left < spot.right + margin
+                && spot.top < other.bottom + margin
+                && other.top < spot.bottom + margin
+        });
+        match blocking {
+            None if spot.bottom <= work.bottom => return (x, y),
+            // Always lower than before, so the column ends.
+            Some(other) if other.bottom + margin + size.1 <= work.bottom => {
+                y = other.bottom + margin;
+            }
+            _ => (x, y) = (x - size.0 - margin, first.1),
+        }
+    }
+    clamp(first, size, work)
+}
+
 /// Converts a logical offset to physical pixels.
 fn to_physical(logical: i32, scale: f32) -> i32 {
     (logical as f32 * scale).round() as i32
@@ -258,6 +283,26 @@ mod tests {
         for anchor in Anchor::ALL {
             assert_eq!(Anchor::parse(anchor.key()), Some(anchor));
         }
+    }
+
+    #[test]
+    fn new_widgets_fill_columns_from_the_top_right() {
+        let mut taken = Vec::new();
+        let mut add = || {
+            let at = free(SIZE, &WORK, &taken, 20);
+            taken.push(Rect::new(at, SIZE));
+            at
+        };
+        assert_eq!(add(), (1600, 20));
+        assert_eq!(add(), (1600, 180));
+        for _ in 0..4 {
+            add();
+        }
+        // Six of them fill the first column.
+        assert_eq!(add(), (1280, 20));
+        // Without any room left it goes to the corner.
+        assert_eq!(free(SIZE, &WORK, &[WORK], 20), (1600, 20));
+        assert_eq!(free((3000, 2000), &WORK, &[], 20), (0, 0));
     }
 
     #[test]

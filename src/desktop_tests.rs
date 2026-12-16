@@ -50,6 +50,42 @@ fn closing_the_panel_keeps_the_app_and_pause_reaches_the_worker() {
 }
 
 #[test]
+fn skins_open_and_close_from_the_menu() {
+    let (dir, _ui, rx) = init();
+    let skin = dir.path().join("skins/mio");
+    std::fs::create_dir_all(&skin).unwrap();
+    std::fs::write(
+        skin.join("skin.toml"),
+        "[skin]\nformat = 1\nname = \"Mío\"\nsize = [50, 20]\n\
+         [[meter]]\ntype = \"text\"\ntext = \"{net.down}\"\n",
+    )
+    .unwrap();
+    let saved = || {
+        Settings::load(&dir.path().join("config.json"))
+            .unwrap()
+            .widgets
+    };
+    on_ui(|app| {
+        assert_eq!(
+            widgets::installed(&app.skins_dir()),
+            [("mio".into(), "Mío".into())]
+        );
+        app.action("widget:mio");
+    });
+    assert_eq!(saved().len(), 1);
+    // The metric is read although it is off in the panel and the tray.
+    let asked = |on: bool| {
+        rx.try_iter()
+            .any(|r| matches!(r, Request::Widgets(t) if t[Metric::NetDown] == on))
+    };
+    assert!(asked(true));
+    on_ui(|app| app.action("widget:mio"));
+    assert!(saved().is_empty());
+    assert!(asked(false));
+    APP.set(None);
+}
+
+#[test]
 fn missing_intel_gpu_is_announced() {
     let (_dir, ui, _rx) = init();
     assert!(ui.get_warning().is_empty());
