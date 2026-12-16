@@ -1,0 +1,122 @@
+# Formato de skin
+
+Una skin es una carpeta dentro de `skins/` con un archivo `skin.toml` y, si hacen falta, imágenes y fuentes. Al guardar el archivo, los widgets abiertos se actualizan solos.
+
+```
+skins/cpu/
+  skin.toml
+  fondo.png
+  fonts/MiFuente.ttf
+```
+
+Para probarla sin abrir la app:
+
+```
+hw-monitor.exe --skin-check skins\cpu
+hw-monitor.exe --skin-shot  skins\cpu salida.png
+```
+
+## Encabezado
+
+```toml
+[skin]
+format = 1              # obligatorio, siempre 1
+name = "CPU"            # obligatorio
+size = [260, 120]       # obligatorio, de 8 a 4096
+author = "ezequias12"   # opcionales
+license = "CC BY 4.0"
+description = "Uso y temperatura"
+```
+
+Las medidas son píxeles lógicos: se escalan solas según el monitor. Todo lo que queda fuera de `size` no se ve.
+
+## Variables
+
+```toml
+[vars]
+accent = "#ff8a3d"
+title = { value = "CPU", label = "Título" }
+```
+
+`$accent` se reemplaza dentro de cualquier texto de un elemento. `$$` escribe un `$`. El nombre lleva minúsculas, números y `_`, y empieza con una letra. Cada widget abierto puede cambiar sus valores desde la app, que muestra `label` (o el nombre).
+
+## Elementos
+
+Cada `[[meter]]` es un elemento. Se dibujan en el orden del archivo. Hasta 256.
+
+| Clave | Para todos |
+|---|---|
+| `type` | Obligatorio |
+| `at` | `[x, y]` de la esquina superior izquierda. `[0, 0]` si falta |
+| `size` | `[ancho, alto]` |
+
+Un número también se puede escribir como texto, por ejemplo `radius = "$radius"`. Una clave desconocida es un error, para detectar errores de tipeo.
+
+### `text`
+
+| Clave | Valor | Si falta |
+|---|---|---|
+| `text` | Texto con datos: `"{cpu.load} a {cpu.temp}"` | Obligatorio |
+| `font` | Nombre de la fuente: de la carpeta `fonts`, de la app o de Windows | `Geist Mono` |
+| `font_size` | 4 a 500 | 13 |
+| `weight` | 100 a 900 | 400 |
+| `italic` | `true` o `false` | `false` |
+| `color` | Color | `#ffffff` |
+| `align` | `left`, `center`, `right` | `left` |
+
+Sin `size`, `at` marca el comienzo, el centro o el final del texto según `align`. Con `size`, el texto se alinea dentro del ancho y se corta con puntos suspensivos.
+
+### `box`
+
+`size` obligatorio. `fill` (color), `radius` (0), `border` (color) y `border_width` (1). Hace falta `fill` o `border`.
+
+### `bar`
+
+| Clave | Valor | Si falta |
+|---|---|---|
+| `size`, `source` | Medida y dato numérico | Obligatorios |
+| `min`, `max` | Valores de los extremos | La escala natural del dato |
+| `color` | Color de la parte llena | `#ffffff` |
+| `back` | Color del fondo | Sin fondo |
+| `radius` | Redondeo | 0 |
+| `direction` | `right`, `left`, `up`, `down` | `right` |
+
+### `line`
+
+Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser una métrica numérica. `color` (`#ffffff`), `width` (1.5) y `fill`, un color para el área de abajo.
+
+### `image`
+
+`file` obligatorio: PNG o JPG dentro de la carpeta de la skin, de hasta 8 MB y 4096 × 4096. `size` (si falta, el tamaño del archivo), `opacity` (0 a 1) y `fit`: `contain` (entera, es el valor de fábrica), `cover` (llena y recorta) o `fill` (deforma).
+
+## Colores
+
+- `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` o `transparent`.
+- `level:cpu.load`: blanco, ámbar o rojo según los umbrales de la app. `level:cpu.load #8fd3ff` cambia el color normal.
+
+## Datos
+
+Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escriben llaves. Sin dato se muestra `N/D`.
+
+| Dato | Ejemplo |
+|---|---|
+| Métricas: `cpu.load`, `dgpu.temp`, `memory.ram`, `net.down`... Son las claves de `config.example.json` | `12 %`, `8,0 / 16,0 GB` |
+| `cpu.name`, `dgpu.name`, `igpu.name` | `Intel Core i3-10100` |
+| `time.hour`, `time.hour12`, `time.minute`, `time.second`, `time.ampm` | `09`, `9`, `05`, `30`, `AM` |
+| `time.weekday`, `time.weekday_short` | `martes`, `mar` |
+| `time.day`, `time.month`, `time.month_short`, `time.month_number`, `time.year` | `5`, `diciembre`, `dic`, `12`, `2026` |
+
+| Formato | Resultado |
+|---|---|
+| (ninguno) | Valor y unidad |
+| `value` | Solo el valor: `12`, `8,0` |
+| `unit` | Solo la unidad: `%`, `/ 16,0 GB` |
+| `detail` | Aclaración: en memoria, el porcentaje |
+| `upper`, `title` | En mayúsculas, o con la primera letra en mayúscula |
+| `left1`, `right1`... `left9`, `right9` | Una celda de un dato con varias líneas, como `system.top_cpu` |
+
+Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour` y 0 a 12 en `time.hour12`. Los demás datos necesitan `max` en una barra.
+
+## Seguridad
+
+Una skin no ejecuta nada y solo lee archivos de su carpeta: no se admiten rutas absolutas, de red ni con `..`. `skin.toml` puede pesar hasta 256 KB.

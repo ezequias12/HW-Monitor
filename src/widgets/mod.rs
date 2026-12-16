@@ -4,7 +4,11 @@ pub mod paint;
 pub mod place;
 #[allow(dead_code)] // Until skins use all of it.
 pub mod scene;
+#[allow(dead_code)] // Until widgets load skins.
+pub mod skin;
 pub mod stack;
+#[allow(dead_code)] // Until widgets load skins.
+pub mod value;
 pub mod window;
 
 use crate::{
