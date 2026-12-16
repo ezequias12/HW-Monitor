@@ -5,3 +5,4 @@
 *.lnk
 *.zip
 *.tmp
+/skins/local/
