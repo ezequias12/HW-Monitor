@@ -1,0 +1,93 @@
+[skin]
+format = 1
+name = "Reloj analógico"
+author = "ezequias12"
+description = "Hora con agujas y fecha"
+size = [220, 220]
+
+[vars]
+back = { value = "#0a0a0ae6", label = "Fondo" }
+line = { value = "#2a2a2a", label = "Borde" }
+mark = { value = "#6b6b6b", label = "Marcas de los minutos" }
+text = { value = "#ededed", label = "Agujas y horas" }
+muted = { value = "#a1a1a1", label = "Fecha" }
+accent = { value = "#3ecf8e", label = "Segundero" }
+
+# ---- Esfera
+
+[[meter]]
+type = "box"
+at = [6, 6]
+size = [208, 208]
+radius = 104
+fill = "$back"
+border = "$line"
+
+[[meter]]
+type = "shape"
+path = "M119.7 17.5 L120.1 13.5 M129.3 19.0 L130.2 15.1 M138.7 21.6 L140.0 17.7 M147.8 25.0 L149.5 21.4 M164.7 34.8 L167.0 31.5 M172.2 40.9 L174.9 37.9 M179.1 47.8 L182.1 45.1 M185.2 55.3 L188.5 53.0 M195.0 72.2 L198.6 70.5 M198.4 81.3 L202.3 80.0 M201.0 90.7 L204.9 89.8 M202.5 100.3 L206.5 99.9 M202.5 119.7 L206.5 120.1 M201.0 129.3 L204.9 130.2 M198.4 138.7 L202.3 140.0 M195.0 147.8 L198.6 149.5 M185.2 164.7 L188.5 167.0 M179.1 172.2 L182.1 174.9 M172.2 179.1 L174.9 182.1 M164.7 185.2 L167.0 188.5 M147.8 195.0 L149.5 198.6 M138.7 198.4 L140.0 202.3 M129.3 201.0 L130.2 204.9 M119.7 202.5 L120.1 206.5 M100.3 202.5 L99.9 206.5 M90.7 201.0 L89.8 204.9 M81.3 198.4 L80.0 202.3 M72.2 195.0 L70.5 198.6 M55.3 185.2 L53.0 188.5 M47.8 179.1 L45.1 182.1 M40.9 172.2 L37.9 174.9 M34.8 164.7 L31.5 167.0 M25.0 147.8 L21.4 149.5 M21.6 138.7 L17.7 140.0 M19.0 129.3 L15.1 130.2 M17.5 119.7 L13.5 120.1 M17.5 100.3 L13.5 99.9 M19.0 90.7 L15.1 89.8 M21.6 81.3 L17.7 80.0 M25.0 72.2 L21.4 70.5 M34.8 55.3 L31.5 53.0 M40.9 47.8 L37.9 45.1 M47.8 40.9 L45.1 37.9 M55.3 34.8 L53.0 31.5 M72.2 25.0 L70.5 21.4 M81.3 21.6 L80.0 17.7 M90.7 19.0 L89.8 15.1 M100.3 17.5 L99.9 13.5"
+color = "$mark"
+width = 1
+
+[[meter]]
+type = "shape"
+path = "M110.0 24.0 L110.0 13.0 M153.0 35.5 L158.5 26.0 M184.5 67.0 L194.0 61.5 M196.0 110.0 L207.0 110.0 M184.5 153.0 L194.0 158.5 M153.0 184.5 L158.5 194.0 M110.0 196.0 L110.0 207.0 M67.0 184.5 L61.5 194.0 M35.5 153.0 L26.0 158.5 M24.0 110.0 L13.0 110.0 M35.5 67.0 L26.0 61.5 M67.0 35.5 L61.5 26.0"
+color = "$text"
+width = 2
+
+# ---- Fecha
+
+[[meter]]
+type = "text"
+at = [110, 140]
+text = "{time.weekday_short:upper} {time.day}"
+font_size = 12
+weight = 500
+align = "center"
+color = "$muted"
+
+# ---- Agujas
+
+[[meter]]
+type = "needle"
+at = [0, 0]
+size = [220, 220]
+source = "time.hour12"
+length = 52
+tail = 12
+width = 5
+color = "$text"
+
+[[meter]]
+type = "needle"
+at = [0, 0]
+size = [220, 220]
+source = "time.minute"
+length = 80
+tail = 12
+width = 3
+color = "$text"
+
+[[meter]]
+type = "needle"
+at = [0, 0]
+size = [220, 220]
+source = "time.second"
+length = 88
+tail = 20
+width = 1.5
+color = "$accent"
+
+[[meter]]
+type = "box"
+at = [105, 105]
+size = [10, 10]
+radius = 5
+fill = "$accent"
+
+[[meter]]
+type = "box"
+at = [108, 108]
+size = [4, 4]
+radius = 2
+fill = "#0a0a0a"

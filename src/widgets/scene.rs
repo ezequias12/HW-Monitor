@@ -1,6 +1,7 @@
 //! What a widget looks like at one moment: a flat list of shapes in logical
 //! pixels. It is compared with the previous one to decide whether to repaint.
 use super::{
+    motion::Motion,
     outline::Outline,
     skin::{Direction, Fit, Gauge, Hand, Ink, Meter, Shape, Skin},
     value::Data,
@@ -179,15 +180,17 @@ pub const HIGH: Rgba = Rgba([245, 165, 36, 255]);
 pub const CRITICAL: Rgba = Rgba([255, 99, 105, 255]);
 
 /// What the skin looks like with this data.
-pub fn build(skin: &Skin, data: &Data) -> Vec<Figure> {
+pub fn build(skin: &Skin, data: &Data, motion: &mut Motion) -> Vec<Figure> {
     let mut figures = Vec::with_capacity(skin.meters.len());
-    for meter in skin.meters.iter().filter(|m| m.shown(data)) {
+    let meters = skin.meters.iter().enumerate();
+    for (index, meter) in meters.filter(|(_, m)| m.shown(data)) {
+        let mut part = |gauge: &Gauge, circle| part_of(gauge, data, (index, circle), motion);
         if meter.look == Look::default() {
-            shape(meter, data, &mut figures);
+            shape(meter, data, &mut part, &mut figures);
             continue;
         }
         let mut own = Vec::new();
-        shape(meter, data, &mut own);
+        shape(meter, data, &mut part, &mut own);
         if !own.is_empty() {
             figures.push(Figure::Styled {
                 figures: own,
@@ -198,7 +201,13 @@ pub fn build(skin: &Skin, data: &Data) -> Vec<Figure> {
     figures
 }
 
-fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
+/// `part` gives the one of a gauge that is full, see `part_of`.
+fn shape(
+    meter: &Meter,
+    data: &Data,
+    part: &mut impl FnMut(&Gauge, bool) -> Option<f32>,
+    figures: &mut Vec<Figure>,
+) {
     let area = meter.area;
     match &meter.shape {
         Shape::Text {
@@ -248,7 +257,7 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
             radius,
             direction,
         } => {
-            let part = |color, clip| Figure::Box {
+            let whole = |color, clip| Figure::Box {
                 area,
                 radius: *radius,
                 fill: Some(color),
@@ -256,13 +265,13 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
                 clip,
             };
             if let Some(back) = back.and_then(|ink| visible(ink, data)) {
-                figures.push(part(back, None));
+                figures.push(whole(back, None));
             }
-            let filled = part_of(source, data).and_then(|t| filled(area, *direction, t));
+            let filled = part(source, false).and_then(|t| filled(area, *direction, t));
             if let Some(clip) = filled
                 && let Some(color) = visible(*color, data)
             {
-                figures.push(part(color, (clip != area).then_some(clip)));
+                figures.push(whole(color, (clip != area).then_some(clip)));
             }
         }
         Shape::Line {
@@ -310,7 +319,7 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
             }
             // The outer edge is the part that moves the most.
             let radius = area.w.min(area.h) / 2.;
-            let filled = part_of(source, data).map(|t| turned(*sweep, t, radius));
+            let filled = part(source, false).map(|t| turned(*sweep, t, radius));
             if let Some(filled) = filled.filter(|sweep| *sweep != 0.)
                 && let Some(color) = visible(*color, data)
             {
@@ -342,7 +351,7 @@ fn shape(meter: &Meter, data: &Data, figures: &mut Vec<Figure>) {
             sweep,
             hand,
         } => {
-            if let Some(t) = part_of(source, data) {
+            if let Some(t) = part(source, sweep.abs() == 360.) {
                 let angle = |radius| start + turned(*sweep, t, radius);
                 figures.extend(needle(area, hand, angle, data));
             }
@@ -410,11 +419,24 @@ fn visible(ink: Ink, data: &Data) -> Option<Paint> {
     Some(resolve(ink, data)).filter(Paint::visible)
 }
 
-/// Where a datum falls between its limits, from 0 to 1.
-fn part_of(gauge: &Gauge, data: &Data) -> Option<f32> {
-    let value = gauge.source.value(data)?;
-    let t = (value - gauge.min) / (gauge.max - gauge.min);
-    Some(t.clamp(0., 1.) as f32)
+/// Where a datum falls between its limits, from 0 to 1. The meter is told by its
+/// position and whether it goes all the way around.
+fn part_of(
+    gauge: &Gauge,
+    data: &Data,
+    (index, circle): (usize, bool),
+    motion: &mut Motion,
+) -> Option<f32> {
+    let Some(value) = gauge.source.value(data) else {
+        motion.lose(index);
+        return None;
+    };
+    let t = ((value - gauge.min) / (gauge.max - gauge.min)).clamp(0., 1.) as f32;
+    Some(if gauge.smooth {
+        motion.follow(index, t, circle)
+    } else {
+        t
+    })
 }
 
 /// This part of a turn, in degrees. It is rounded like `filled`, to half a pixel
@@ -623,6 +645,7 @@ mod tests {
                 clock,
                 now,
             },
+            &mut Motion::default(),
         )
     }
 
@@ -665,6 +688,7 @@ mod tests {
                 source: Key::Metric(Metric::CpuLoad).into(),
                 min: 0.,
                 max: 100.,
+                smooth: false,
             },
             color: Ink::Fixed(WHITE),
             back: Some(Ink::Fixed(BACK)),
@@ -878,6 +902,7 @@ mod tests {
             source: Key::Metric(Metric::CpuLoad).into(),
             min: 0.,
             max: 100.,
+            smooth: false,
         }
     }
 

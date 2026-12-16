@@ -1,6 +1,7 @@
 //! Desktop widgets: small layered windows drawn with Direct2D.
 pub mod expr;
 pub mod menu;
+pub mod motion;
 pub mod outline;
 pub mod paint;
 pub mod place;
@@ -17,6 +18,7 @@ use crate::{
     settings::{Layer, Settings, Widget, valid_skin},
     state::State,
 };
+use motion::Motion;
 use paint::{Painter, Surface};
 use place::Rect;
 use scene::{Align, Area, CRITICAL, Figure, Font, HIGH, Rgba};
@@ -64,6 +66,7 @@ struct Open {
     figures: Vec<Figure>,
     /// What can be clicked now, in the order it is drawn.
     clicks: Vec<(Area, Click)>,
+    motion: Motion,
     /// The window no longer matches `figures`.
     stale: bool,
 }
@@ -125,6 +128,7 @@ impl Open {
             scale: 1.,
             figures: Vec::new(),
             clicks: Vec::new(),
+            motion: Motion::default(),
             stale: true,
         };
         open.load();
@@ -136,6 +140,8 @@ impl Open {
             Ok(skin) => {
                 self.skin = Some(skin);
                 self.error = None;
+                // The meters may be others.
+                self.motion = Motion::default();
             }
             Err(e) => self.error = Some(e),
         }
@@ -182,9 +188,10 @@ impl Open {
             .collect()
     }
 
-    fn figures(&self, data: &Data, editing: bool) -> Vec<Figure> {
+    fn figures(&mut self, data: &Data, editing: bool) -> Vec<Figure> {
+        self.motion.begin(Instant::now());
         let mut figures = match &self.skin {
-            Some(skin) => scene::build(skin, data),
+            Some(skin) => scene::build(skin, data, &mut self.motion),
             None => Vec::new(),
         };
         if let Some(error) = &self.error {
@@ -414,13 +421,27 @@ impl Widgets {
             return;
         }
         self.restack();
+        self.build(state, settings, |_| true);
+    }
+
+    /// Something is on its way to a new value: call `advance` soon.
+    pub fn moving(&self) -> bool {
+        self.open.iter().any(|o| o.motion.moving())
+    }
+
+    /// Draws the next step of what is moving.
+    pub fn advance(&mut self, state: &State, settings: &Settings) {
+        self.build(state, settings, |open| open.motion.moving());
+    }
+
+    fn build(&mut self, state: &State, settings: &Settings, which: impl Fn(&Open) -> bool) {
         let data = Data {
             state,
             settings,
             clock: Clock::now(),
             now: self.sampled.unwrap_or_else(Instant::now),
         };
-        for open in &mut self.open {
+        for open in self.open.iter_mut().filter(|o| which(o)) {
             open.clicks = open.clicks(&data);
             let figures = open.figures(&data, self.editing);
             if figures != open.figures {

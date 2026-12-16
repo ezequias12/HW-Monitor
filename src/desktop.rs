@@ -88,6 +88,8 @@ struct App {
     /// Fires at every second while there are widgets: clocks advance and
     /// edited skins are read again even if the sampling is slower or paused.
     second: Timer,
+    /// Next step of what is gliding in a widget.
+    frame: Timer,
     hover: Option<Hover>,
     hover_timer: Timer,
     /// A click closes the popup until the pointer leaves the icon.
@@ -110,6 +112,7 @@ impl App {
             widgets: Widgets::new(config.with_file_name("skins")),
             demand: Table::filled(false),
             second: Timer::default(),
+            frame: Timer::default(),
             hover: None,
             hover_timer: Timer::default(),
             dismissed: false,
@@ -147,6 +150,7 @@ impl App {
         if let Some(hover) = &mut self.hover {
             hover.update(&state, &self.settings, self.paused);
         }
+        animate(&self.widgets, &self.frame);
         if let Some(Open { ui, sections, .. }) = &mut self.panel
             && !ui.window().is_minimized()
         {
@@ -367,6 +371,7 @@ impl App {
             let _ = self.worker.send(Request::Widgets(wanted));
         }
         self.widgets.update(&self.state.lock(), &self.settings);
+        animate(&self.widgets, &self.frame);
         if self.widgets.is_empty() {
             self.second.stop();
         } else {
@@ -561,6 +566,18 @@ impl App {
                 }
             }
         }
+    }
+}
+
+/// Draws the widgets again in a moment if something in them is moving.
+fn animate(widgets: &Widgets, frame: &Timer) {
+    if widgets.moving() {
+        frame.start(TimerMode::SingleShot, Duration::from_millis(33), || {
+            on_ui(|app| {
+                app.widgets.advance(&app.state.lock(), &app.settings);
+                animate(&app.widgets, &app.frame);
+            })
+        });
     }
 }
 

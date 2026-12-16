@@ -1,5 +1,6 @@
 //! `--skin-check` and `--skin-shot`: look at a skin without opening the app.
 use super::{
+    motion::Motion,
     paint::Painter,
     scene,
     skin::Skin,
@@ -77,6 +78,7 @@ fn render(
             clock: CLOCK,
             now: Instant::now(),
         },
+        &mut Motion::default(),
     );
     let size = skin.size.map(|v| (v * scale).ceil() as i32).into();
     // Otherwise a broken image of another skin would count as one of this.

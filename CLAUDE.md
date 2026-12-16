@@ -119,7 +119,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 terminada en `widgets/f2` y F3 en `widgets/f3`. **Sigue F4.**
+F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 a F4 terminadas, cada una en su rama. **Sigue F5.**
 
 ### F1. Ventana de escritorio
 
@@ -162,12 +162,12 @@ Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario ante
 
 - [x] 4.1 **O** Comprobar sombra y desenfoque, y decidir
 - [x] 4.2 **M** `expr.rs`: evaluador de cálculos
-- [ ] 4.3 **L** `ring` e `histogram`
-- [ ] 4.4 **M** `needle` y `shape`
+- [x] 4.3 **L** `ring` e `histogram`
+- [x] 4.4 **M** `needle` y `shape`
 - [x] 4.5 **M** Degradados, contornos y recorte
 - [x] 4.6 **H** `show`, usando `expr.rs`
-- [ ] 4.7 **M** Suavizado entre lecturas
-- [ ] 4.8 **O** Skins Reloj analógico, Anillos y Tablero
+- [x] 4.7 **M** Suavizado entre lecturas
+- [x] 4.8 **O** Skins Reloj analógico, Anillos y Tablero
 
 ### F5. Fuentes nuevas
 

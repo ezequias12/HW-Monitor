@@ -1,0 +1,161 @@
+[skin]
+format = 1
+name = "Anillos"
+author = "ezequias12"
+description = "Uso de CPU, GPU y RAM, con la temperatura"
+size = [376, 150]
+
+[vars]
+back = { value = "#0a0a0ae6", label = "Fondo" }
+line = { value = "#2a2a2a", label = "Líneas" }
+text = { value = "#ededed", label = "Valores" }
+muted = { value = "#a1a1a1", label = "Etiquetas" }
+accent = { value = "#3ecf8e", label = "Anillos" }
+
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [376, 150]
+fill = "$back"
+border = "$line"
+
+# ---- CPU
+
+[[meter]]
+type = "ring"
+at = [16, 14]
+size = [104, 104]
+source = "cpu.load"
+start = -135
+sweep = 270
+width = 7
+color = "level:cpu.load $accent"
+back = "$line"
+smooth = true
+
+[[meter]]
+type = "text"
+at = [68, 44]
+text = "{= cpu.load }"
+font_size = 30
+align = "center"
+color = "level:cpu.load $text"
+
+[[meter]]
+type = "text"
+at = [68, 79]
+text = "%"
+font_size = 11
+align = "center"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [68, 101]
+text = "CPU"
+font_size = 13
+weight = 600
+align = "center"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [68, 122]
+text = "{cpu.temp}"
+font_size = 11
+align = "center"
+color = "level:cpu.temp $muted"
+
+# ---- GPU
+
+[[meter]]
+type = "ring"
+at = [136, 14]
+size = [104, 104]
+source = "dgpu.load"
+start = -135
+sweep = 270
+width = 7
+color = "level:dgpu.load $accent"
+back = "$line"
+smooth = true
+
+[[meter]]
+type = "text"
+at = [188, 44]
+text = "{= dgpu.load }"
+font_size = 30
+align = "center"
+color = "level:dgpu.load $text"
+
+[[meter]]
+type = "text"
+at = [188, 79]
+text = "%"
+font_size = 11
+align = "center"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [188, 101]
+text = "GPU"
+font_size = 13
+weight = 600
+align = "center"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [188, 122]
+text = "{dgpu.temp}"
+font_size = 11
+align = "center"
+color = "level:dgpu.temp $muted"
+
+# ---- RAM
+
+[[meter]]
+type = "ring"
+at = [256, 14]
+size = [104, 104]
+source = "memory.ram"
+start = -135
+sweep = 270
+width = 7
+color = "level:memory.ram $accent"
+back = "$line"
+smooth = true
+
+[[meter]]
+type = "text"
+at = [308, 44]
+text = "{= memory.ram }"
+font_size = 30
+align = "center"
+color = "level:memory.ram $text"
+
+[[meter]]
+type = "text"
+at = [308, 79]
+text = "%"
+font_size = 11
+align = "center"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [308, 101]
+text = "RAM"
+font_size = 13
+weight = 600
+align = "center"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [308, 122]
+text = "{memory.ram:value} GB"
+font_size = 11
+align = "center"
+color = "$muted"

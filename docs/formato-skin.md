@@ -183,6 +183,10 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 
 Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour` y 0 a 12 en `time.hour12`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.
 
+## Movimiento
+
+`smooth = true` en `bar`, `ring` o `needle` lleva el dibujo de un valor al siguiente en 0,4 segundos, en vez de saltar. Viene apagado porque gasta más: cada cambio se dibuja unas 12 veces. Un segundero suave, que se mueve siempre, gasta unas cinco veces más que uno que salta. En una aguja que da la vuelta completa, el paso de 59 a 0 sigue hacia adelante.
+
 ## Cálculos
 
 | Dónde | Ejemplo |

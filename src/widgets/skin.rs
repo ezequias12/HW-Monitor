@@ -121,6 +121,8 @@ pub struct Gauge {
     pub source: Expr,
     pub min: f64,
     pub max: f64,
+    /// Changes glide instead of jumping.
+    pub smooth: bool,
 }
 
 /// What a needle looks like.
@@ -1153,6 +1155,7 @@ fn gauge(fields: &mut Fields) -> Checked<Gauge> {
         source: expr,
         min,
         max,
+        smooth: fields.flag("smooth")?,
     })
 }
 
@@ -1435,6 +1438,7 @@ color = "level:cpu.temp $soft"
                             source: Key::Metric(Metric::CpuLoad).into(),
                             min: 0.,
                             max: 100.,
+                            smooth: false,
                         },
                         color: Ink::Fixed(Rgba([255, 0x8a, 0x3d, 255])),
                         back: Some(Ink::Fixed(Rgba([255, 255, 255, 0x22]))),
@@ -1588,6 +1592,7 @@ max = "$total""#
                 source: Expr::parse("net.down + 80").unwrap(),
                 min: 0.,
                 max: 5.,
+                smooth: false,
             })
         );
         for source in ["= net.down + net.up", "= cpu.load"] {
@@ -2023,6 +2028,7 @@ max = "$total""#
             source: Key::Metric(Metric::CpuLoad).into(),
             min,
             max,
+            smooth: false,
         }
     }
 
