@@ -14,6 +14,8 @@ mod startup;
 mod state;
 mod tray;
 mod view;
+#[allow(dead_code)] // Until the app opens them.
+mod widgets;
 mod worker;
 
 use desktop::Launch;
