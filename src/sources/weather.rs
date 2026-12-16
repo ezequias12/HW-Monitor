@@ -600,6 +600,7 @@ mod tests {
             "2026-13-01",
             "2026-00-01",
             "0-01-01",
+            "60000-01-01",
             "a-b-c",
         ] {
             assert_eq!(weekday(wrong), None, "{wrong}");

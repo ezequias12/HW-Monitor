@@ -26,6 +26,13 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 - No mover el mouse del usuario ni usar Win+D sin avisar: está usando la PC.
 - La identidad de git de este repo es local (`ezequias12`). No cambiarla.
 
+## Versiones
+
+- `main` es lo publicado. Cada cambio va en una rama nueva que sale de `main`.
+- SemVer en `Cargo.toml` y `helper/Cargo.toml`, siempre iguales. Romper el formato de skin o `config.json` sube el primer número.
+- Anotar cada cambio visible en `CHANGELOG.md`, en "Sin publicar".
+- Al publicar, con el visto bueno del usuario: `check.sh`, `cargo audit` (instalado en `target/audit/bin`), commit, etiqueta `vX.Y.Z` y release en GitHub.
+
 ## Orquestación
 
 Por pedido del usuario (15/12/2026), en este repositorio estas reglas **reemplazan** a la orquestación con Orca del `CLAUDE.md` global. No se usan Codex, Antigravity, OpenCode ni workers de Orca.
@@ -119,9 +126,9 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 
 ### Estado
 
-F1 implementada en `widgets/f1`. Falta 1.7, que necesita al usuario: Win+D, reinicio del Explorador y suspensión. F2 a F5 terminadas, cada una en su rama. F6 espera las skins que elija el usuario. F7 en `widgets/f7`, que parte de `widgets/f5` e incluye todo lo anterior. Queda:
+**v1.0.0 (16/12/2026) es la línea base**, en `main`. Incluye F1 a F5 y 7.3, con el visto bueno visual del usuario. F6 espera las skins que elija. Queda:
 
-- **Con el usuario:** 1.7, pantalla completa, segundo monitor, licencia y visto bueno visual, de merge y de push.
+- **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa, segundo monitor y licencia.
 - **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
 - **7.2:** skins a 125 % y 150 % y panel a 150 % revisados con capturas. Falta en un monitor real con esa escala.
 
@@ -197,4 +204,4 @@ Se repite por cada skin que pase el usuario.
 - [ ] 7.1 **L** Medición de 24 h: memoria y recursos gráficos
 - [ ] 7.2 **O** Escalas de 125 % y 150 %, dos monitores
 - [x] 7.3 **H** README y guía de skins
-- [ ] 7.4 **O** Licencia del repositorio, a decidir por el usuario, y versión publicada
+- [ ] 7.4 **O** Licencia del repositorio, a decidir por el usuario. v1.0.0 se publicó solo con el código; los ejecutables, después de elegir la licencia
