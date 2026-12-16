@@ -1584,6 +1584,7 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
+ "toml",
  "tray-icon",
  "windows",
  "windows-numerics",
