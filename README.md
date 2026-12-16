@@ -15,9 +15,11 @@ Monitor de hardware para Windows 10/11 x64: panel, ícono en la bandeja y popup 
 
 ## Widgets
 
+![Ocho de los nueve widgets incluidos](docs/widgets.png)
+
 Lecturas, reloj, música, sonido y clima directamente sobre el escritorio. Se abren desde **Configuración → Widgets** o desde el ícono de la bandeja. Con un clic derecho en cualquiera se cambia su capa, opacidad y tamaño, se lo bloquea o se lo cierra. Se arrastran con el mouse y se acomodan entre sí; con `Ctrl` apretado, no.
 
-Cada diseño es una *skin*: una carpeta en `skins/` con un archivo de texto, `skin.toml`. Los cambios se ven al guardar. El formato está en [docs/formato-skin.md](docs/formato-skin.md).
+Cada diseño es una *skin*: una carpeta en `skins/` con un archivo de texto, `skin.toml`. Los cambios se ven al guardar. Para hacer una: [docs/crear-skin.md](docs/crear-skin.md). La referencia completa: [docs/formato-skin.md](docs/formato-skin.md).
 
 **Clima:** viene apagado. Al escribir una ciudad y abrir un widget que lo use, la app consulta [open-meteo.com](https://open-meteo.com) cada media hora. Le llegan el nombre de la ciudad, sus coordenadas y, como en cualquier conexión, tu IP. Sin ciudad, o sin un widget de clima abierto, no hay ninguna conexión. Es la única parte de la app que usa internet.
 

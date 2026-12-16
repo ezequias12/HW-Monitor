@@ -192,5 +192,5 @@ Se repite por cada skin que pase el usuario.
 
 - [ ] 7.1 **L** Medición de 24 h: memoria y recursos gráficos
 - [ ] 7.2 **O** Escalas de 125 % y 150 %, dos monitores
-- [ ] 7.3 **H** README y guía de skins
+- [x] 7.3 **H** README y guía de skins
 - [ ] 7.4 **O** Licencia del repositorio, a decidir por el usuario, y versión publicada
