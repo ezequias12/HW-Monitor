@@ -407,7 +407,7 @@ fn report(forecast: &Value, city: &str, time: &str) -> Option<Report> {
 fn weekday(date: &str) -> Option<u16> {
     let mut parts = date.splitn(3, '-').map(|part| part.parse::<u16>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    if year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
     // January and February count as part of the previous year, which leaves the

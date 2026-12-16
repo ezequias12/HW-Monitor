@@ -16,7 +16,7 @@ use windows::{
         InputStreamOptions,
     },
     Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
-    core::Result,
+    core::{HSTRING, Result},
 };
 
 const LOOK: Duration = Duration::from_secs(1);
@@ -27,6 +27,8 @@ const RETRY: Duration = Duration::from_secs(5);
 const READS: [f64; 4] = [0., 1., 2., 4.];
 /// Bytes. A bigger cover is ignored.
 const LARGEST: u64 = 8 * 1024 * 1024;
+/// UTF-16 units of a title. None that is real comes close.
+const LONGEST: usize = 300;
 /// Seconds from 1601, where Windows starts counting, to 1970.
 const EPOCH: f64 = 11_644_473_600.;
 const DAY: f64 = 86_400.;
@@ -178,9 +180,9 @@ fn follow(outlet: &Outlet<Music>) {
 
 fn read(session: &Session, sleeve: &mut Sleeve) -> Result<Music> {
     let media = session.TryGetMediaPropertiesAsync()?.join()?;
-    let title = media.Title()?.to_string();
-    let artist = media.Artist()?.to_string();
-    let album = media.AlbumTitle()?.to_string();
+    let title = clipped(&media.Title()?);
+    let artist = clipped(&media.Artist()?);
+    let album = clipped(&media.AlbumTitle()?);
 
     let playback = session.GetPlaybackInfo()?;
     let playing = playback.PlaybackStatus()? == Status::Playing;
@@ -210,6 +212,12 @@ fn read(session: &Session, sleeve: &mut Sleeve) -> Result<Music> {
         length,
         cover,
     })
+}
+
+/// Any web page that plays something chooses these texts, and drawing one
+/// without end would stop the app.
+fn clipped(text: &HSTRING) -> String {
+    String::from_utf16_lossy(&text[..text.len().min(LONGEST)])
 }
 
 /// From the units of 100 ns that Windows uses.
@@ -312,6 +320,12 @@ mod tests {
         Storage::Streams::{DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference},
         core::{Error, Interface},
     };
+
+    #[test]
+    fn endless_titles_are_clipped() {
+        assert_eq!(clipped(&"Año".into()), "Año");
+        assert_eq!(clipped(&"x".repeat(100_000).into()).len(), LONGEST);
+    }
 
     #[test]
     fn the_position_advances_while_it_plays() {

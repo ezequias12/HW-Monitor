@@ -234,7 +234,7 @@ impl App {
                 Event::Click(Click::Play) => shell::press(VK_MEDIA_PLAY_PAUSE),
                 Event::Click(Click::Next) => shell::press(VK_MEDIA_NEXT_TRACK),
                 Event::Click(Click::Previous) => shell::press(VK_MEDIA_PREV_TRACK),
-                Event::Click(Click::Web(address)) => shell::open(address),
+                Event::Click(Click::Web(address)) => shell::open_web(&address),
             }
         }
     }
@@ -252,7 +252,7 @@ impl App {
             return;
         };
         match option {
-            "folder" => shell::open(self.skins_dir().join(&widget.skin)),
+            "folder" => shell::open_folder(&self.skins_dir().join(&widget.skin)),
             "options" => self.action("widgets"),
             "edit" => self.action("edit-layout"),
             "reload" => {
@@ -708,7 +708,7 @@ fn connect(ui: &Panel) {
     ui.on_skin(|action, folder| {
         on_ui(|app| match action.as_str() {
             "open" => app.open_skin(&folder),
-            "folder" => shell::open(app.skins_dir().join(folder.as_str())),
+            "folder" => shell::open_folder(&app.skins_dir().join(folder.as_str())),
             _ => {}
         });
     });

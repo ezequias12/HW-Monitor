@@ -1,5 +1,10 @@
 //! What the app asks from Windows on behalf of a widget.
-use std::{ffi::OsStr, os::windows::ffi::OsStrExt, ptr, thread};
+use std::{
+    ffi::OsStr,
+    os::windows::ffi::OsStrExt,
+    path::{Path, PathBuf},
+    ptr, thread,
+};
 use windows_sys::Win32::{
     System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
@@ -13,8 +18,23 @@ use windows_sys::Win32::{
     },
 };
 
-/// Opens a folder or a web address with its usual program.
-pub fn open(target: impl AsRef<OsStr>) {
+/// Opens a folder in Explorer.
+pub fn open_folder(path: &Path) {
+    open(only_folder(path));
+}
+
+/// Without the separator at the end Windows would rather run a program with the
+/// same name next to the folder, such as one that came with a downloaded skin.
+fn only_folder(path: &Path) -> PathBuf {
+    path.components().collect::<PathBuf>().join("")
+}
+
+/// Opens a web address with the browser.
+pub fn open_web(address: &str) {
+    open(address);
+}
+
+fn open(target: impl AsRef<OsStr>) {
     let target: Vec<u16> = target.as_ref().encode_wide().chain([0]).collect();
     // It processes window messages while it waits, which must not happen in
     // the thread of the app, and it may take seconds.
@@ -59,4 +79,15 @@ pub fn press(key: VIRTUAL_KEY) {
     let events = [event(0), event(KEYEVENTF_KEYUP)];
     // SAFETY: the count and the size describe the array.
     unsafe { SendInput(2, events.as_ptr(), size_of::<INPUT>() as i32) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_not_mistaken_for_a_program() {
+        let path = only_folder(&Path::new(r"C:\skins").join("local/reloj"));
+        assert_eq!(path.as_os_str(), r"C:\skins\local\reloj\");
+    }
 }
