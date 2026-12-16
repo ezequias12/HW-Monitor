@@ -14,7 +14,7 @@ winresource = "0.1"
 
 [dependencies]
 hw-sensors = { path = "helper" }
-image = { version = "0.25", default-features = false, features = ["ico"] }
+image = { version = "0.25", default-features = false, features = ["ico", "png"] }
 serde_json = "1"
 slint = { version = "=1.19.1", default-features = false, features = [
     "std", "unstable-winit-030", "renderer-software", "software-renderer-path",
@@ -31,7 +31,7 @@ windows-numerics = "0.3"
 windows-sys = { version = "0.61", features = [
     "Wdk_Graphics_Direct3D", "Wdk_System_SystemInformation", "Win32_Foundation", "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security",
-    "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Performance",
+    "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_System_Performance",
     "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"
 ] }

@@ -1,0 +1,102 @@
+[skin]
+format = 1
+name = "Red"
+author = "ezequias12"
+description = "Bajada y subida del último minuto"
+size = [320, 146]
+
+[vars]
+back = { value = "#0a0a0ae6", label = "Fondo" }
+line = { value = "#2a2a2a", label = "Líneas" }
+text = { value = "#ededed", label = "Valores" }
+muted = { value = "#a1a1a1", label = "Etiquetas" }
+down = { value = "#3ecf8e", label = "Bajada" }
+up = { value = "#5ad1ff", label = "Subida" }
+down_soft = { value = "#3ecf8e26", label = "Relleno de bajada" }
+up_soft = { value = "#5ad1ff26", label = "Relleno de subida" }
+
+# ---- Bajada
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [320, 70]
+fill = "$back"
+
+[[meter]]
+type = "line"
+at = [130, 12]
+size = [178, 46]
+source = "net.down"
+color = "$down"
+fill = "$down_soft"
+
+[[meter]]
+type = "text"
+at = [12, 9]
+text = "Bajada"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [118, 9]
+text = "{net.down:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [12, 24]
+text = "{net.down:value}"
+font_size = 28
+color = "$text"
+
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [320, 70]
+border = "$line"
+
+# ---- Subida
+[[meter]]
+type = "box"
+at = [0, 76]
+size = [320, 70]
+fill = "$back"
+
+[[meter]]
+type = "line"
+at = [130, 88]
+size = [178, 46]
+source = "net.up"
+color = "$up"
+fill = "$up_soft"
+
+[[meter]]
+type = "text"
+at = [12, 85]
+text = "Subida"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [118, 85]
+text = "{net.up:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [12, 100]
+text = "{net.up:value}"
+font_size = 28
+color = "$text"
+
+[[meter]]
+type = "box"
+at = [0, 76]
+size = [320, 70]
+border = "$line"

@@ -56,6 +56,8 @@ pub enum Figure {
         font: Font,
         color: Rgba,
         align: Align,
+        /// Continues on the next line instead of being cut at the width.
+        wrap: bool,
     },
     /// Open lines in logical pixels, already placed.
     Path {
@@ -89,6 +91,7 @@ pub fn build(skin: &Skin, data: &Data) -> Vec<Figure> {
                 font,
                 color,
                 align,
+                wrap,
             } => {
                 let text = text.render(data).replace('\t', "  ");
                 if !text.is_empty()
@@ -100,6 +103,7 @@ pub fn build(skin: &Skin, data: &Data) -> Vec<Figure> {
                         font: font.clone(),
                         color,
                         align: *align,
+                        wrap: *wrap,
                     });
                 }
             }
@@ -351,6 +355,7 @@ mod tests {
             },
             color: Ink::Fixed(color),
             align: Align::Start,
+            wrap: false,
         }
     }
 

@@ -231,6 +231,12 @@ impl Painter {
         self.collections.clear();
     }
 
+    /// An image of the last drawings that could not be read.
+    pub fn broken(&self) -> Option<&Path> {
+        let failed = self.images.iter().find(|(_, image)| image.is_none());
+        failed.map(|(file, _)| file.as_path())
+    }
+
     /// `size` is in physical pixels, the figures in logical ones. `fonts` are
     /// files of the skin: their families go before those of the app and Windows.
     pub fn draw(
@@ -368,7 +374,14 @@ impl Painter {
                     font,
                     color,
                     align,
-                } => self.text(area, text, font, *color, *align, skin),
+                    wrap,
+                } => {
+                    let format = self.format(font, skin)?;
+                    if !wrap {
+                        format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                    }
+                    self.text(area, text, &format, *color, *align)
+                }
                 Figure::Path {
                     lines,
                     color,
@@ -539,18 +552,15 @@ impl Painter {
         &self,
         area: &Area,
         text: &str,
-        font: &Font,
+        format: &IDWriteTextFormat,
         color: Rgba,
         align: Align,
-        skin: Option<&IDWriteFontCollection1>,
     ) -> Result<()> {
         let text: Vec<u16> = text.encode_utf16().collect();
         let free = area.w <= 0.;
         let height = if area.h > 0. { area.h } else { f32::MAX };
         // SAFETY: the buffers outlive the calls that read them.
         unsafe {
-            let format = self.format(font, skin)?;
-            format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             let mut x = area.x;
             let (width, options) = if free {
                 (f32::MAX, D2D1_DRAW_TEXT_OPTIONS_NONE)
@@ -564,10 +574,10 @@ impl Painter {
                     granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
                     ..Default::default()
                 };
-                format.SetTrimming(&cut, &self.write.CreateEllipsisTrimmingSign(&format)?)?;
+                format.SetTrimming(&cut, &self.write.CreateEllipsisTrimmingSign(format)?)?;
                 (area.w, D2D1_DRAW_TEXT_OPTIONS_CLIP)
             };
-            let layout = self.write.CreateTextLayout(&text, &format, width, height)?;
+            let layout = self.write.CreateTextLayout(&text, format, width, height)?;
             if free && align != Align::Start {
                 let mut metrics = DWRITE_TEXT_METRICS::default();
                 layout.GetMetrics(&mut metrics)?;
@@ -726,6 +736,7 @@ mod tests {
                 },
                 color: Rgba([255; 4]),
                 align,
+                wrap: false,
             };
             ink(painter.draw((200, 30), 1., &[figure], &[]).unwrap()).unwrap()
         };
@@ -944,6 +955,7 @@ mod tests {
             },
             color: Rgba([255; 4]),
             align: Align::Start,
+            wrap: false,
         };
         let mut painter = Painter::new().unwrap();
         let canvas = painter

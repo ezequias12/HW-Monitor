@@ -1,0 +1,183 @@
+//! `--skin-check` and `--skin-shot`: look at a skin without opening the app.
+use super::{
+    paint::Painter,
+    scene,
+    skin::Skin,
+    value::{Clock, Data},
+};
+use crate::{
+    metrics::{Kind, Metric, Reading, Section},
+    settings::Settings,
+    state::State,
+};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
+
+/// Fails with the reason when the skin is not valid.
+pub fn check(dir: &Path) -> Outcome<String> {
+    let (skin, _, _) = render(dir, 1.)?;
+    Ok(format!(
+        "{}: correcta, {} elementos, {} × {}",
+        skin.name,
+        skin.meters.len(),
+        skin.size[0],
+        skin.size[1]
+    ))
+}
+
+/// Draws the skin with sample data on a transparent PNG.
+pub fn shot(dir: &Path, output: &Path, scale: f32) -> Outcome<()> {
+    let (_, (w, h), pixels) = render(dir, scale)?;
+    image::save_buffer_with_format(
+        output,
+        &pixels,
+        w as u32,
+        h as u32,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )?;
+    Ok(())
+}
+
+/// The skin, the size in pixels and the pixels as straight RGBA.
+fn render(dir: &Path, scale: f32) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
+    let skin = Skin::load(dir, &BTreeMap::new())?;
+    let state = sample();
+    let figures = scene::build(
+        &skin,
+        &Data {
+            state: &state,
+            settings: &Settings::default(),
+            clock: CLOCK,
+            now: Instant::now(),
+        },
+    );
+    let size = skin.size.map(|v| (v * scale).ceil() as i32).into();
+    let mut painter = Painter::new()?;
+    let mut pixels = painter
+        .draw(size, scale, &figures, &skin.fonts)?
+        .pixels()
+        .to_vec();
+    if let Some(file) = painter.broken() {
+        return Err(format!("no se puede leer la imagen `{}`", file.display()).into());
+    }
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let [b, g, r, a] = [pixel[0], pixel[1], pixel[2], pixel[3]].map(u32::from);
+        let straight = |v: u32| (v * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
+        pixel.copy_from_slice(&[straight(r), straight(g), straight(b), a as u8]);
+    }
+    Ok((skin, size, pixels))
+}
+
+const CLOCK: Clock = Clock {
+    year: 2026,
+    month: 12,
+    day: 15,
+    weekday: 2,
+    hour: 10,
+    minute: 9,
+    second: 36,
+    millisecond: 0,
+};
+
+/// Believable readings and a minute of history, always the same.
+fn sample() -> State {
+    const GIB: f64 = 1024. * 1024. * 1024.;
+    const MIB: f64 = 1024. * 1024.;
+    let mut state = State::new();
+    state.names = vec![
+        (Section::Cpu, "Intel Core i3-10100".into()),
+        (Section::Dgpu, "GeForce GTX 1650 SUPER".into()),
+        (Section::Igpu, "Intel UHD Graphics 630".into()),
+    ];
+    let now = Instant::now();
+    for (i, &metric) in Metric::ALL.iter().enumerate() {
+        let used = |used: f64, total: f64| Reading::Used {
+            used: used * GIB,
+            total: total * GIB,
+        };
+        state.readings[metric] = match metric {
+            // One of each level.
+            Metric::CpuLoad => Reading::Value(42.),
+            Metric::DgpuLoad => Reading::Value(93.),
+            Metric::DgpuTemp => Reading::Value(74.),
+            Metric::CpuClock => Reading::Value(4100.),
+            Metric::DgpuClock => Reading::Value(1755.),
+            Metric::DgpuMemoryClock => Reading::Value(6000.),
+            Metric::DgpuMemory => used(2.6, 4.),
+            Metric::IgpuMemory => used(0.4, 8.),
+            Metric::Ram => used(9.3, 15.9),
+            Metric::Commit => used(13.2, 24.),
+            Metric::DgpuLimit => Reading::Text("Ninguno".into()),
+            Metric::DiskFree => Reading::Text("C:\t120 GB\nD:\t248 GB".into()),
+            Metric::TopCpu => Reading::Text("chrome\t12 %\ncode\t5 %\nexplorer\t1 %".into()),
+            Metric::TopGpu => Reading::Text("chrome\t9 %\ndwm\t4 %\ncode\t1 %".into()),
+            Metric::TopRam => {
+                Reading::Text("chrome\t1,9 GB\ncode\t1,1 GB\nexplorer\t0,2 GB".into())
+            }
+            Metric::Uptime => Reading::Text("3 d 4 h".into()),
+            _ => Reading::Value(match metric.kind() {
+                Kind::Percent => 35.,
+                Kind::Celsius => 51.,
+                Kind::Megahertz => 900.,
+                Kind::Watts => 28.4,
+                _ => (4. + i as f64 % 5.) * MIB,
+            }),
+        };
+        let Some(last) = state.readings[metric].number() else {
+            continue;
+        };
+        for second in 0..=60u32 {
+            let t = f64::from(60 - second);
+            let wave = 1. + 0.28 * (t / 4. + i as f64).sin() + 0.16 * (t / 1.7).cos() - 0.16;
+            let value = if second == 60 { last } else { last * wave };
+            let at = now.checked_sub(Duration::from_secs((60 - second).into()));
+            state.history[metric].push_back((at.unwrap_or(now), value as f32));
+        }
+    }
+    state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The skins of the app are drawn whole at the usual scales.
+    #[test]
+    fn bundled_skins_are_valid() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("skins");
+        let mut count = 0;
+        for entry in std::fs::read_dir(root).unwrap() {
+            let dir = entry.unwrap().path();
+            // Skins of third parties, which are not part of the app.
+            if dir.ends_with("local") {
+                continue;
+            }
+            check(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+            let (skin, size, pixels) = render(&dir, 1.5).unwrap();
+            assert_eq!(size.0, (skin.size[0] * 1.5).ceil() as i32);
+            assert!(pixels.chunks(4).any(|p| p[3] > 0), "{}", dir.display());
+            count += 1;
+        }
+        assert!(count >= 3);
+    }
+
+    #[test]
+    fn an_unreadable_image_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), "no es una imagen").unwrap();
+        std::fs::write(
+            dir.path().join("skin.toml"),
+            "[skin]\nformat = 1\nname = \"x\"\nsize = [10, 10]\n[[meter]]\ntype = \"image\"\nfile = \"a.png\"\n",
+        )
+        .unwrap();
+        let error = check(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("a.png"), "{error}");
+        assert!(check(&dir.path().join("otra")).is_err());
+    }
+}

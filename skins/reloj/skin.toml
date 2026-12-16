@@ -1,0 +1,51 @@
+[skin]
+format = 1
+name = "Reloj"
+author = "ezequias12"
+description = "Hora y fecha"
+size = [264, 112]
+
+[vars]
+back = { value = "#0a0a0ae6", label = "Fondo" }
+line = { value = "#2a2a2a", label = "Borde" }
+text = { value = "#ededed", label = "Hora" }
+muted = { value = "#a1a1a1", label = "Fecha" }
+accent = { value = "#3ecf8e", label = "Segundos" }
+
+[[meter]]
+type = "box"
+size = [264, 112]
+fill = "$back"
+border = "$line"
+
+[[meter]]
+type = "text"
+at = [18, 10]
+text = "{time.hour}:{time.minute}"
+font_size = 58
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [246, 47]
+text = "{time.second}"
+font_size = 20
+align = "right"
+color = "$accent"
+
+[[meter]]
+type = "bar"
+at = [20, 80]
+size = [224, 2]
+source = "time.second"
+max = 59
+color = "$accent"
+back = "$line"
+
+[[meter]]
+type = "text"
+at = [20, 88]
+size = [224, 16]
+text = "{time.weekday:title} {time.day} de {time.month}"
+font_size = 12
+color = "$muted"

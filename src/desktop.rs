@@ -2,14 +2,14 @@
 use crate::{
     Panel, Preferences, Toggle, ToggleGroup, files,
     instance::Instance,
-    metrics::{Metric, Reading, Section},
+    metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
     sensors::INTEL_ABSENT,
     settings::{INTERVALS, Level, Settings},
     startup,
     tray::Tray,
     view::{self, Sections},
-    widgets::Widgets,
+    widgets::{Widgets, value::Clock},
     worker::{self, Request, Shared},
 };
 use slint::{
@@ -75,6 +75,11 @@ struct App {
     tray: Option<Tray>,
     panel: Option<Open>,
     widgets: Widgets,
+    /// Metrics last requested for the widgets.
+    demand: Table<bool>,
+    /// Fires at every second while there are widgets: clocks advance and
+    /// edited skins are read again even if the sampling is slower or paused.
+    second: Timer,
     hover: Option<Hover>,
     hover_timer: Timer,
     /// A click closes the popup until the pointer leaves the icon.
@@ -88,20 +93,22 @@ impl App {
     fn new(config: PathBuf, settings: Settings, worker: Sender<Request>, state: Shared) -> Self {
         Self {
             stamp: files::modified(&config),
-            config,
             settings,
             error: None,
             state,
             worker,
             tray: None,
             panel: None,
-            widgets: Widgets::default(),
+            widgets: Widgets::new(config.with_file_name("skins")),
+            demand: Table::filled(false),
+            second: Timer::default(),
             hover: None,
             hover_timer: Timer::default(),
             dismissed: false,
             paused: false,
             level: Level::None,
             candidate: Level::None,
+            config,
         }
     }
 
@@ -113,6 +120,7 @@ impl App {
             self.level = level;
         }
         self.candidate = level;
+        self.widgets.sampled();
         self.refresh();
     }
 
@@ -195,7 +203,34 @@ impl App {
             .worker
             .send(Request::Settings(Box::new(self.settings.clone())));
         self.show_settings();
+        self.sync_widgets();
+    }
+
+    fn sync_widgets(&mut self) {
         self.widgets.sync(&self.settings.widgets);
+        self.update_widgets();
+    }
+
+    fn update_widgets(&mut self) {
+        let wanted = self.widgets.wanted();
+        if wanted != self.demand {
+            self.demand = wanted.clone();
+            let _ = self.worker.send(Request::Widgets(wanted));
+        }
+        self.widgets.update(&self.state.lock(), &self.settings);
+        if self.widgets.is_empty() {
+            self.second.stop();
+        } else {
+            // A little late on purpose: early would repeat the same second.
+            let rest = 1010 - u64::from(Clock::now().millisecond);
+            self.second
+                .start(TimerMode::SingleShot, Duration::from_millis(rest), || {
+                    on_ui(|app| {
+                        app.widgets.reload();
+                        app.update_widgets();
+                    })
+                });
+        }
     }
 
     fn show_settings(&self) {
@@ -321,7 +356,8 @@ impl App {
             "quit" => {
                 self.close_hover();
                 self.close_panel();
-                self.widgets = Widgets::default();
+                self.widgets.sync(&[]);
+                self.second.stop();
                 let _ = slint::quit_event_loop();
             }
             _ => {
@@ -476,7 +512,7 @@ pub fn run(config: PathBuf, launch: Launch) -> Result<(), Box<dyn std::error::Er
     APP.set(Some(app));
     let _ = slint::invoke_from_event_loop(|| {
         on_ui(|app| {
-            app.widgets.sync(&app.settings.widgets);
+            app.sync_widgets();
             app.refresh();
         })
     });

@@ -1,0 +1,270 @@
+[skin]
+format = 1
+name = "Sistema"
+author = "ezequias12"
+description = "CPU, GPU y RAM"
+size = [320, 222]
+
+[vars]
+back = { value = "#0a0a0ae6", label = "Fondo" }
+raised = { value = "#141414e6", label = "Fondo de los títulos" }
+line = { value = "#2a2a2a", label = "Líneas" }
+text = { value = "#ededed", label = "Valores" }
+muted = { value = "#a1a1a1", label = "Etiquetas" }
+accent = { value = "#3ecf8e", label = "Barras" }
+
+# ---- CPU
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [320, 70]
+fill = "$back"
+
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [56, 70]
+fill = "$raised"
+
+[[meter]]
+type = "text"
+at = [28, 26]
+text = "CPU"
+font_size = 14
+weight = 600
+align = "center"
+color = "$text"
+
+# Uso
+
+[[meter]]
+type = "text"
+at = [68, 9]
+text = "Uso"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [176, 9]
+text = "{cpu.load:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [68, 22]
+text = "{cpu.load:value}"
+font_size = 28
+color = "level:cpu.load $text"
+
+[[meter]]
+type = "bar"
+at = [68, 60]
+size = [108, 2]
+source = "cpu.load"
+color = "level:cpu.load $accent"
+back = "$line"
+
+# Temperatura
+
+[[meter]]
+type = "text"
+at = [200, 9]
+text = "Temperatura"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [308, 9]
+text = "{cpu.temp:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [200, 22]
+text = "{cpu.temp:value}"
+font_size = 28
+color = "level:cpu.temp $text"
+
+[[meter]]
+type = "bar"
+at = [200, 60]
+size = [108, 2]
+source = "cpu.temp"
+color = "level:cpu.temp $accent"
+back = "$line"
+
+[[meter]]
+type = "box"
+at = [188, 0]
+size = [1, 70]
+fill = "$line"
+
+[[meter]]
+type = "box"
+at = [0, 0]
+size = [320, 70]
+border = "$line"
+
+# ---- GPU
+[[meter]]
+type = "box"
+at = [0, 76]
+size = [320, 70]
+fill = "$back"
+
+[[meter]]
+type = "box"
+at = [0, 76]
+size = [56, 70]
+fill = "$raised"
+
+[[meter]]
+type = "text"
+at = [28, 102]
+text = "GPU"
+font_size = 14
+weight = 600
+align = "center"
+color = "$text"
+
+# Uso
+
+[[meter]]
+type = "text"
+at = [68, 85]
+text = "Uso"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [176, 85]
+text = "{dgpu.load:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [68, 98]
+text = "{dgpu.load:value}"
+font_size = 28
+color = "level:dgpu.load $text"
+
+[[meter]]
+type = "bar"
+at = [68, 136]
+size = [108, 2]
+source = "dgpu.load"
+color = "level:dgpu.load $accent"
+back = "$line"
+
+# Temperatura
+
+[[meter]]
+type = "text"
+at = [200, 85]
+text = "Temperatura"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [308, 85]
+text = "{dgpu.temp:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [200, 98]
+text = "{dgpu.temp:value}"
+font_size = 28
+color = "level:dgpu.temp $text"
+
+[[meter]]
+type = "bar"
+at = [200, 136]
+size = [108, 2]
+source = "dgpu.temp"
+color = "level:dgpu.temp $accent"
+back = "$line"
+
+[[meter]]
+type = "box"
+at = [188, 76]
+size = [1, 70]
+fill = "$line"
+
+[[meter]]
+type = "box"
+at = [0, 76]
+size = [320, 70]
+border = "$line"
+
+# ---- RAM
+[[meter]]
+type = "box"
+at = [0, 152]
+size = [320, 70]
+fill = "$back"
+
+[[meter]]
+type = "box"
+at = [0, 152]
+size = [56, 70]
+fill = "$raised"
+
+[[meter]]
+type = "text"
+at = [28, 178]
+text = "RAM"
+font_size = 14
+weight = 600
+align = "center"
+color = "$text"
+
+# En uso
+
+[[meter]]
+type = "text"
+at = [68, 161]
+text = "En uso"
+font_size = 11
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [308, 161]
+text = "{memory.ram:unit}"
+font_size = 11
+align = "right"
+color = "$muted"
+
+[[meter]]
+type = "text"
+at = [68, 174]
+text = "{memory.ram:value}"
+font_size = 28
+color = "level:memory.ram $text"
+
+[[meter]]
+type = "bar"
+at = [68, 212]
+size = [240, 2]
+source = "memory.ram"
+color = "level:memory.ram $accent"
+back = "$line"
+
+[[meter]]
+type = "box"
+at = [0, 152]
+size = [320, 70]
+border = "$line"

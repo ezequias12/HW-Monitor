@@ -1,6 +1,6 @@
 //! One thread owns every sensor. It never touches the UI: it updates the
 //! shared state and tells the event loop that there is something new.
-use crate::{desktop, sensors::Sensors, settings::Settings, state::State};
+use crate::{desktop, metrics::Table, sensors::Sensors, settings::Settings, state::State};
 use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -13,6 +13,8 @@ use std::{
 pub enum Request {
     Settings(Box<Settings>),
     Pause(bool),
+    /// Metrics shown by the open widgets.
+    Widgets(Table<bool>),
 }
 
 #[derive(Clone)]
@@ -30,13 +32,15 @@ impl Shared {
 
 pub fn start(settings: &Settings, state: Shared) -> Sender<Request> {
     let (tx, rx) = mpsc::channel();
-    let mut wanted = settings.wanted();
+    let mut shown = settings.wanted();
+    let mut widgets = Table::filled(false);
     let mut interval = Duration::from_millis(settings.interval_ms);
     thread::spawn(move || {
         let mut sensors = Sensors::new();
         let mut paused = false;
         let mut next = Instant::now();
         loop {
+            let wanted = shown.or(&widgets);
             let wait = if paused {
                 Duration::from_secs(3600)
             } else {
@@ -50,9 +54,17 @@ pub fn start(settings: &Settings, state: Shared) -> Sender<Request> {
                     next = Instant::now();
                     continue;
                 }
+                Ok(Request::Widgets(table)) => {
+                    let changed = shown.or(&table) != wanted;
+                    widgets = table;
+                    if changed {
+                        next = Instant::now();
+                    }
+                    continue;
+                }
                 Ok(Request::Settings(s)) => {
-                    let changed = s.wanted() != wanted;
-                    wanted = s.wanted();
+                    shown = s.wanted();
+                    let changed = shown.or(&widgets) != wanted;
                     interval = Duration::from_millis(s.interval_ms);
                     // A metric that was just enabled shows up right away.
                     let now = Instant::now();

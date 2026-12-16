@@ -162,6 +162,13 @@ impl<T: Clone> Table<T> {
     }
 }
 
+impl Table<bool> {
+    /// Metrics that are on in either table.
+    pub fn or(&self, other: &Self) -> Self {
+        Self(self.0.iter().zip(&other.0).map(|(a, b)| *a || *b).collect())
+    }
+}
+
 impl<T> std::ops::Index<Metric> for Table<T> {
     type Output = T;
     fn index(&self, m: Metric) -> &T {

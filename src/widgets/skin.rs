@@ -102,6 +102,7 @@ pub enum Shape {
         font: Font,
         color: Ink,
         align: Align,
+        wrap: bool,
     },
     Box {
         fill: Option<Ink>,
@@ -129,6 +130,66 @@ pub enum Shape {
 }
 
 impl Skin {
+    /// Metrics that have to be read while this skin is on screen.
+    pub fn metrics(&self) -> impl Iterator<Item = Metric> + '_ {
+        let ink = |ink: &Ink| match ink {
+            Ink::Level(metric, _) => Some(*metric),
+            Ink::Fixed(_) => None,
+        };
+        let key = |key: Key| match key {
+            Key::Metric(metric) => Some(metric),
+            _ => None,
+        };
+        self.meters.iter().flat_map(move |meter| {
+            let mut list = Vec::new();
+            match &meter.shape {
+                Shape::Text { text, color, .. } => {
+                    list.extend(text.keys().filter_map(key));
+                    list.extend(ink(color));
+                }
+                Shape::Box { fill, border, .. } => {
+                    list.extend(fill.as_ref().and_then(ink));
+                    list.extend(border.as_ref().and_then(|(color, _)| ink(color)));
+                }
+                Shape::Bar {
+                    source,
+                    color,
+                    back,
+                    ..
+                } => {
+                    list.extend(key(source.key));
+                    list.extend(ink(color));
+                    list.extend(back.as_ref().and_then(ink));
+                }
+                Shape::Line {
+                    source,
+                    color,
+                    fill,
+                    ..
+                } => {
+                    list.push(*source);
+                    list.extend(ink(color));
+                    list.extend(fill.as_ref().and_then(ink));
+                }
+                Shape::Image { .. } => {}
+            }
+            list
+        })
+    }
+
+    /// Files that change how the skin looks.
+    pub fn files(&self, dir: &Path) -> Vec<PathBuf> {
+        let images = self.meters.iter().filter_map(|m| match &m.shape {
+            Shape::Image { file, .. } => Some(file.clone()),
+            _ => None,
+        });
+        [dir.join(FILE), dir.join("fonts")]
+            .into_iter()
+            .chain(images)
+            .chain(self.fonts.iter().cloned())
+            .collect()
+    }
+
     /// Reads the skin in `dir`. `vars` replaces values by name; the names that
     /// the skin does not have are ignored. The error names the file and line.
     pub fn load(dir: &Path, vars: &BTreeMap<String, String>) -> Result<Self, String> {
@@ -570,6 +631,14 @@ impl<'a> Fields<'a> {
         self.get(key).map_or(Ok(missing), |f| f.within(limits))
     }
 
+    /// False when it is missing.
+    fn flag(&mut self, key: &'static str) -> Checked<bool> {
+        self.get(key).map_or(Ok(false), |f| {
+            let why = || f.fault(format!("`{key}` tiene que ser `true` o `false`"));
+            f.value.get_ref().as_bool().ok_or_else(why)
+        })
+    }
+
     fn ink(&mut self, key: &'static str) -> Checked<Option<Ink>> {
         self.get(key).map(|f| f.ink()).transpose()
     }
@@ -746,13 +815,8 @@ fn text(fields: &mut Fields) -> Checked<Shape> {
         }
         None => 400,
     };
-    let italic = match fields.get("italic") {
-        Some(field) => {
-            let value = field.value.get_ref().as_bool();
-            value.ok_or_else(|| field.fault("`italic` tiene que ser `true` o `false`"))?
-        }
-        None => false,
-    };
+    let italic = fields.flag("italic")?;
+    let wrap = fields.flag("wrap")?;
     Ok(Shape::Text {
         text: fields.required("text")?.template()?,
         font: Font {
@@ -770,6 +834,7 @@ fn text(fields: &mut Fields) -> Checked<Shape> {
                 ("right", Align::End),
             ],
         )?,
+        wrap,
     })
 }
 
@@ -978,6 +1043,7 @@ color = "level:cpu.temp $soft"
                         font: font(34., 600),
                         color: Ink::Level(Metric::CpuLoad, Rgba([255; 4])),
                         align: Align::Start,
+                        wrap: false,
                     },
                 },
                 Meter {
@@ -987,6 +1053,7 @@ color = "level:cpu.temp $soft"
                         font: font(13., 400),
                         color: Ink::Fixed(soft),
                         align: Align::End,
+                        wrap: false,
                     },
                 },
                 Meter {

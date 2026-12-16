@@ -63,6 +63,7 @@ Un número también se puede escribir como texto, por ejemplo `radius = "$radius
 | `italic` | `true` o `false` | `false` |
 | `color` | Color | `#ffffff` |
 | `align` | `left`, `center`, `right` | `left` |
+| `wrap` | `true`: sigue en el renglón siguiente en vez de cortarse. Necesita `size` | `false` |
 
 Sin `size`, `at` marca el comienzo, el centro o el final del texto según `align`. Con `size`, el texto se alinea dentro del ancho y se corta con puntos suspensivos.
 
@@ -92,7 +93,7 @@ Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser
 ## Colores
 
 - `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` o `transparent`.
-- `level:cpu.load`: blanco, ámbar o rojo según los umbrales de la app. `level:cpu.load #8fd3ff` cambia el color normal.
+- `level:cpu.load`: blanco, ámbar o rojo según los umbrales de la app. `level:cpu.load #8fd3ff` cambia el color normal, y su transparencia vale para los tres. Con `level:cpu.load transparent` solo se ve la alerta.
 
 ## Datos
 

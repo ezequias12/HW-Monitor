@@ -20,6 +20,7 @@ mod worker;
 use desktop::Launch;
 use metrics::{Metric, Reading, Table};
 use std::{env, io, path::PathBuf, process::ExitCode, thread, time::Duration};
+use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
 /// Folder of `config.json`: next to the executable, or the project root when
 /// running from Cargo's target folder.
@@ -55,6 +56,24 @@ fn print_readings() {
     }
 }
 
+const USAGE: &str = "Uso: hw-monitor.exe [--tray | --once | --skin-check <carpeta> | \
+    --skin-shot <carpeta> <salida.png> [escala]]";
+
+fn skin(command: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let rest: Vec<_> = env::args_os().skip(2).map(PathBuf::from).collect();
+    match (command, &rest[..]) {
+        ("--skin-check", [dir]) => println!("{}", widgets::shot::check(dir)?),
+        ("--skin-shot", [dir, output]) => widgets::shot::shot(dir, output, 1.)?,
+        ("--skin-shot", [dir, output, scale]) => {
+            let scale = scale.to_str().and_then(|s| s.parse().ok());
+            let scale = scale.filter(|s| (0.5..=4.).contains(s));
+            widgets::shot::shot(dir, output, scale.ok_or("La escala va de 0.5 a 4.")?)?
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let launch = match env::args().nth(1).as_deref() {
         None => Launch::Panel,
@@ -64,12 +83,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             print_readings();
             return Ok(());
         }
-        Some(_) => return Err("Uso: hw-monitor.exe [--tray | --once]".into()),
+        Some(command @ ("--skin-check" | "--skin-shot")) => return skin(command),
+        Some(_) => return Err(USAGE.into()),
     };
     desktop::run(app_dir()?.join("config.json"), launch)
 }
 
 fn main() -> ExitCode {
+    // Built for the desktop, the app starts without a console even when it is
+    // launched from one, and its messages would be lost.
+    // SAFETY: no pointers involved. It fails when there is no console.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

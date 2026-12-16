@@ -1,26 +1,30 @@
 //! Desktop widgets: small layered windows drawn with Direct2D.
-#[allow(dead_code)] // Until skins use all of it.
 pub mod paint;
 pub mod place;
-#[allow(dead_code)] // Until skins use all of it.
 pub mod scene;
-#[allow(dead_code)] // Until widgets load skins.
+pub mod shot;
 pub mod skin;
 pub mod stack;
-#[allow(dead_code)] // Until widgets load skins.
 pub mod value;
 pub mod window;
 
 use crate::{
-    metrics::Metric,
+    files,
+    metrics::Table,
     settings::{Layer, Settings, Widget},
     state::State,
 };
 use paint::Painter;
 use place::Rect;
-use scene::{Align, Area, Figure, Font, Rgba};
+use scene::{Align, Area, CRITICAL, Figure, Font, HIGH, Rgba};
+use skin::Skin;
 use stack::Stack;
-use std::{error::Error, time::Duration};
+use std::{
+    error::Error,
+    path::{Path, PathBuf},
+    time::{Duration, Instant, SystemTime},
+};
+use value::{Clock, Data};
 use window::{Monitor, Notice, Window};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
 
@@ -29,8 +33,18 @@ const REACH: f32 = 10.;
 /// Movement that turns a click into a drag, in physical pixels.
 const SLACK: i32 = 4;
 
+/// Size of a widget whose skin has never been valid.
+const BROKEN: [f32; 2] = [280., 96.];
+
 struct Open {
     config: Widget,
+    dir: PathBuf,
+    /// The last valid version of the skin.
+    skin: Option<Skin>,
+    /// Why the current file is not valid.
+    error: Option<String>,
+    /// Files of the skin and when they were changed.
+    stamps: Vec<(PathBuf, Option<SystemTime>)>,
     window: Window,
     area: Rect,
     /// Where it is shown, which differs from the configured monitor while that
@@ -52,10 +66,78 @@ struct Drag {
     moving: bool,
 }
 
+impl Open {
+    fn new(config: &Widget, root: &Path) -> std::io::Result<Self> {
+        let mut open = Self {
+            config: config.clone(),
+            dir: root.join(&config.skin),
+            skin: None,
+            error: None,
+            stamps: Vec::new(),
+            window: Window::new(&config.skin)?,
+            area: Rect::default(),
+            monitor: String::new(),
+            scale: 1.,
+            figures: Vec::new(),
+            stale: true,
+        };
+        open.load();
+        Ok(open)
+    }
+
+    fn load(&mut self) {
+        match Skin::load(&self.dir, &self.config.vars) {
+            Ok(skin) => {
+                self.skin = Some(skin);
+                self.error = None;
+            }
+            Err(e) => self.error = Some(e),
+        }
+        let files = match &self.skin {
+            Some(skin) => skin.files(&self.dir),
+            None => vec![self.dir.join(skin::FILE)],
+        };
+        self.stamps = files
+            .into_iter()
+            .map(|file| {
+                let modified = files::modified(&file);
+                (file, modified)
+            })
+            .collect();
+        self.stale = true;
+    }
+
+    fn edited(&self) -> bool {
+        self.stamps
+            .iter()
+            .any(|(file, stamp)| files::modified(file) != *stamp)
+    }
+
+    fn size(&self) -> [f32; 2] {
+        self.skin.as_ref().map_or(BROKEN, |skin| skin.size)
+    }
+
+    fn figures(&self, data: &Data) -> Vec<Figure> {
+        let mut figures = match &self.skin {
+            Some(skin) => scene::build(skin, data),
+            None => Vec::new(),
+        };
+        if let Some(error) = &self.error {
+            figures.extend(warning(error, &self.config.skin, self.size(), &self.skin));
+        }
+        figures
+    }
+}
+
 /// Everything here exists only while there are widgets open.
 #[derive(Default)]
 pub struct Widgets {
+    /// Folder with the skins.
+    root: PathBuf,
     open: Vec<Open>,
+    /// When the metrics were read. Curves are drawn for this moment, so that
+    /// the clock does not move them.
+    sampled: Option<Instant>,
     painter: Option<Painter>,
     stack: Option<Stack>,
     monitors: Vec<Monitor>,
@@ -65,6 +147,49 @@ pub struct Widgets {
 }
 
 impl Widgets {
+    pub fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            ..Self::default()
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+
+    /// Metrics that the open skins show.
+    pub fn wanted(&self) -> Table<bool> {
+        let mut wanted = Table::filled(false);
+        let skins = self.open.iter().filter_map(|o| o.skin.as_ref());
+        for metric in skins.flat_map(Skin::metrics) {
+            wanted[metric] = true;
+        }
+        wanted
+    }
+
+    /// Reads again the skins whose files changed.
+    pub fn reload(&mut self) {
+        let mut changed = false;
+        for open in &mut self.open {
+            if open.edited() {
+                open.load();
+                changed = true;
+            }
+        }
+        if changed {
+            if let Some(painter) = &mut self.painter {
+                painter.forget();
+            }
+            self.arrange();
+        }
+    }
+
+    /// New metrics have arrived.
+    pub fn sampled(&mut self) {
+        self.sampled = Some(Instant::now());
+    }
+
     /// Opens, closes and moves windows until they match the configuration.
     pub fn sync(&mut self, configs: &[Widget]) {
         if self.open.iter().map(|o| &o.config).eq(configs) {
@@ -72,7 +197,7 @@ impl Widgets {
         }
         self.drag = None;
         if configs.is_empty() {
-            *self = Self::default();
+            *self = Self::new(std::mem::take(&mut self.root));
             return;
         }
         if self.stack.is_none() {
@@ -87,19 +212,15 @@ impl Widgets {
                 .and_then(|slot| slot.take_if(|o| o.config.skin == config.skin));
             let open = match kept {
                 Some(mut open) => {
+                    let recolored = open.config.vars != config.vars;
                     open.config = config.clone();
+                    if recolored {
+                        open.load();
+                    }
                     open
                 }
-                None => match Window::new(&config.skin) {
-                    Ok(window) => Open {
-                        config: config.clone(),
-                        window,
-                        area: Rect::default(),
-                        monitor: String::new(),
-                        scale: 1.,
-                        figures: Vec::new(),
-                        stale: true,
-                    },
+                None => match Open::new(config, &self.root) {
+                    Ok(open) => open,
                     Err(e) => {
                         report(&e);
                         continue;
@@ -107,6 +228,10 @@ impl Widgets {
                 },
             };
             self.open.push(open);
+        }
+        // Closed widgets may have left images and typefaces behind.
+        if let Some(painter) = &mut self.painter {
+            painter.forget();
         }
         self.arrange();
     }
@@ -123,7 +248,7 @@ impl Widgets {
             };
             open.monitor.clone_from(&monitor.name);
             open.scale = monitor.scale * f32::from(open.config.scale) / 100.;
-            let size = SIZE.map(|v| (v * open.scale).ceil() as i32);
+            let size = open.size().map(|v| (v * open.scale).ceil() as i32);
             let position = place::position(
                 open.config.anchor,
                 open.config.offset,
@@ -147,8 +272,14 @@ impl Widgets {
             return;
         }
         self.restack();
+        let data = Data {
+            state,
+            settings,
+            clock: Clock::now(),
+            now: self.sampled.unwrap_or_else(Instant::now),
+        };
         for open in &mut self.open {
-            let figures = figures(state, settings);
+            let figures = open.figures(&data);
             if figures != open.figures {
                 open.figures = figures;
                 open.stale = true;
@@ -161,7 +292,7 @@ impl Widgets {
         for open in &mut self.open {
             let hidden =
                 open.config.layer == Layer::Top && self.covered.as_ref() == Some(&open.monitor);
-            if hidden || open.figures.is_empty() {
+            if hidden {
                 open.window.show(false);
                 continue;
             }
@@ -314,7 +445,8 @@ fn draw(painter: &mut Option<Painter>, open: &Open) -> Result<(), Box<dyn Error>
         None => painter.insert(Painter::new()?),
     };
     let size = (open.area.width(), open.area.height());
-    let canvas = painter.draw(size, open.scale, &open.figures, &[])?;
+    let fonts = open.skin.as_ref().map_or(&[][..], |skin| &skin.fonts);
+    let canvas = painter.draw(size, open.scale, &open.figures, fonts)?;
     open.window
         .present(canvas, &open.area, open.config.opacity)?;
     Ok(())
@@ -340,39 +472,48 @@ fn at_point(monitors: &[Monitor], (x, y): (i32, i32)) -> Option<&Monitor> {
     })
 }
 
-const SIZE: [f32; 2] = [260., 96.];
-
-/// Placeholder until skins exist.
-fn figures(state: &State, settings: &Settings) -> Vec<Figure> {
-    let [w, h] = SIZE;
-    let text = |x: f32, y: f32, text: String, size: f32, color| Figure::Text {
-        area: Area { x, y, w: 0., h: 0. },
-        text,
+/// Covers a skin that never worked, or adds a strip to its last good version.
+fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Vec<Figure> {
+    let text = |y: f32, h: f32, text: &str, color, wrap| Figure::Text {
+        area: Area {
+            x: 8.,
+            y,
+            w: w - 16.,
+            h,
+        },
+        text: text.into(),
         font: Font {
             family: "Geist Mono".into(),
-            size,
+            size: 11.,
             weight: 400,
             italic: false,
         },
-        color: Rgba(color),
+        color,
         align: Align::Start,
+        wrap,
     };
-    let show = |m: Metric| {
-        let (value, unit, _) = crate::view::text(m, &state.readings[m], settings.fahrenheit);
-        format!("{value} {unit}")
-    };
-    vec![
-        Figure::Box {
-            area: Area { x: 0., y: 0., w, h },
-            radius: 14.,
-            fill: Some(Rgba([11, 11, 11, 204])),
-            border: None,
-            clip: None,
+    let back = |y: f32, border| Figure::Box {
+        area: Area {
+            x: 0.,
+            y,
+            w,
+            h: h - y,
         },
-        text(16., 12., "CPU".into(), 13., [255, 255, 255, 153]),
-        text(16., 34., show(Metric::CpuLoad), 34., [255; 4]),
-        text(150., 52., show(Metric::CpuTemp), 16., [255, 255, 255, 153]),
-    ]
+        radius: 0.,
+        fill: Some(Rgba([20, 20, 20, 240])),
+        border,
+        clip: None,
+    };
+    if skin.is_some() {
+        let y = (h - 20.).max(0.);
+        vec![back(y, None), text(y + 3., 16., error, HIGH, false)]
+    } else {
+        vec![
+            back(0., Some((CRITICAL, 1.))),
+            text(8., 16., name, CRITICAL, false),
+            text(26., h - 32., error, Rgba([255; 4]), true),
+        ]
+    }
 }
 
 #[cfg(test)]
