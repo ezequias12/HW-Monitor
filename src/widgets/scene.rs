@@ -686,6 +686,10 @@ mod tests {
             author: String::new(),
             license: String::new(),
             description: String::new(),
+            category: String::new(),
+            source: String::new(),
+            tokens: false,
+            themed: false,
             size: [200., 100.],
             vars: Vec::new(),
             meters: shapes
@@ -724,6 +728,7 @@ mod tests {
                 settings: &Settings::default(),
                 live: &Live::default(),
                 clock,
+                power: crate::widgets::value::Power::default(),
                 now,
             },
             &mut Motion::default(),

@@ -1,17 +1,27 @@
 import { Theme, Label, Note, Button, Field, ScrollPane } from "common.slint";
 import { Block, Row, Stepper, Switch } from "settings.slint";
-import { SkinView, VarView, WidgetView } from "types.slint";
+import { SkinView, CompareRow, VarView, WidgetView } from "types.slint";
 
 component SkinCard inherits Rectangle {
     in property <SkinView> skin;
+    in property <string> preview-theme: "dark";
     callback action(string);
     // The folder tells apart two skins with the same name.
     private property <string> who: skin.name == skin.folder ? skin.name : skin.name + " (" + skin.folder + ")";
-    height: 226px;
+    private property <bool> light-backdrop: skin.themed && preview-theme == "light";
+    private property <string> meta: skin.pack-name != "" && skin.category != ""
+        ? skin.pack-name + " · " + skin.category
+        : skin.pack-name != "" ? skin.pack-name : skin.category;
+    height: 242px;
     border-width: 1px; border-color: Theme.line;
     Rectangle {
         x: 1px; y: 1px; width: parent.width - 2px; height: 130px;
-        background: Theme.raised; clip: true;
+        background: root.light-backdrop
+            ? @linear-gradient(135deg, #e5eef8 0%, #d3dfee 100%)
+            : root.skin.themed
+                ? @linear-gradient(135deg, #1b2434 0%, #111520 100%)
+                : Theme.raised;
+        clip: true;
         if root.skin.error == "": Image {
             width: root.skin.preview.width * 1phx; height: root.skin.preview.height * 1phx;
             source: root.skin.preview; accessible-role: none;
@@ -23,20 +33,24 @@ component SkinCard inherits Rectangle {
         }
     }
     Label {
-        x: 12px; y: 140px; height: 18px; width: parent.width - 24px - (count.visible ? count.width + 8px : 0px);
+        x: 12px; y: 139px; height: 18px; width: parent.width - 24px - (count.visible ? count.width + 8px : 0px);
         text: root.skin.name; font-weight: 600;
     }
     count := Note {
         visible: root.skin.open > 0;
-        x: parent.width - self.width - 12px; y: 140px; height: 18px; width: self.preferred-width;
+        x: parent.width - self.width - 12px; y: 139px; height: 18px; width: self.preferred-width;
         text: root.skin.open + (root.skin.open == 1 ? " abierto" : " abiertos"); font-size: 11px;
     }
     Note {
-        x: 12px; y: 159px; height: 16px; width: parent.width - 24px; font-size: 11px;
+        x: 12px; y: 158px; height: 15px; width: parent.width - 24px; font-size: 10px;
+        text: root.meta != "" ? root.meta : root.skin.credit;
+    }
+    Note {
+        x: 12px; y: 175px; height: 16px; width: parent.width - 24px; font-size: 11px;
         text: root.skin.description != "" ? root.skin.description : root.skin.credit;
     }
     HorizontalLayout {
-        x: 12px; y: 186px; width: self.preferred-width; height: 28px; spacing: 6px;
+        x: 12px; y: 202px; width: self.preferred-width; height: 28px; spacing: 6px;
         if root.skin.error == "": Button {
             width: 76px; title: "Abrir"; hint: "Abrir " + root.who;
             clicked => { root.action("open"); }
@@ -89,6 +103,23 @@ component Presets inherits Rectangle {
     }
 }
 
+component ThemePresets inherits HorizontalLayout {
+    in property <string> current;
+    in property <string> who;
+    callback picked(string);
+    width: 190px; height: 26px; spacing: 4px;
+    for option in [
+        { label: "Auto", value: "auto" },
+        { label: "Oscuro", value: "dark" },
+        { label: "Claro", value: "light" },
+    ]: Button {
+        width: 60px; height: 26px; title: option.label;
+        hint: root.who + ": " + option.label;
+        selected: root.current == option.value;
+        clicked => { root.picked(option.value); }
+    }
+}
+
 component Variable inherits VerticalLayout {
     in property <VarView> item;
     in property <string> who;
@@ -98,6 +129,10 @@ component Variable inherits VerticalLayout {
     private property <string> hint: who + ": " + item.label;
     Row {
         title: root.item.label;
+        if root.item.name == "theme" && root.wide: ThemePresets {
+            x: field.x - 12px - self.width; current: root.item.value; who: root.hint;
+            picked(v) => { root.picked(v); }
+        }
         if root.item.is-color && root.wide: Presets {
             x: field.x - 44px - self.width; who: root.hint; picked(v) => { root.picked(v); }
         }
@@ -107,7 +142,7 @@ component Variable inherits VerticalLayout {
         }
         field := Field {
             x: parent.width - self.width - 12px;
-            width: root.item.is-color ? 110px : min(326px, parent.width * 0.45 - 12px);
+            width: root.item.is-color || root.item.name == "theme" ? 110px : min(326px, parent.width * 0.45 - 12px);
             value: root.item.value; hint: root.hint;
             edited(text) => { root.edited(text); }
         }
@@ -115,6 +150,13 @@ component Variable inherits VerticalLayout {
     if root.item.is-color && !root.wide: Rectangle {
         height: 34px;
         Presets { x: parent.width - self.width - 12px; y: 0; who: root.hint; picked(v) => { root.picked(v); } }
+    }
+    if root.item.name == "theme" && !root.wide: Rectangle {
+        height: 34px;
+        ThemePresets {
+            x: parent.width - self.width - 12px; y: 0; current: root.item.value; who: root.hint;
+            picked(v) => { root.picked(v); }
+        }
     }
 }
 
@@ -225,6 +267,9 @@ component OpenWidget inherits VerticalLayout {
 
 export component WidgetSettings inherits ScrollPane {
     in property <[SkinView]> skins;
+    in property <[CompareRow]> comparison;
+    in property <string> preview-theme: "dark";
+    in property <string> pack-filter: "all";
     in property <[WidgetView]> widgets;
     in property <[string]> profiles;
     in property <string> profile;
@@ -232,6 +277,8 @@ export component WidgetSettings inherits ScrollPane {
     in property <string> city;
     in property <length> pad;
     callback skin(string, string);
+    callback preview-theme-changed(string);
+    callback pack-filter-changed(string);
     callback widget(int, string, int);
     callback variable(int, string, string);
     callback layout(string, string);
@@ -241,6 +288,7 @@ export component WidgetSettings inherits ScrollPane {
     private property <bool> wide: frame >= 600px;
     private property <int> columns: max(1, floor((frame - 28px + 12px) / 242px));
     private property <length> card: (frame - 28px - (columns - 1) * 12px) / columns;
+    private property <bool> comparing: pack-filter == "compare";
     content-height: list.preferred-height + pad;
 
     // The rows are updated in place, so which one is expanded is kept here. It
@@ -292,15 +340,94 @@ export component WidgetSettings inherits ScrollPane {
         x: root.pad; y: 0; width: root.frame; height: self.preferred-height; spacing: 12px;
         Block {
             title: "Skins";
-            height: root.skins.length == 0 ? 72px : 32px + ceil(root.skins.length / root.columns) * 238px + 2px;
-            if root.skins.length == 0: Note {
-                x: 14px; y: 32px; width: parent.width - 28px; height: 32px; wrap: word-wrap;
-                text: "No hay skins. Van en la carpeta skins, al lado del programa.";
-            }
-            for skin[i] in root.skins: SkinCard {
-                x: 14px + mod(i, root.columns) * (root.card + 12px); y: 32px + floor(i / root.columns) * 238px;
-                width: root.card; skin: skin;
-                action(what) => { root.skin(what, skin.folder); }
+            height: 32px + skins-body.preferred-height + 10px;
+            skins-body := VerticalLayout {
+                y: 32px; width: parent.width; height: self.preferred-height; spacing: 12px;
+                padding-left: 14px; padding-right: 14px;
+                Rectangle {
+                    height: root.wide ? 28px : 62px;
+                    HorizontalLayout {
+                        x: 0; y: 0; width: self.preferred-width; height: 28px; spacing: 6px;
+                        for tab in [
+                            { id: "all", label: "Todos", w: 68px },
+                            { id: "vercel", label: "Vercel", w: 72px },
+                            { id: "fluent", label: "Fluent", w: 72px },
+                            { id: "compare", label: "Comparar", w: 88px },
+                        ]: Button {
+                            width: tab.w; height: 28px; title: tab.label;
+                            hint: "Ver pack " + tab.label;
+                            selected: root.pack-filter == tab.id;
+                            clicked => { root.pack-filter-changed(tab.id); }
+                        }
+                    }
+                    HorizontalLayout {
+                        x: root.wide ? parent.width - self.width : 0px;
+                        y: root.wide ? 0px : 34px;
+                        width: self.preferred-width; height: 28px; spacing: 6px;
+                        Note { text: "Fluent:"; font-size: 11px; vertical-alignment: center; }
+                        Button {
+                            width: 68px; height: 28px; title: "Oscuro"; hint: "Vista previa Fluent oscura";
+                            selected: root.preview-theme != "light";
+                            clicked => { root.preview-theme-changed("dark"); }
+                        }
+                        Button {
+                            width: 64px; height: 28px; title: "Claro"; hint: "Vista previa Fluent clara";
+                            selected: root.preview-theme == "light";
+                            clicked => { root.preview-theme-changed("light"); }
+                        }
+                    }
+                }
+                if !root.comparing && root.skins.length == 0: Note {
+                    height: 32px; wrap: word-wrap;
+                    text: "No hay skins. Van en la carpeta skins, al lado del programa.";
+                }
+                if !root.comparing && root.skins.length > 0: Rectangle {
+                    height: ceil(root.skins.length / root.columns) * 254px - 12px;
+                    for skin[i] in root.skins: SkinCard {
+                        x: mod(i, root.columns) * (root.card + 12px);
+                        y: floor(i / root.columns) * 254px;
+                        width: root.card; skin: skin; preview-theme: root.preview-theme;
+                        action(what) => { root.skin(what, skin.folder); }
+                    }
+                }
+                if root.comparing: VerticalLayout {
+                    spacing: 14px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Label { horizontal-stretch: 1; text: "PACK VERCEL · Oscuro, técnico, Geist Mono"; font-size: 11px; font-weight: 600; color: Theme.muted; }
+                        Label { horizontal-stretch: 1; text: "PACK FLUENT · Acrílico Windows 11 + Apple"; font-size: 11px; font-weight: 600; color: Theme.muted; }
+                    }
+                    for row in root.comparison: VerticalLayout {
+                        spacing: 8px;
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Label { text: row.category; font-size: 12px; font-weight: 600; }
+                        HorizontalLayout {
+                            spacing: 12px; alignment: stretch;
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 10px;
+                                if row.vercel.length == 0: Rectangle {
+                                    height: 54px; border-width: 1px; border-color: Theme.line;
+                                    Note { x: 12px; text: "Sin widget en Vercel para esta categoría"; font-size: 11px; }
+                                }
+                                for skin in row.vercel: SkinCard {
+                                    skin: skin; preview-theme: root.preview-theme;
+                                    action(what) => { root.skin(what, skin.folder); }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 10px;
+                                if row.fluent.length == 0: Rectangle {
+                                    height: 54px; border-width: 1px; border-color: Theme.line;
+                                    Note { x: 12px; text: "Sin widget en Fluent para esta categoría"; font-size: 11px; }
+                                }
+                                for skin in row.fluent: SkinCard {
+                                    skin: skin; preview-theme: root.preview-theme;
+                                    action(what) => { root.skin(what, skin.folder); }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         Block {

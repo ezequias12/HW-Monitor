@@ -30,7 +30,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime},
 };
-use value::{Clock, Data};
+use value::{Clock, Data, Power};
 use window::{Monitor, Notice, Window};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
 
@@ -74,26 +74,153 @@ struct Open {
     stale: bool,
 }
 
-/// Folder and name of the skins in `root`, and of those under `local`, which
-/// are not part of the app. A broken skin goes by the name of its folder.
-pub fn installed(root: &Path) -> Vec<(String, String)> {
-    let folders = |prefix: &str| {
-        let list = std::fs::read_dir(root.join(prefix)).into_iter().flatten();
-        list.flatten()
-            .filter_map(|entry| Some(format!("{prefix}{}", entry.file_name().to_str()?)))
-            .filter(|name| valid_skin(name) && root.join(name).join(skin::FILE).is_file())
-            .collect::<Vec<_>>()
+/// One installed skin in `skins/`, with its pack and category metadata.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// Relative folder under `skins/`, such as "vercel/reloj", "fluent/reloj" or "local/mia".
+    pub folder: String,
+    /// Display name from `[skin]`, or the folder name when the skin is broken.
+    pub name: String,
+    /// Pack folder ("vercel", "fluent", "local", or "" for top-level custom skins).
+    pub pack: String,
+    /// Human-readable pack title (from `pack.toml`, or capitalized folder).
+    pub pack_name: String,
+    /// Category label (from `[skin].category` or `pack.toml`'s `[categories]`).
+    pub category: String,
+}
+
+/// Resolves a configured skin path under `root`. Legacy top-level names like
+/// `"reloj"` transparently fall back to `"vercel/reloj"` when moved into the
+/// Vercel pack, so existing `config.json` files never break.
+pub fn canonical(root: &Path, skin: &str) -> String {
+    if !skin.contains('/')
+        && !root.join(skin).join(skin::FILE).is_file()
+        && root.join("vercel").join(skin).join(skin::FILE).is_file()
+    {
+        return format!("vercel/{skin}");
+    }
+    skin.to_owned()
+}
+
+pub fn resolve(root: &Path, skin: &str) -> PathBuf {
+    root.join(canonical(root, skin))
+}
+
+/// Every installed skin under `root`: top-level custom skins, named packs
+/// (`skins/<pack>/<skin>`), and third-party skins under `skins/local/`.
+pub fn catalog(root: &Path) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    let Ok(top) = std::fs::read_dir(root) else {
+        return entries;
     };
-    let mut list: Vec<_> = [folders(""), folders("local/")]
-        .concat()
+    let mut push_skin = |folder: String, pack: &str, pack_meta: Option<&skin::Pack>| {
+        if !valid_skin(&folder) || !root.join(&folder).join(skin::FILE).is_file() {
+            return;
+        }
+        let leaf = folder.rsplit('/').next().unwrap_or(&folder);
+        let loaded = Skin::load(&root.join(&folder), &Default::default()).ok();
+        let name = loaded
+            .as_ref()
+            .map_or_else(|| folder.clone(), |s| s.name.clone());
+        let category = loaded
+            .as_ref()
+            .filter(|s| !s.category.is_empty())
+            .map(|s| s.category.clone())
+            .or_else(|| pack_meta.and_then(|p| p.categories.get(leaf)).cloned())
+            .unwrap_or_default();
+        let pack_name = pack_meta
+            .filter(|p| !p.name.is_empty())
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| match pack {
+                "" => "Personalizadas".into(),
+                "local" => "Local".into(),
+                other => {
+                    let mut chars = other.chars();
+                    chars
+                        .next()
+                        .map(|c| c.to_uppercase().chain(chars).collect())
+                        .unwrap_or_default()
+                }
+            });
+        entries.push(Entry {
+            folder,
+            name,
+            pack: pack.to_owned(),
+            pack_name,
+            category,
+        });
+    };
+
+    for entry in top.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        if path.join(skin::FILE).is_file() {
+            push_skin(name, "", None);
+            continue;
+        }
+        let pack_meta = skin::Pack::load(&path);
+        let Ok(children) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        for child in children.flatten() {
+            let Some(child_name) = child.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let child_path = child.path();
+            if !child_path.is_dir() {
+                continue;
+            }
+            if child_path.join(skin::FILE).is_file() {
+                push_skin(format!("{name}/{child_name}"), &name, pack_meta.as_ref());
+            } else if name == "local"
+                && let Ok(nested) = std::fs::read_dir(&child_path)
+            {
+                let nested_meta = skin::Pack::load(&child_path);
+                for grand in nested.flatten() {
+                    let Some(grand_name) = grand.file_name().to_str().map(str::to_owned) else {
+                        continue;
+                    };
+                    if grand.path().join(skin::FILE).is_file() {
+                        push_skin(
+                            format!("local/{child_name}/{grand_name}"),
+                            "local",
+                            nested_meta.as_ref(),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    let pack_rank = |pack: &str| match pack {
+        "vercel" => 0,
+        "fluent" => 1,
+        "" => 2,
+        "local" => 4,
+        _ => 3,
+    };
+    entries.sort_by(|a, b| {
+        pack_rank(&a.pack)
+            .cmp(&pack_rank(&b.pack))
+            .then_with(|| a.pack.to_lowercase().cmp(&b.pack.to_lowercase()))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.folder.to_lowercase().cmp(&b.folder.to_lowercase()))
+    });
+    entries
+}
+
+/// Folder and name of the installed skins. A broken skin goes by the name of its folder.
+#[cfg(test)]
+pub fn installed(root: &Path) -> Vec<(String, String)> {
+    catalog(root)
         .into_iter()
-        .map(|folder| {
-            let skin = Skin::load(&root.join(&folder), &Default::default());
-            (folder.clone(), skin.map_or(folder, |s| s.name))
-        })
-        .collect();
-    list.sort_by_key(|(_, name)| name.to_lowercase());
-    list
+        .map(|entry| (entry.folder, entry.name))
+        .collect()
 }
 
 /// What the app has to do after `Widgets::handle`.
@@ -120,7 +247,7 @@ impl Open {
     fn new(config: &Widget, root: &Path) -> std::io::Result<Self> {
         let mut open = Self {
             config: config.clone(),
-            dir: root.join(&config.skin),
+            dir: resolve(root, &config.skin),
             skin: None,
             error: None,
             stamps: Vec::new(),
@@ -250,8 +377,10 @@ impl Widgets {
 
     /// A widget of this skin in the first free place of the main monitor.
     pub fn place_new(&self, folder: &str) -> Widget {
-        let mut widget = Widget::new(folder);
-        let size = Skin::load(&self.root.join(folder), &widget.vars).map_or(BROKEN, |s| s.size);
+        let folder = canonical(&self.root, folder);
+        let mut widget = Widget::new(&folder);
+        let size =
+            Skin::load(&resolve(&self.root, &folder), &widget.vars).map_or(BROKEN, |s| s.size);
         if let Some(monitor) = window::monitors().first() {
             let size = size.map(|v| (v * monitor.scale).ceil() as i32).into();
             let taken: Vec<_> = self.open.iter().map(|o| o.area).collect();
@@ -470,6 +599,7 @@ impl Widgets {
             settings,
             live,
             clock: Clock::now(),
+            power: Power::now(),
             now: self.sampled.unwrap_or_else(Instant::now),
         };
         for open in self.open.iter_mut().filter(|o| which(o)) {
@@ -757,6 +887,7 @@ mod tests {
             settings: &Settings::default(),
             live: &Live::default(),
             clock: Clock::now(),
+            power: Power::default(),
             now: Instant::now(),
         });
         assert_eq!(open.click((119, 100)), Some(&Click::Panel));
@@ -784,5 +915,39 @@ mod tests {
         assert_eq!(at_point(&list, (2000, 5)).unwrap().name, "B");
         assert_eq!(at_point(&list, (1919, 5)).unwrap().name, "A");
         assert_eq!(at_point(&list, (-50, -50)).unwrap().name, "A");
+    }
+
+    #[test]
+    fn catalog_discovers_packs_and_resolves_legacy_vercel_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |rel: &str, text: &str| {
+            let p = root.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        write(
+            "vercel/pack.toml",
+            "[pack]\nname = \"Vercel\"\n[categories]\nreloj = \"Reloj\"\n",
+        );
+        write(
+            "vercel/reloj/skin.toml",
+            "[skin]\nformat = 1\nname = \"Reloj\"\nsize = [100, 50]\n",
+        );
+        write(
+            "fluent/reloj/skin.toml",
+            "[skin]\nformat = 1\nname = \"Reloj\"\ncategory = \"Reloj\"\nsize = [100, 50]\n",
+        );
+        let list = catalog(root.path());
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            (list[0].pack.as_str(), list[0].category.as_str()),
+            ("vercel", "Reloj")
+        );
+        assert_eq!(
+            (list[1].pack.as_str(), list[1].category.as_str()),
+            ("fluent", "Reloj")
+        );
+        assert_eq!(canonical(root.path(), "reloj"), "vercel/reloj");
+        assert_eq!(canonical(root.path(), "fluent/reloj"), "fluent/reloj");
     }
 }

@@ -1,0 +1,15 @@
+[pack]
+name = "Vercel"
+description = "Oscuro, técnico y de bordes rectos, con Geist Mono"
+style = "Minimalista oscuro de alto contraste"
+
+[categories]
+reloj = "Reloj"
+reloj-analogico = "Reloj"
+sistema = "Sistema"
+anillos = "Sistema"
+tablero = "Sistema"
+red = "Red"
+reproductor = "Multimedia"
+espectro = "Multimedia"
+clima = "Clima"

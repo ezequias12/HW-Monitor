@@ -4,7 +4,7 @@ use super::{
     paint::Painter,
     scene,
     skin::Skin,
-    value::{Clock, Data},
+    value::{Clock, Data, Power},
 };
 use crate::{
     metrics::{Kind, Metric, Reading, Section},
@@ -29,7 +29,11 @@ type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// Fails with the reason when the skin is not valid.
 pub fn check(dir: &Path) -> Outcome<String> {
-    let (skin, _, _) = render(&mut Painter::new()?, dir, |_| 1.)?;
+    check_with_vars(dir, &BTreeMap::new())
+}
+
+pub fn check_with_vars(dir: &Path, vars: &BTreeMap<String, String>) -> Outcome<String> {
+    let (skin, _, _) = render(&mut Painter::new()?, dir, vars, |_| 1.)?;
     Ok(format!(
         "{}: correcta, {} elementos, {} × {}",
         skin.name,
@@ -41,7 +45,16 @@ pub fn check(dir: &Path) -> Outcome<String> {
 
 /// Draws the skin with sample data on a transparent PNG.
 pub fn shot(dir: &Path, output: &Path, scale: f32) -> Outcome<()> {
-    let (_, (w, h), pixels) = render(&mut Painter::new()?, dir, |_| scale)?;
+    shot_with_vars(dir, output, scale, &BTreeMap::new())
+}
+
+pub fn shot_with_vars(
+    dir: &Path,
+    output: &Path,
+    scale: f32,
+    vars: &BTreeMap<String, String>,
+) -> Outcome<()> {
+    let (_, (w, h), pixels) = render(&mut Painter::new()?, dir, vars, |_| scale)?;
     image::save_buffer_with_format(
         output,
         &pixels,
@@ -60,9 +73,10 @@ pub fn preview(
     dir: &Path,
     limit: (f32, f32),
     dpi: f32,
+    vars: &BTreeMap<String, String>,
 ) -> Outcome<(Skin, slint::Image)> {
     let fit = |[w, h]: [f32; 2]| dpi * (limit.0 / w).min(limit.1 / h).min(1.);
-    let (skin, (w, h), pixels) = render(painter, dir, fit)?;
+    let (skin, (w, h), pixels) = render(painter, dir, vars, fit)?;
     let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&pixels, w as u32, h as u32);
     Ok((skin, slint::Image::from_rgba8(buffer)))
 }
@@ -72,9 +86,10 @@ pub fn preview(
 fn render(
     painter: &mut Painter,
     dir: &Path,
+    vars: &BTreeMap<String, String>,
     scale: impl Fn([f32; 2]) -> f32,
 ) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
-    let skin = Skin::load(dir, &BTreeMap::new())?;
+    let skin = Skin::load(dir, vars)?;
     let scale = scale(skin.size);
     let state = sample();
     let figures = scene::build(
@@ -84,6 +99,7 @@ fn render(
             settings: &Settings::default(),
             live: &live(),
             clock: CLOCK,
+            power: POWER,
             now: Instant::now(),
         },
         &mut Motion::default(),
@@ -114,6 +130,14 @@ const CLOCK: Clock = Clock {
     minute: 9,
     second: 36,
     millisecond: 0,
+};
+
+const POWER: Power = Power {
+    present: true,
+    percent: Some(82),
+    charging: false,
+    plugged: false,
+    remaining_secs: Some(4 * 3600 + 15 * 60),
 };
 
 /// Something that plays and a cloudy day.
@@ -232,25 +256,40 @@ fn sample() -> State {
 mod tests {
     use super::*;
 
-    /// The skins of the app are drawn whole at the usual scales.
+    /// The skins of the app are drawn whole at the usual scales, in both dark
+    /// and light modes when the pack provides themes.
     #[test]
     fn bundled_skins_are_valid() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("skins");
         let mut painter = Painter::new().unwrap();
-        let mut count = 0;
-        for entry in std::fs::read_dir(root).unwrap() {
-            let dir = entry.unwrap().path();
-            // Skins of third parties, which are not part of the app.
-            if dir.ends_with("local") {
-                continue;
-            }
-            check(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-            let (skin, size, pixels) = render(&mut painter, &dir, |_| 1.5).unwrap();
+        let entries: Vec<_> = crate::widgets::catalog(&root)
+            .into_iter()
+            .filter(|e| e.pack != "local")
+            .collect();
+        assert!(
+            entries.len() >= 9,
+            "expected bundled skins, got {}",
+            entries.len()
+        );
+        for entry in entries {
+            let dir = root.join(&entry.folder);
+            check(&dir).unwrap_or_else(|e| panic!("{}: {e}", entry.folder));
+            let (skin, size, pixels) =
+                render(&mut painter, &dir, &BTreeMap::new(), |_| 1.5).unwrap();
             assert_eq!(size.0, (skin.size[0] * 1.5).ceil() as i32);
-            assert!(pixels.chunks(4).any(|p| p[3] > 0), "{}", dir.display());
-            count += 1;
+            assert!(pixels.chunks(4).any(|p| p[3] > 0), "{}", entry.folder);
+            if skin.themed {
+                for mode in ["dark", "light"] {
+                    let vars = BTreeMap::from([("theme".into(), mode.into())]);
+                    let (_, _, themed_pixels) = render(&mut painter, &dir, &vars, |_| 1.).unwrap();
+                    assert!(
+                        themed_pixels.chunks(4).any(|p| p[3] > 0),
+                        "{} ({mode})",
+                        entry.folder
+                    );
+                }
+            }
         }
-        assert!(count >= 3);
     }
 
     #[test]
@@ -276,10 +315,85 @@ mod tests {
                 "[skin]\nformat = 1\nname = \"x\"\nsize = {skin}\n[[meter]]\ntype = \"text\"\ntext = \"x\"\n"
             );
             std::fs::write(dir.path().join("skin.toml"), text).unwrap();
-            let (_, image) = preview(&mut painter, dir.path(), (150., 130.), 1.5).unwrap();
+            let (_, image) = preview(
+                &mut painter,
+                dir.path(),
+                (150., 130.),
+                1.5,
+                &BTreeMap::new(),
+            )
+            .unwrap();
             (image.size().width, image.size().height)
         };
         assert_eq!(size("[300, 100]"), (225, 75));
         assert_eq!(size("[50, 20]"), (75, 30));
+    }
+
+    /// Every widget in the Fluent pack uses shared tokens without loose visual
+    /// values (raw hex colors, literal fonts, radii, font sizes or weights).
+    #[test]
+    fn fluent_pack_uses_shared_tokens_without_loose_values() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("skins");
+        let fluent: Vec<_> = crate::widgets::catalog(&root)
+            .into_iter()
+            .filter(|e| e.pack == "fluent")
+            .collect();
+        assert!(
+            fluent.len() >= 12,
+            "expected at least 12 Fluent widgets, got {}",
+            fluent.len()
+        );
+        for entry in fluent {
+            let dir = root.join(&entry.folder);
+            let skin = Skin::load(&dir, &BTreeMap::new())
+                .unwrap_or_else(|e| panic!("{}: {e}", entry.folder));
+            assert!(skin.tokens, "{} must set tokens = true", entry.folder);
+            assert!(
+                skin.themed,
+                "{} must support dark/light themes",
+                entry.folder
+            );
+            assert!(!skin.author.is_empty(), "{} missing author", entry.folder);
+            assert!(!skin.license.is_empty(), "{} missing license", entry.folder);
+            assert!(
+                !skin.category.is_empty(),
+                "{} missing category",
+                entry.folder
+            );
+
+            let raw = std::fs::read_to_string(dir.join(super::super::skin::FILE)).unwrap();
+            for (idx, line) in raw.lines().enumerate() {
+                let code = line.split('#').next().unwrap_or("").trim();
+                if code.is_empty() {
+                    continue;
+                }
+                assert!(
+                    !code.contains("\"#"),
+                    "{}:{}: loose hex color found: {code}",
+                    entry.folder,
+                    idx + 1
+                );
+                for key in [
+                    "font",
+                    "font_size",
+                    "weight",
+                    "radius",
+                    "border_width",
+                    "shadow_blur",
+                ] {
+                    if let Some(rest) = code.strip_prefix(key)
+                        && let Some(val) = rest.trim_start().strip_prefix('=')
+                    {
+                        let val = val.trim();
+                        assert!(
+                            val.contains('$'),
+                            "{}:{}: `{key}` must reference a shared token: {code}",
+                            entry.folder,
+                            idx + 1
+                        );
+                    }
+                }
+            }
+        }
     }
 }

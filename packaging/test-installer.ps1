@@ -46,17 +46,22 @@ $readings = Get-Output "--once"
 Write-Host $readings
 Assert ($readings -match "(?m)^memory\.ram\s+\d") "it reads the memory"
 Assert ($readings -match "(?m)^cpu\.load\s+\d") "it reads the processor"
-Get-ChildItem "$app\skins" -Directory | ForEach-Object {
-    $process = Start-Process $exe -ArgumentList "--skin-check", "`"$($_.FullName)`"" -PassThru -Wait
-    Assert ($process.ExitCode -eq 0) "the skin $($_.Name) is drawn"
+$skinFiles = Get-ChildItem "$app\skins" -Recurse -Filter "skin.toml"
+Assert ($skinFiles.Count -ge 9) "bundled skins are installed ($($skinFiles.Count))"
+$skins = @()
+foreach ($file in $skinFiles) {
+    $dir = $file.Directory.FullName
+    $rel = $dir.Substring("$app\skins\".Length).Replace('\', '/')
+    $skins += $rel
+    $process = Start-Process $exe -ArgumentList "--skin-check", "`"$dir`"" -PassThru -Wait
+    Assert ($process.ExitCode -eq 0) "the skin $rel is drawn"
 }
 
 # With widgets of every source, and something of the user to keep.
-$skins = (Get-ChildItem "$app\skins" -Directory).Name
-@{ start_with_windows = $true; interval_ms = 500; widgets = @($skins | ForEach-Object { @{ skin = $_ } }) } |
+@{ start_with_windows = $true; interval_ms = 500; widgets = @($skins | Select-Object -First 12 | ForEach-Object { @{ skin = $_ } }) } |
     ConvertTo-Json -Depth 5 | Set-Content "$app\config.json" -Encoding ascii
 New-Item -ItemType Directory "$app\skins\mia" | Out-Null
-Copy-Item "$app\skins\reloj\skin.toml" "$app\skins\mia"
+Copy-Item "$app\skins\vercel\reloj\skin.toml" "$app\skins\mia"
 Start-Process $exe
 Start-Sleep 20
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing

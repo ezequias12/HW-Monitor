@@ -1,6 +1,6 @@
 //! The Widgets section of the settings: what it shows and what it changes.
 use crate::{
-    SkinView, VarView, WidgetView,
+    CompareRow, SkinView, VarView, WidgetView,
     settings::{Layer, MAX_WIDGETS, OPACITY, SCALE, Widget},
     widgets::{
         self,
@@ -9,7 +9,7 @@ use crate::{
         skin::{self, Skin, Var},
     },
 };
-use slint::{Color, Model, VecModel};
+use slint::{Color, Model, ModelRc, VecModel};
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
 /// Longest text that a variable admits from the settings.
@@ -18,31 +18,41 @@ const MAX_TEXT: usize = 200;
 /// Room for a preview in its card, in logical pixels.
 const PREVIEW: (f32, f32) = (212., 114.);
 
-/// Every installed skin with its preview for a screen of this scale. `open` is
-/// left at zero: see `count_open`.
-pub fn skins(root: &Path, dpi: f32) -> Vec<SkinView> {
-    let list = widgets::installed(root);
+/// Every installed skin with its preview for a screen of this scale, forcing
+/// `"dark"` or `"light"` on packs that support themes. `open` is left at zero:
+/// see `count_open`.
+pub fn skins(root: &Path, dpi: f32, preview_theme: &str) -> Vec<SkinView> {
+    let list = widgets::catalog(root);
     if list.is_empty() {
         return Vec::new();
     }
+    let vars = if matches!(preview_theme, "dark" | "light") {
+        BTreeMap::from([("theme".into(), preview_theme.into())])
+    } else {
+        BTreeMap::new()
+    };
     // Creating it is expensive, so the whole list shares one.
     let mut painter = Painter::new().map_err(|e| e.to_string());
-    let view = |(folder, name): (String, String)| {
+    let view = |entry: widgets::Entry| {
         let drawn = match &mut painter {
-            Ok(painter) => {
-                shot::preview(painter, &root.join(&folder), PREVIEW, dpi).map_err(|e| e.to_string())
-            }
+            Ok(painter) => shot::preview(painter, &root.join(&entry.folder), PREVIEW, dpi, &vars)
+                .map_err(|e| e.to_string()),
             Err(e) => Err(e.clone()),
         };
         let view = SkinView {
-            folder: folder.into(),
-            name: name.into(),
+            folder: entry.folder.into(),
+            name: entry.name.into(),
+            pack: entry.pack.into(),
+            pack_name: entry.pack_name.into(),
+            category: entry.category.into(),
             ..Default::default()
         };
         match drawn {
             Ok((skin, preview)) => SkinView {
                 credit: credit(&skin).into(),
                 description: skin.description.into(),
+                source: skin.source.into(),
+                themed: skin.themed,
                 preview,
                 ..view
             },
@@ -55,6 +65,77 @@ pub fn skins(root: &Path, dpi: f32) -> Vec<SkinView> {
     list.into_iter().map(view).collect()
 }
 
+/// Keeps only the skins matching `filter` (`"all"`, `"vercel"`, `"fluent"`, ...).
+pub fn filter_pack(all: &[SkinView], filter: &str) -> Vec<SkinView> {
+    if filter.is_empty() || filter == "all" || filter == "compare" {
+        return all.to_vec();
+    }
+    all.iter()
+        .filter(|s| s.pack.as_str() == filter)
+        .cloned()
+        .collect()
+}
+
+/// Pairs Vercel and Fluent widgets by category for side-by-side comparison.
+pub fn comparison(all: &[SkinView]) -> Vec<CompareRow> {
+    const ORDER: &[&str] = &[
+        "Reloj",
+        "Sistema",
+        "Red",
+        "Multimedia",
+        "Clima",
+        "Calendario",
+        "Almacenamiento",
+        "Batería",
+    ];
+    let mut categories: Vec<String> = Vec::new();
+    for &cat in ORDER {
+        if all
+            .iter()
+            .any(|s| matches!(s.pack.as_str(), "vercel" | "fluent") && s.category.as_str() == cat)
+        {
+            categories.push(cat.into());
+        }
+    }
+    for s in all {
+        if matches!(s.pack.as_str(), "vercel" | "fluent") {
+            let cat = if s.category.is_empty() {
+                "Otros"
+            } else {
+                s.category.as_str()
+            };
+            if !categories.iter().any(|c| c == cat) {
+                categories.push(cat.into());
+            }
+        }
+    }
+    categories
+        .into_iter()
+        .map(|category| {
+            let pick = |pack: &str| {
+                let items: Vec<_> = all
+                    .iter()
+                    .filter(|s| {
+                        let cat = if s.category.is_empty() {
+                            "Otros"
+                        } else {
+                            s.category.as_str()
+                        };
+                        s.pack.as_str() == pack && cat == category
+                    })
+                    .cloned()
+                    .collect();
+                ModelRc::new(VecModel::from(items))
+            };
+            CompareRow {
+                vercel: pick("vercel"),
+                fluent: pick("fluent"),
+                category: category.into(),
+            }
+        })
+        .collect()
+}
+
 fn credit(skin: &Skin) -> String {
     let mut known = vec![skin.author.as_str(), skin.license.as_str()];
     known.retain(|s| !s.is_empty());
@@ -62,9 +143,15 @@ fn credit(skin: &Skin) -> String {
 }
 
 /// Updates how many widgets are open with each skin.
-pub fn count_open(skins: &VecModel<SkinView>, widgets: &[Widget]) {
+pub fn count_open(root: Option<&Path>, skins: &VecModel<SkinView>, widgets: &[Widget]) {
     for (i, mut row) in skins.iter().enumerate() {
-        let open = widgets.iter().filter(|w| row.folder == w.skin).count() as i32;
+        let open = widgets
+            .iter()
+            .filter(|w| {
+                row.folder == w.skin
+                    || root.is_some_and(|dir| row.folder == widgets::canonical(dir, &w.skin))
+            })
+            .count() as i32;
         if row.open != open {
             row.open = open;
             skins.set_row_data(i, row);
@@ -266,14 +353,14 @@ mod tests {
             std::fs::create_dir(&dir).unwrap();
             std::fs::write(dir.join("skin.toml"), text).unwrap();
         };
-        assert!(skins(root.path(), 1.).is_empty());
+        assert!(skins(root.path(), 1., "").is_empty());
         add("rota", "[skin");
         add(
             "mio",
             "[skin]\nformat = 1\nname = \"Mío\"\nauthor = \"Ana\"\nlicense = \"MIT\"\nsize = [50, 20]\n\
              [[meter]]\ntype = \"text\"\ntext = \"Hola\"\n",
         );
-        let list = skins(root.path(), 2.);
+        let list = skins(root.path(), 2., "");
         assert_eq!(list.len(), 2);
         let (good, broken) = (&list[0], &list[1]);
         assert_eq!((good.folder.as_str(), good.name.as_str()), ("mio", "Mío"));
@@ -295,9 +382,39 @@ mod tests {
         };
         let model = VecModel::from(vec![skin("a"), skin("b")]);
         let counts = || model.iter().map(|s| s.open).collect::<Vec<_>>();
-        count_open(&model, &[Widget::new("a"), Widget::new("a")]);
+        count_open(None, &model, &[Widget::new("a"), Widget::new("a")]);
         assert_eq!(counts(), [2, 0]);
-        count_open(&model, &[Widget::new("b")]);
+        count_open(None, &model, &[Widget::new("b")]);
         assert_eq!(counts(), [0, 1]);
+    }
+
+    #[test]
+    fn comparison_pairs_vercel_and_fluent_by_category() {
+        let mk = |folder: &str, pack: &str, category: &str| SkinView {
+            folder: folder.into(),
+            pack: pack.into(),
+            category: category.into(),
+            ..Default::default()
+        };
+        let all = vec![
+            mk("vercel/reloj", "vercel", "Reloj"),
+            mk("fluent/reloj", "fluent", "Reloj"),
+            mk("fluent/bateria", "fluent", "Batería"),
+            mk("local/custom", "local", "Otros"),
+        ];
+        assert_eq!(filter_pack(&all, "vercel").len(), 1);
+        assert_eq!(filter_pack(&all, "fluent").len(), 2);
+        let rows = comparison(&all);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].category.as_str(), "Reloj");
+        assert_eq!(
+            (rows[0].vercel.row_count(), rows[0].fluent.row_count()),
+            (1, 1)
+        );
+        assert_eq!(rows[1].category.as_str(), "Batería");
+        assert_eq!(
+            (rows[1].vercel.row_count(), rows[1].fluent.row_count()),
+            (0, 1)
+        );
     }
 }

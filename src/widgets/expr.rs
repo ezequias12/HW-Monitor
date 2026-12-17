@@ -348,7 +348,7 @@ mod tests {
         settings::Settings,
         sources::Live,
         state::State,
-        widgets::value::Clock,
+        widgets::value::{Clock, Power},
     };
     use std::time::Instant;
 
@@ -370,6 +370,7 @@ mod tests {
                 second: 9,
                 millisecond: 0,
             },
+            power: Power::default(),
             now: Instant::now(),
         };
         Expr::parse(text)

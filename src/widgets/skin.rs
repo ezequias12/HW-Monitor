@@ -22,13 +22,17 @@ use toml::{
     Spanned,
     de::{DeInteger, DeTable, DeValue},
 };
+use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
 pub const FILE: &str = "skin.toml";
+pub const PACK_FILE: &str = "pack.toml";
+pub const TOKENS_FILE: &str = "tokens.toml";
 const LIMIT: u64 = 256 * 1024;
 /// For each image and typeface.
 const ASSET_LIMIT: u64 = 8 * 1024 * 1024;
 const MAX_FONTS: usize = 16;
 const MAX_VARS: usize = 64;
+const MAX_TOKENS: usize = 192;
 const MAX_METERS: usize = 256;
 /// Characters of a text, with its variables replaced.
 const MAX_TEXT: usize = 1000;
@@ -37,12 +41,62 @@ const LENGTH: (f64, f64) = (0., 1000.);
 /// Limits of angles, in degrees.
 const TURN: (f64, f64) = (-360., 360.);
 
+/// Metadata of a widget pack, read from `skins/<pack>/pack.toml`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pack {
+    pub name: String,
+    pub description: String,
+    pub style: String,
+    /// Optional category per widget folder name.
+    pub categories: BTreeMap<String, String>,
+}
+
+impl Pack {
+    /// Reads `pack.toml` in `dir`, or returns `None` if absent or invalid.
+    pub fn load(dir: &Path) -> Option<Self> {
+        let text = read(&dir.join(PACK_FILE)).ok()?;
+        let root = DeTable::parse(&text).ok()?;
+        let pack = root.get_ref().get("pack")?.get_ref().as_table()?;
+        let text_of = |table: &DeTable, key: &str| {
+            table
+                .get(key)
+                .and_then(|v| v.get_ref().as_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let mut categories = BTreeMap::new();
+        if let Some(table) = root
+            .get_ref()
+            .get("categories")
+            .and_then(|v| v.get_ref().as_table())
+        {
+            for (k, v) in table.iter() {
+                if let Some(cat) = v.get_ref().as_str() {
+                    categories.insert(k.get_ref().as_ref().to_owned(), cat.to_owned());
+                }
+            }
+        }
+        Some(Self {
+            name: text_of(pack, "name"),
+            description: text_of(pack, "description"),
+            style: text_of(pack, "style"),
+            categories,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skin {
     pub name: String,
     pub author: String,
     pub license: String,
     pub description: String,
+    pub category: String,
+    pub source: String,
+    /// Whether this skin loads shared design tokens from `../tokens.toml`.
+    pub tokens: bool,
+    /// Whether its tokens file defines dark and light themes.
+    pub themed: bool,
     pub size: [f32; 2],
     /// In the order of the file.
     pub vars: Vec<Var>,
@@ -328,8 +382,13 @@ impl Skin {
             } => Some(file.clone()),
             _ => None,
         });
+        let tokens = self
+            .tokens
+            .then(|| dir.parent().map(|parent| parent.join(TOKENS_FILE)))
+            .flatten();
         [dir.join(FILE), dir.join("fonts")]
             .into_iter()
+            .chain(tokens)
             .chain(images)
             .chain(self.fonts.iter().cloned())
             .collect()
@@ -514,6 +573,91 @@ fn pieces(text: &str) -> impl Iterator<Item = Piece<'_>> {
     })
 }
 
+fn valid_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(in_name)
+}
+
+/// Whether Windows applications are currently using light mode.
+pub fn system_light_theme() -> bool {
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme"))
+        .is_ok_and(|v| v != 0)
+}
+
+/// Reads shared pack design tokens from `../tokens.toml` and selects the theme.
+fn load_tokens(dir: &Path, mode: &str) -> Result<(BTreeMap<String, String>, bool), String> {
+    let Some(parent) = dir.parent() else {
+        return Err(format!("{TOKENS_FILE}: falta la carpeta del pack"));
+    };
+    let text = read(&parent.join(TOKENS_FILE)).map_err(|why| format!("{TOKENS_FILE}: {why}"))?;
+    let root = DeTable::parse(&text)
+        .map_err(|e| format!("{TOKENS_FILE}: TOML inválido: {}", e.message()))?;
+    let table = root.get_ref();
+    let mut out = BTreeMap::new();
+    let mut insert_table = |section: &DeTable, label: &str| -> Result<(), String> {
+        for (key, value) in section.iter() {
+            let name = key.get_ref().as_ref();
+            if !valid_name(name) {
+                return Err(format!(
+                    "{TOKENS_FILE}: nombre de token inválido `{name}` en `{label}`"
+                ));
+            }
+            let field = Field {
+                key: name,
+                value,
+                vars: None,
+                tokens: None,
+            };
+            let literal = field
+                .literal()
+                .map_err(|f| format!("{TOKENS_FILE}: {}", f.why))?;
+            out.insert(name.to_owned(), literal);
+            if out.len() > MAX_TOKENS {
+                return Err(format!("{TOKENS_FILE}: supera los {MAX_TOKENS} tokens"));
+            }
+        }
+        Ok(())
+    };
+    if let Some(tokens) = table.get("tokens") {
+        let tokens = tokens
+            .get_ref()
+            .as_table()
+            .ok_or_else(|| format!("{TOKENS_FILE}: `[tokens]` tiene que ser una tabla"))?;
+        insert_table(tokens, "tokens")?;
+    }
+    let mut themed = false;
+    if let Some(themes) = table.get("themes") {
+        let themes = themes
+            .get_ref()
+            .as_table()
+            .ok_or_else(|| format!("{TOKENS_FILE}: `[themes]` tiene que ser una tabla"))?;
+        let chosen = match mode {
+            "" | "auto" => {
+                if system_light_theme() {
+                    "light"
+                } else {
+                    "dark"
+                }
+            }
+            "dark" => "dark",
+            "light" => "light",
+            other => {
+                return Err(format!(
+                    "valor inválido en la variable `theme`: `{other}`; opciones: `auto`, `dark`, `light`"
+                ));
+            }
+        };
+        themed = themes.get("dark").is_some() && themes.get("light").is_some();
+        let selected = themes
+            .get(chosen)
+            .and_then(|v| v.get_ref().as_table())
+            .ok_or_else(|| format!("{TOKENS_FILE}: falta la tabla `[themes.{chosen}]`"))?;
+        insert_table(selected, &format!("themes.{chosen}"))?;
+    }
+    Ok((out, themed))
+}
+
 fn variables(table: Field, replaced: &BTreeMap<String, String>) -> Checked<Vec<Var>> {
     let mut entries: Vec<_> = table.table("`[vars]`")?.table.iter().collect();
     // The table is sorted by name.
@@ -526,7 +670,7 @@ fn variables(table: Field, replaced: &BTreeMap<String, String>) -> Checked<Vec<V
         .into_iter()
         .map(|(key, value)| {
             let name = key.get_ref().as_ref();
-            if !name.starts_with(|c: char| c.is_ascii_lowercase()) || !name.chars().all(in_name) {
+            if !valid_name(name) {
                 let why = format!(
                     "nombre de variable inválido `{name}`: lleva minúsculas, números y `_`, y empieza con una letra"
                 );
@@ -536,6 +680,7 @@ fn variables(table: Field, replaced: &BTreeMap<String, String>) -> Checked<Vec<V
                 key: name,
                 value,
                 vars: None,
+                tokens: None,
             };
             let (default, label) = if value.get_ref().is_table() {
                 let mut fields = field.table(&format!("la variable `{name}`"))?;
@@ -562,13 +707,15 @@ fn integer(number: &DeInteger) -> Option<i64> {
     i64::from_str_radix(number.as_str(), number.radix()).ok()
 }
 
-/// A value of the file, which may use variables.
+/// A value of the file, which may use variables and pack tokens.
 #[derive(Clone, Copy)]
 struct Field<'a> {
     key: &'a str,
     value: &'a Spanned<DeValue<'a>>,
     /// `None` outside of `[[meter]]`, where texts are literal.
     vars: Option<&'a [Var]>,
+    /// Shared design tokens of the pack, if the skin opted in.
+    tokens: Option<&'a BTreeMap<String, String>>,
 }
 
 impl<'a> Field<'a> {
@@ -606,6 +753,7 @@ impl<'a> Field<'a> {
             place: place.into(),
             at: self.at(),
             vars: self.vars,
+            tokens: self.tokens,
             asked: Vec::new(),
         })
     }
@@ -630,10 +778,13 @@ impl<'a> Field<'a> {
                 }
                 Piece::Name(name) => match vars.iter().find(|v| v.name == name) {
                     Some(var) => (var.value.as_str(), true),
-                    None => {
-                        let why = format!("la variable `${name}` no existe");
-                        return Err(fault(self.at(), why));
-                    }
+                    None => match self.tokens.and_then(|tokens| tokens.get(name)) {
+                        Some(token) => (token.as_str(), true),
+                        None => {
+                            let why = format!("la variable `${name}` no existe");
+                            return Err(fault(self.at(), why));
+                        }
+                    },
                 },
             };
             // Checked at each step: a long variable used many times would
@@ -842,6 +993,7 @@ struct Fields<'a> {
     /// Byte offset of its beginning.
     at: usize,
     vars: Option<&'a [Var]>,
+    tokens: Option<&'a BTreeMap<String, String>>,
     asked: Vec<&'static str>,
 }
 
@@ -852,6 +1004,7 @@ impl<'a> Fields<'a> {
             key,
             value: self.table.get(key)?,
             vars: self.vars,
+            tokens: self.tokens,
         })
     }
 
@@ -955,6 +1108,7 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
         place: "la raíz".into(),
         at: 0,
         vars: None,
+        tokens: None,
         asked: Vec::new(),
     };
 
@@ -975,14 +1129,29 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
     let author = head.text_or("author", "")?;
     let license = head.text_or("license", "")?;
     let description = head.text_or("description", "")?;
+    let category = head.text_or("category", "")?;
+    let source = head.text_or("source", "")?;
+    let use_tokens = head.flag("tokens")?;
     head.finish()?;
 
     let vars = match root.get("vars") {
         Some(table) => variables(table, replaced)?,
         None => Vec::new(),
     };
+    let (tokens, themed) = if use_tokens {
+        let mode = vars
+            .iter()
+            .find(|v| v.name == "theme")
+            .map(|v| v.value.as_str())
+            .or_else(|| replaced.get("theme").map(String::as_str))
+            .unwrap_or("auto");
+        let (map, themed) = load_tokens(dir, mode).map_err(|why| Fault { at: None, why })?;
+        (Some(map), themed)
+    } else {
+        (None, false)
+    };
     let meters = match root.get("meter") {
-        Some(list) => meters(dir, list, &vars)?,
+        Some(list) => meters(dir, list, &vars, tokens.as_ref())?,
         None => Vec::new(),
     };
     root.finish()?;
@@ -991,6 +1160,10 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
         author,
         license,
         description,
+        category,
+        source,
+        tokens: use_tokens,
+        themed,
         size,
         vars,
         meters,
@@ -1000,7 +1173,12 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
 
 // Meters
 
-fn meters(dir: &Path, list: Field, vars: &[Var]) -> Checked<Vec<Meter>> {
+fn meters(
+    dir: &Path,
+    list: Field,
+    vars: &[Var],
+    tokens: Option<&BTreeMap<String, String>>,
+) -> Checked<Vec<Meter>> {
     let Some(items) = list.value.get_ref().as_array() else {
         return Err(list.fault("los elementos se escriben con `[[meter]]`"));
     };
@@ -1015,6 +1193,7 @@ fn meters(dir: &Path, list: Field, vars: &[Var]) -> Checked<Vec<Meter>> {
                 key: "meter",
                 value,
                 vars: Some(vars),
+                tokens,
             };
             meter(dir, item.table("`[[meter]]`")?)
         })
@@ -1445,6 +1624,10 @@ color = "level:cpu.temp $soft"
             author: "ezequias12".into(),
             license: String::new(),
             description: String::new(),
+            category: String::new(),
+            source: String::new(),
+            tokens: false,
+            themed: false,
             size: [260., 120.],
             vars: vec![
                 var("soft", "Texto suave", "#ffffff99"),
@@ -2435,5 +2618,70 @@ max = "$total""#
                 assert!(e.starts_with("skin.toml:"), "{e}");
             }
         }
+    }
+
+    #[test]
+    fn pack_metadata_and_shared_tokens_support_dark_and_light_themes() {
+        let root = tempfile::tempdir().unwrap();
+        let pack = root.path().join("fluent");
+        let skin_dir = pack.join("reloj");
+        fs::create_dir_all(&skin_dir).unwrap();
+        fs::write(
+            pack.join(PACK_FILE),
+            "[pack]\nname = \"Fluent\"\ndescription = \"Vidrio\"\nstyle = \"Win11\"\n\
+             [categories]\nreloj = \"Reloj\"\n",
+        )
+        .unwrap();
+        fs::write(
+            pack.join(TOKENS_FILE),
+            "[tokens]\nradius_card = 20\nfont_ui = \"Segoe UI Variable Text\"\n\
+             [themes.dark]\nsurface = \"#111111cc\"\ntext = \"#f0f0f0\"\n\
+             [themes.light]\nsurface = \"#f8f8f8d9\"\ntext = \"#181818\"\n",
+        )
+        .unwrap();
+        fs::write(
+            skin_dir.join(FILE),
+            "[skin]\nformat = 1\nname = \"Reloj\"\ncategory = \"Reloj\"\ntokens = true\nsize = [200, 100]\n\
+             [vars]\ntheme = { value = \"dark\", label = \"Tema\" }\n\
+             [[meter]]\ntype = \"box\"\nsize = [200, 100]\nradius = \"$radius_card\"\nfill = \"$surface\"\n\
+             [[meter]]\ntype = \"text\"\ntext = \"Hola\"\nfont = \"$font_ui\"\ncolor = \"$text\"\n",
+        )
+        .unwrap();
+
+        let meta = Pack::load(&pack).unwrap();
+        assert_eq!(meta.name, "Fluent");
+        assert_eq!(meta.categories["reloj"], "Reloj");
+
+        let dark = Skin::load(&skin_dir, &BTreeMap::new()).unwrap();
+        assert!(dark.tokens && dark.themed);
+        assert!(dark.files(&skin_dir).contains(&pack.join(TOKENS_FILE)));
+        assert!(matches!(
+            dark.meters[0].shape,
+            Shape::Box {
+                fill: Some(Ink::Fixed(Rgba([0x11, 0x11, 0x11, 0xcc]))),
+                radius: 20.,
+                ..
+            }
+        ));
+
+        let light = Skin::load(
+            &skin_dir,
+            &BTreeMap::from([("theme".into(), "light".into())]),
+        )
+        .unwrap();
+        assert!(matches!(
+            light.meters[0].shape,
+            Shape::Box {
+                fill: Some(Ink::Fixed(Rgba([0xf8, 0xf8, 0xf8, 0xd9]))),
+                ..
+            }
+        ));
+
+        let bad = Skin::load(
+            &skin_dir,
+            &BTreeMap::from([("theme".into(), "sepia".into())]),
+        )
+        .unwrap_err();
+        assert!(bad.contains("theme"), "{bad}");
     }
 }

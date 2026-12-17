@@ -1,6 +1,6 @@
 //! Everything that lives on the event-loop thread: panel, popup and tray.
 use crate::{
-    About, Panel, Preferences, SkinView, Toggle, ToggleGroup, files, gallery,
+    About, CompareRow, Panel, Preferences, SkinView, Toggle, ToggleGroup, files, gallery,
     instance::Instance,
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
@@ -97,8 +97,13 @@ struct Open {
     ui: Panel,
     sections: Sections,
     widgets: gallery::Rows,
+    /// All installed skins (filtered into `skins` by `pack_filter`).
+    all_skins: Vec<SkinView>,
     /// Empty unless the Widgets section is on screen.
     skins: Rc<VecModel<SkinView>>,
+    comparison: Rc<VecModel<CompareRow>>,
+    preview_theme: String,
+    pack_filter: String,
 }
 
 struct App {
@@ -281,7 +286,7 @@ impl App {
             return;
         };
         match option {
-            "folder" => shell::open_folder(&self.skins_dir().join(&widget.skin)),
+            "folder" => shell::open_folder(&widgets::resolve(&self.skins_dir(), &widget.skin)),
             "options" => self.action("widgets"),
             "edit" => self.action("edit-layout"),
             "reload" => {
@@ -325,26 +330,93 @@ impl App {
 
     /// Updates the list of open widgets in the settings.
     fn show_widgets(&mut self) {
+        let root = self.skins_dir();
         if let Some(Open {
-            ui, widgets, skins, ..
+            ui,
+            widgets,
+            all_skins,
+            skins,
+            comparison,
+            ..
         }) = &mut self.panel
         {
             ui.set_editing(self.widgets.editing());
             widgets.update(self.widgets.views());
-            gallery::count_open(skins, &self.settings.widgets);
+            for row in all_skins.iter_mut() {
+                row.open = self
+                    .settings
+                    .widgets
+                    .iter()
+                    .filter(|w| {
+                        row.folder == w.skin || row.folder == widgets::canonical(&root, &w.skin)
+                    })
+                    .count() as i32;
+            }
+            gallery::count_open(Some(&root), skins, &self.settings.widgets);
+            comparison.set_vec(gallery::comparison(all_skins));
         }
     }
 
     /// Reads the skins and draws their previews, if the Widgets section is open.
-    fn show_skins(&self) {
-        if let Some(Open { ui, skins, .. }) = &self.panel
+    fn show_skins(&mut self) {
+        let root = self.skins_dir();
+        if let Some(Open {
+            ui,
+            all_skins,
+            skins,
+            comparison,
+            preview_theme,
+            pack_filter,
+            ..
+        }) = &mut self.panel
             && ui.get_settings_open()
             && ui.get_widgets_open()
         {
             let scale = ui.window().scale_factor();
-            skins.set_vec(gallery::skins(&self.skins_dir(), scale));
-            gallery::count_open(skins, &self.settings.widgets);
+            *all_skins = gallery::skins(&root, scale, preview_theme);
+            for row in all_skins.iter_mut() {
+                row.open = self
+                    .settings
+                    .widgets
+                    .iter()
+                    .filter(|w| {
+                        row.folder == w.skin || row.folder == widgets::canonical(&root, &w.skin)
+                    })
+                    .count() as i32;
+            }
+            skins.set_vec(gallery::filter_pack(all_skins, pack_filter));
+            comparison.set_vec(gallery::comparison(all_skins));
+            ui.set_preview_theme(preview_theme.as_str().into());
+            ui.set_pack_filter(pack_filter.as_str().into());
         }
+    }
+
+    fn set_pack_filter(&mut self, filter: &str) {
+        if let Some(Open {
+            ui,
+            all_skins,
+            skins,
+            pack_filter,
+            ..
+        }) = &mut self.panel
+        {
+            *pack_filter = filter.to_owned();
+            ui.set_pack_filter(pack_filter.as_str().into());
+            skins.set_vec(gallery::filter_pack(all_skins, pack_filter));
+        }
+    }
+
+    fn set_preview_theme(&mut self, mode: &str) {
+        if !matches!(mode, "dark" | "light") {
+            return;
+        }
+        if let Some(Open { preview_theme, .. }) = &mut self.panel {
+            if preview_theme == mode {
+                return;
+            }
+            *preview_theme = mode.to_owned();
+        }
+        self.show_skins();
     }
 
     /// Opens one more widget with this skin.
@@ -376,12 +448,20 @@ impl App {
     /// Fills the Widgets submenu. Done when the pointer reaches the icon, so
     /// that a skin that was just copied is there when the menu opens.
     fn list_skins(&mut self) {
-        let skins = widgets::installed(&self.skins_dir());
+        let root = self.skins_dir();
+        let skins = widgets::catalog(&root);
         let open = &self.settings.widgets;
-        let items = skins.into_iter().map(|(folder, name)| SkinItem {
-            open: open.iter().any(|w| w.skin == folder),
-            folder,
-            name,
+        let items = skins.into_iter().map(|entry| SkinItem {
+            open: open.iter().any(|w| {
+                w.skin == entry.folder || widgets::canonical(&root, &w.skin) == entry.folder
+            }),
+            folder: entry.folder,
+            pack: if entry.pack.is_empty() {
+                String::new()
+            } else {
+                entry.pack_name
+            },
+            name: entry.name,
         });
         let menu = WidgetMenu {
             skins: items.collect(),
@@ -397,10 +477,20 @@ impl App {
 
     /// Opens a widget with this skin, or closes all the ones it has.
     fn toggle_skin(&mut self, folder: &str) {
-        if self.settings.widgets.iter().any(|w| w.skin == folder) {
-            self.change(|s| s.widgets.retain(|w| w.skin != folder));
+        let root = self.skins_dir();
+        let target = widgets::canonical(&root, folder);
+        if self
+            .settings
+            .widgets
+            .iter()
+            .any(|w| w.skin == target || widgets::canonical(&root, &w.skin) == target)
+        {
+            self.change(|s| {
+                s.widgets
+                    .retain(|w| w.skin != target && widgets::canonical(&root, &w.skin) != target)
+            });
         } else {
-            self.open_skin(folder);
+            self.open_skin(&target);
         }
     }
 
@@ -487,12 +577,18 @@ impl App {
             ui.set_widgets(widgets.model.clone().into());
             let skins = Rc::<VecModel<SkinView>>::default();
             ui.set_skins(skins.clone().into());
+            let comparison = Rc::<VecModel<CompareRow>>::default();
+            ui.set_comparison(comparison.clone().into());
             let handle = ui.clone_strong();
             self.panel = Some(Open {
                 ui,
                 sections,
                 widgets,
+                all_skins: Vec::new(),
                 skins,
+                comparison,
+                preview_theme: "dark".into(),
+                pack_filter: "all".into(),
             });
             self.show_settings();
             self.show_widgets();
@@ -572,8 +668,16 @@ impl App {
                 }
             }
             "widgets-closed" => {
-                if let Some(Open { skins, .. }) = &self.panel {
+                if let Some(Open {
+                    all_skins,
+                    skins,
+                    comparison,
+                    ..
+                }) = &mut self.panel
+                {
+                    all_skins.clear();
                     skins.clear();
+                    comparison.clear();
                 }
             }
             "close" => self.close_panel(),
@@ -749,10 +853,12 @@ fn connect(ui: &Panel) {
     ui.on_skin(|action, folder| {
         on_ui(|app| match action.as_str() {
             "open" => app.open_skin(&folder),
-            "folder" => shell::open_folder(&app.skins_dir().join(folder.as_str())),
+            "folder" => shell::open_folder(&widgets::resolve(&app.skins_dir(), folder.as_str())),
             _ => {}
         });
     });
+    ui.on_preview_theme_changed(|mode| on_ui(|app| app.set_preview_theme(&mode)));
+    ui.on_pack_filter_changed(|filter| on_ui(|app| app.set_pack_filter(&filter)));
     ui.on_widget(|row, option, value| {
         on_ui(|app| app.change(|s| gallery::edit(&mut s.widgets, row as usize, &option, value)));
     });

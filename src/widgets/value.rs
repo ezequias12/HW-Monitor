@@ -55,11 +55,23 @@ pub enum Time {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Battery {
+    Percent,
+    Present,
+    Charging,
+    Plugged,
+    Status,
+    Remaining,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Metric(Metric),
     /// Hardware model behind a section.
     Name(Section),
     Time(Time),
+    /// Battery and AC power status.
+    Battery(Battery),
     /// Music, sound or weather.
     Live(sources::Key),
 }
@@ -83,6 +95,12 @@ impl Key {
             "time.month_short" => Self::Time(Time::MonthShort),
             "time.month_number" => Self::Time(Time::MonthNumber),
             "time.year" => Self::Time(Time::Year),
+            "battery.percent" => Self::Battery(Battery::Percent),
+            "battery.present" => Self::Battery(Battery::Present),
+            "battery.charging" => Self::Battery(Battery::Charging),
+            "battery.plugged" => Self::Battery(Battery::Plugged),
+            "battery.status" => Self::Battery(Battery::Status),
+            "battery.remaining" => Self::Battery(Battery::Remaining),
             _ => match sources::Key::parse(name) {
                 Some(key) => Self::Live(key),
                 None => Self::Metric(Metric::ALL.iter().copied().find(|m| m.key() == name)?),
@@ -102,6 +120,7 @@ impl Key {
                 time,
                 Time::AmPm | Time::Weekday | Time::WeekdayShort | Time::Month | Time::MonthShort
             ),
+            Self::Battery(battery) => !matches!(battery, Battery::Status | Battery::Remaining),
         };
         if numeric {
             Ok(key)
@@ -134,6 +153,7 @@ impl Key {
                 | Time::Month
                 | Time::MonthShort => None,
             },
+            Self::Battery(battery) => data.power.number(battery),
         }
     }
 
@@ -147,6 +167,7 @@ impl Key {
             Self::Time(Time::Second | Time::Minute) => Some((0., 60.)),
             Self::Time(Time::Hour) => Some((0., 24.)),
             Self::Time(Time::Hour12) => Some((0., 12.)),
+            Self::Battery(Battery::Percent) => Some((0., 100.)),
             Self::Live(key) => key.range(),
             _ => None,
         }
@@ -163,6 +184,7 @@ impl Key {
                 name => name.into(),
             },
             Self::Time(time) => time.text(&data.clock),
+            Self::Battery(battery) => return data.power.text(battery),
             Self::Live(key) => {
                 let (value, unit) = key
                     .text(data.live, data.settings.fahrenheit)
@@ -233,12 +255,96 @@ impl Clock {
     }
 }
 
+/// Battery and AC power status from Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Power {
+    pub present: bool,
+    pub percent: Option<u8>,
+    pub charging: bool,
+    pub plugged: bool,
+    pub remaining_secs: Option<u32>,
+}
+
+impl Power {
+    pub fn now() -> Self {
+        #[repr(C)]
+        #[derive(Default)]
+        struct SystemPowerStatus {
+            ac_line_status: u8,
+            battery_flag: u8,
+            battery_life_percent: u8,
+            system_status_flag: u8,
+            battery_life_time: u32,
+            battery_full_life_time: u32,
+        }
+        unsafe extern "system" {
+            fn GetSystemPowerStatus(status: *mut SystemPowerStatus) -> i32;
+        }
+        let mut raw = SystemPowerStatus::default();
+        // SAFETY: writes one SYSTEM_POWER_STATUS struct owned by this frame.
+        if unsafe { GetSystemPowerStatus(&mut raw) } == 0 {
+            return Self::default();
+        }
+        let present = raw.battery_flag & 128 == 0 && raw.battery_life_percent <= 100;
+        Self {
+            present,
+            percent: present.then_some(raw.battery_life_percent),
+            charging: present && raw.battery_flag & 8 != 0,
+            plugged: raw.ac_line_status == 1,
+            remaining_secs: (present && raw.battery_life_time != u32::MAX)
+                .then_some(raw.battery_life_time),
+        }
+    }
+
+    fn number(self, key: Battery) -> Option<f64> {
+        match key {
+            Battery::Percent => self.percent.map(f64::from),
+            Battery::Present => Some(if self.present { 1. } else { 0. }),
+            Battery::Charging => Some(if self.charging { 1. } else { 0. }),
+            Battery::Plugged => Some(if self.plugged { 1. } else { 0. }),
+            Battery::Status | Battery::Remaining => None,
+        }
+    }
+
+    fn text(self, key: Battery) -> (String, String, String) {
+        let plain = |s: String| (s, String::new(), String::new());
+        match key {
+            Battery::Percent => match self.percent {
+                Some(p) => (p.to_string(), "%".into(), String::new()),
+                None => plain(MISSING.into()),
+            },
+            Battery::Present => plain(if self.present { "1" } else { "0" }.into()),
+            Battery::Charging => plain(if self.charging { "1" } else { "0" }.into()),
+            Battery::Plugged => plain(if self.plugged { "1" } else { "0" }.into()),
+            Battery::Status => plain(
+                match (self.present, self.charging, self.plugged) {
+                    (false, _, _) => "Corriente alterna",
+                    (true, true, _) => "Cargando",
+                    (true, false, true) => "Conectada",
+                    (true, false, false) => "En batería",
+                }
+                .into(),
+            ),
+            Battery::Remaining => plain(match self.remaining_secs {
+                Some(secs) if secs >= 3600 => {
+                    format!("{} h {} min", secs / 3600, (secs % 3600) / 60)
+                }
+                Some(secs) if secs >= 60 => format!("{} min", secs / 60),
+                Some(_) => "< 1 min".into(),
+                None if self.plugged => "Conectada".into(),
+                None => MISSING.into(),
+            }),
+        }
+    }
+}
+
 /// Everything a widget may show, at one moment.
 pub struct Data<'a> {
     pub state: &'a State,
     pub settings: &'a Settings,
     pub live: &'a Live,
     pub clock: Clock,
+    pub power: Power,
     pub now: Instant,
 }
 
@@ -455,6 +561,7 @@ mod tests {
             settings: &Settings::default(),
             live: &Live::default(),
             clock,
+            power: Power::default(),
             now: Instant::now(),
         })
     }
@@ -710,5 +817,48 @@ mod tests {
             Key::Metric(Metric::CpuLoad).number(data)
         });
         assert_eq!(load, Some(12.4));
+    }
+
+    #[test]
+    fn battery_data_formats_laptop_and_desktop_states() {
+        let eval = |power: Power, text: &str| {
+            let template = Template::parse(text).unwrap();
+            template.render(&Data {
+                state: &State::new(),
+                settings: &Settings::default(),
+                live: &Live::default(),
+                clock: CLOCK,
+                power,
+                now: Instant::now(),
+            })
+        };
+        let laptop = Power {
+            present: true,
+            percent: Some(74),
+            charging: false,
+            plugged: false,
+            remaining_secs: Some(3 * 3600 + 25 * 60),
+        };
+        assert_eq!(
+            eval(
+                laptop,
+                "{battery.percent} · {battery.status} · {battery.remaining}"
+            ),
+            "74 % · En batería · 3 h 25 min"
+        );
+        let desktop = Power {
+            present: false,
+            percent: None,
+            charging: false,
+            plugged: true,
+            remaining_secs: None,
+        };
+        assert_eq!(
+            eval(
+                desktop,
+                "{battery.present}|{battery.status}|{battery.remaining}"
+            ),
+            "0|Corriente alterna|Conectada"
+        );
     }
 }

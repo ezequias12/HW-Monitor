@@ -68,8 +68,10 @@ pub struct WidgetMenu {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SkinItem {
-    /// Folder under `skins`, such as "red" or "local/red".
+    /// Folder under `skins`, such as "vercel/red", "fluent/red" or "local/red".
     pub folder: String,
+    /// Pack title for grouping in submenus, or empty for top-level skins.
+    pub pack: String,
     /// Text of the entry.
     pub name: String,
     /// There is at least one widget open with this skin.
@@ -90,15 +92,47 @@ fn entries(skins: &[SkinItem]) -> Vec<(String, String, bool)> {
         .collect()
 }
 
+/// Groups skins by pack label while preserving their order.
+fn groups(skins: &[SkinItem]) -> Vec<(&str, Vec<&SkinItem>)> {
+    let mut list: Vec<(&str, Vec<&SkinItem>)> = Vec::new();
+    for skin in skins {
+        if let Some((_, items)) = list.iter_mut().find(|(pack, _)| *pack == skin.pack) {
+            items.push(skin);
+        } else {
+            list.push((skin.pack.as_str(), vec![skin]));
+        }
+    }
+    list
+}
+
 /// Replaces the children of the Widgets submenu. The placeholder has no id
 /// because it is disabled and never fires an event.
 fn fill(submenu: &Submenu, menu: &WidgetMenu) -> tray_icon::menu::Result<()> {
     while submenu.remove_at(0).is_some() {}
     if menu.skins.is_empty() {
         submenu.append(&MenuItem::new("No hay skins instaladas", false, None))?;
-    }
-    for (id, text, checked) in entries(&menu.skins) {
-        submenu.append(&CheckMenuItem::with_id(id, text, true, checked, None))?;
+    } else {
+        let grouped = groups(&menu.skins);
+        let use_submenus = grouped.len() > 1 || grouped.iter().any(|(pack, _)| !pack.is_empty());
+        if use_submenus {
+            for (pack, items) in grouped {
+                let title = if pack.is_empty() {
+                    "Personalizadas".to_owned()
+                } else {
+                    pack.replace('&', "&&")
+                };
+                let pack_menu = Submenu::new(title, true);
+                let owned: Vec<_> = items.into_iter().cloned().collect();
+                for (id, text, checked) in entries(&owned) {
+                    pack_menu.append(&CheckMenuItem::with_id(id, text, true, checked, None))?;
+                }
+                submenu.append(&pack_menu)?;
+            }
+        } else {
+            for (id, text, checked) in entries(&menu.skins) {
+                submenu.append(&CheckMenuItem::with_id(id, text, true, checked, None))?;
+            }
+        }
     }
     submenu.append(&PredefinedMenuItem::separator())?;
     if !menu.layouts.is_empty() {
@@ -219,6 +253,7 @@ mod tests {
     fn skin(folder: &str, name: &str, open: bool) -> SkinItem {
         SkinItem {
             folder: folder.to_string(),
+            pack: String::new(),
             name: name.to_string(),
             open,
         }

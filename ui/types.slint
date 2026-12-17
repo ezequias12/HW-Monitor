@@ -30,9 +30,17 @@ export struct About { version: string, note: string, button: string }
 // image pixel per screen pixel, and is empty when `error` is not.
 export struct SkinView {
     folder: string, name: string, description: string, credit: string, error: string,
+    pack: string, pack-name: string, category: string, source: string, themed: bool,
     preview: image,
     // How many widgets are open with it.
     open: int,
+}
+
+// One category in the side-by-side pack comparison view.
+export struct CompareRow {
+    category: string,
+    vercel: [SkinView],
+    fluent: [SkinView],
 }
 
 // `swatch` only means something for colours.

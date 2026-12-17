@@ -61,17 +61,31 @@ fn print_readings() {
 }
 
 const USAGE: &str = "Uso: hw-monitor.exe [--tray | --quit | --version | --once | --skin-check <carpeta> | \
-    --skin-shot <carpeta> <salida.png> [escala]]";
+    --skin-shot <carpeta> <salida.png> [escala] [dark|light]]";
 
 fn skin(command: &str) -> Result<(), Box<dyn std::error::Error>> {
     let rest: Vec<_> = env::args_os().skip(2).map(PathBuf::from).collect();
+    let parse_scale = |raw: &PathBuf| -> Result<f32, Box<dyn std::error::Error>> {
+        let scale = raw
+            .to_str()
+            .and_then(|s| s.parse().ok())
+            .filter(|s| (0.5..=4.).contains(s))
+            .ok_or("La escala va de 0.5 a 4.")?;
+        Ok(scale)
+    };
     match (command, &rest[..]) {
         ("--skin-check", [dir]) => println!("{}", widgets::shot::check(dir)?),
         ("--skin-shot", [dir, output]) => widgets::shot::shot(dir, output, 1.)?,
         ("--skin-shot", [dir, output, scale]) => {
-            let scale = scale.to_str().and_then(|s| s.parse().ok());
-            let scale = scale.filter(|s| (0.5..=4.).contains(s));
-            widgets::shot::shot(dir, output, scale.ok_or("La escala va de 0.5 a 4.")?)?
+            widgets::shot::shot(dir, output, parse_scale(scale)?)?
+        }
+        ("--skin-shot", [dir, output, scale, theme]) => {
+            let mode = theme
+                .to_str()
+                .filter(|m| matches!(*m, "dark" | "light" | "auto"))
+                .ok_or("El tema tiene que ser `dark`, `light` o `auto`.")?;
+            let vars = std::collections::BTreeMap::from([("theme".into(), mode.into())]);
+            widgets::shot::shot_with_vars(dir, output, parse_scale(scale)?, &vars)?;
         }
         _ => return Err(USAGE.into()),
     }

@@ -1,12 +1,12 @@
 import "fonts/geist-mono.ttf";
 import { Palette } from "std-widgets.slint";
 import { Theme, Label, Note, Button, ScrollPane } from "common.slint";
-import { SectionView, ToggleGroup, Preferences, About, SkinView, WidgetView } from "types.slint";
+import { SectionView, ToggleGroup, Preferences, About, SkinView, CompareRow, WidgetView } from "types.slint";
 import { SectionCard } from "metrics.slint";
 import { Settings } from "settings.slint";
 import { WidgetSettings } from "widgets.slint";
 export { Popup } from "popup.slint";
-export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences, SkinView, VarView, WidgetView } from "types.slint";
+export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences, SkinView, CompareRow, VarView, WidgetView } from "types.slint";
 
 component ResizeHandle inherits TouchArea {
     in property <string> direction;
@@ -35,6 +35,9 @@ export component Panel inherits Window {
     // The Widgets section of the settings. `action("widgets")` opens it.
     in-out property <bool> widgets-open;
     in property <[SkinView]> skins;
+    in property <[CompareRow]> comparison;
+    in property <string> preview-theme: "dark";
+    in property <string> pack-filter: "all";
     in property <[WidgetView]> widgets;
     // Saved layouts, and the one in use or "".
     in property <[string]> profiles;
@@ -51,6 +54,10 @@ export component Panel inherits Window {
     callback limit(int, int);
     // "open" a new widget with the skin of this folder, or "folder" to see its files.
     callback skin(string, string);
+    // "dark" or "light" preview theme for packs that support both.
+    callback preview-theme-changed(string);
+    // "all", "vercel", "fluent", or "compare".
+    callback pack-filter-changed(string);
     // Row, option and value: "layer" 0 to 3; "opacity" and "scale" a step in
     // percent; "locked" and "click-through" 0 or 1; "copy", "close" and
     // "restore" (the variables) ignore it.
@@ -153,9 +160,13 @@ export component Panel inherits Window {
         }
         if root.widgets-visible: WidgetSettings {
             y: root.top + 40px; height: root.height - self.y; pad: root.pad;
-            skins: root.skins; widgets: root.widgets;
+            skins: root.skins; comparison: root.comparison;
+            preview-theme: root.preview-theme; pack-filter: root.pack-filter;
+            widgets: root.widgets;
             profiles: root.profiles; profile: root.profile; editing: root.editing; city: root.city;
             skin(what, folder) => { root.skin(what, folder); }
+            preview-theme-changed(mode) => { root.preview-theme-changed(mode); }
+            pack-filter-changed(filter) => { root.pack-filter-changed(filter); }
             widget(row, option, value) => { root.widget(row, option, value); }
             variable(row, name, value) => { root.variable(row, name, value); }
             layout(what, name) => { root.layout(what, name); }

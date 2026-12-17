@@ -199,7 +199,7 @@ impl Widget {
     }
 }
 
-/// Folder under `skins`, at most one level deep ("cpu", "local/cpu").
+/// Folder under `skins`, up to three levels deep ("cpu", "vercel/reloj", "local/pack/cpu").
 pub fn valid_skin(name: &str) -> bool {
     // The name comes from an editable file and becomes a path, so it must not
     // be able to leave the folder.
@@ -211,7 +211,7 @@ pub fn valid_skin(name: &str) -> bool {
                 .chars()
                 .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
     };
-    name.split('/').count() <= 2 && name.split('/').all(valid)
+    name.split('/').count() <= 3 && name.split('/').all(valid)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -638,10 +638,10 @@ mod tests {
 
     #[test]
     fn skin_names_cannot_leave_the_skins_folder() {
-        for name in ["cpu", "local/Mond", "Reloj analógico"] {
+        for name in ["cpu", "vercel/reloj", "local/Mond", "local/pack/Reloj"] {
             assert!(valid_skin(name), "{name}");
         }
-        for name in ["", "a/b/c", "..", "local/..", "C:/x", "a\\b", "/x", "x/"] {
+        for name in ["", "a/b/c/d", "..", "local/..", "C:/x", "a\\b", "/x", "x/"] {
             assert!(!valid_skin(name), "{name}");
         }
     }
