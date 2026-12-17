@@ -1,0 +1,181 @@
+[skin]
+format = 1
+name = "Batería"
+author = "ezequias12"
+license = "MIT"
+category = "Batería"
+description = "Nivel de batería, autonomía o consumo eléctrico en escritorio"
+tokens = true
+size = [276, 152]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [252, 126]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [252, 126]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [252, 126]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Laptop mode: battery ring & status
+
+[[meter]]
+type = "ring"
+at = [28, 30]
+size = [86, 86]
+source = "battery.percent"
+start = 0
+sweep = 360
+width = "$stroke_ring"
+color = "$good"
+back = "$track"
+round = true
+smooth = true
+show = "battery.present && battery.percent > 20"
+
+[[meter]]
+type = "ring"
+at = [28, 30]
+size = [86, 86]
+source = "battery.percent"
+start = 0
+sweep = 360
+width = "$stroke_ring"
+color = "$danger"
+back = "$track"
+round = true
+smooth = true
+show = "battery.present && battery.percent <= 20"
+
+[[meter]]
+type = "text"
+at = [71, 56]
+text = "{battery.percent:value}"
+font = "$font_display"
+font_size = "$text_xl"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+show = "battery.present"
+
+[[meter]]
+type = "text"
+at = [71, 82]
+text = "%"
+font = "$font_ui"
+font_size = "$text_2xs"
+align = "center"
+color = "$text_tertiary"
+show = "battery.present"
+
+[[meter]]
+type = "text"
+at = [132, 32]
+text = "BATERÍA"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_bold"
+color = "$good"
+show = "battery.present"
+
+[[meter]]
+type = "text"
+at = [132, 50]
+size = [118, 22]
+text = "{battery.status}"
+font = "$font_ui"
+font_size = "$text_lg"
+weight = "$weight_semibold"
+color = "$text"
+show = "battery.present"
+
+[[meter]]
+type = "text"
+at = [132, 76]
+size = [118, 18]
+text = "{battery.remaining}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_medium"
+color = "$text_secondary"
+show = "battery.present"
+
+[[meter]]
+type = "bar"
+at = [132, 102]
+size = [114, 5]
+source = "battery.percent"
+radius = "$radius_pill"
+color = "$good"
+back = "$track"
+show = "battery.present"
+
+# ---- Desktop fallback (no battery): AC power & CPU/GPU draw
+
+[[meter]]
+type = "box"
+at = [28, 26]
+size = [90, 22]
+radius = "$radius_pill"
+fill = "$accent_soft"
+show = "!battery.present"
+
+[[meter]]
+type = "text"
+at = [73, 30]
+text = "ENERGÍA AC"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_bold"
+align = "center"
+color = "$accent"
+show = "!battery.present"
+
+[[meter]]
+type = "text"
+at = [28, 56]
+text = "{battery.status}"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+color = "$text"
+show = "!battery.present"
+
+[[meter]]
+type = "text"
+at = [28, 84]
+text = "CPU {cpu.power}"
+font = "$font_ui"
+font_size = "$text_sm"
+color = "$text_secondary"
+show = "!battery.present"
+
+[[meter]]
+type = "text"
+at = [28, 104]
+text = "GPU {dgpu.power}"
+font = "$font_ui"
+font_size = "$text_sm"
+color = "$text_secondary"
+show = "!battery.present"

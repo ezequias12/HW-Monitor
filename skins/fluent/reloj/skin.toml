@@ -1,0 +1,96 @@
+# Adapted from SysDash (Clock/clock.ini) by Marco Vockner (marcopixel)
+# Source: https://github.com/marcopixel/SysDash
+# License: MIT License
+
+[skin]
+format = 1
+name = "Reloj"
+author = "marcopixel (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/marcopixel/SysDash"
+category = "Reloj"
+description = "Hora y fecha en vidrio translúcido"
+tokens = true
+size = [292, 140]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [268, 114]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [268, 114]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [268, 114]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Time & seconds pill
+
+[[meter]]
+type = "text"
+at = [30, 16]
+text = "{time.hour}:{time.minute}"
+font = "$font_display"
+font_size = "$text_4xl"
+weight = "$weight_light"
+color = "$text"
+
+[[meter]]
+type = "box"
+at = [224, 34]
+size = [38, 24]
+radius = "$radius_pill"
+fill = "$accent_soft"
+
+[[meter]]
+type = "text"
+at = [243, 38]
+text = "{time.second}"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$accent"
+
+# ---- Seconds progress pill
+
+[[meter]]
+type = "bar"
+at = [30, 86]
+size = [232, 3]
+source = "time.second"
+max = 59
+radius = "$radius_pill"
+color = "$accent_grad"
+back = "$track"
+
+# ---- Spanish date
+
+[[meter]]
+type = "text"
+at = [30, 96]
+size = [232, 18]
+text = "{time.weekday:title}, {time.day} de {time.month}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_medium"
+color = "$text_secondary"

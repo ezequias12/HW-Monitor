@@ -1,0 +1,142 @@
+# Adapted from SysDash (Network/network graph.ini) by Marco Vockner (marcopixel)
+# Source: https://github.com/marcopixel/SysDash
+# License: MIT License
+
+[skin]
+format = 1
+name = "Red"
+author = "marcopixel (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/marcopixel/SysDash"
+category = "Red"
+description = "Bajada y subida en vivo con curvas translúcidas"
+tokens = true
+size = [344, 184]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [320, 158]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [320, 158]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [320, 158]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Download section
+
+[[meter]]
+type = "box"
+at = [26, 26]
+size = [8, 8]
+radius = "$radius_pill"
+fill = "$accent"
+
+[[meter]]
+type = "text"
+at = [40, 22]
+text = "Bajada"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [26, 40]
+text = "{net.down:value}"
+font = "$font_display"
+font_size = "$text_2xl"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [26, 72]
+text = "{net.down:unit}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+color = "$text_tertiary"
+
+[[meter]]
+type = "line"
+at = [138, 28]
+size = [176, 50]
+source = "net.down"
+color = "$accent"
+fill = "$accent_area"
+width = "$stroke_curve"
+
+# ---- Divider
+
+[[meter]]
+type = "box"
+at = [26, 90]
+size = [288, 1]
+fill = "$divider"
+
+# ---- Upload section
+
+[[meter]]
+type = "box"
+at = [26, 104]
+size = [8, 8]
+radius = "$radius_pill"
+fill = "$second"
+
+[[meter]]
+type = "text"
+at = [40, 100]
+text = "Subida"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [26, 116]
+text = "{net.up:value}"
+font = "$font_display"
+font_size = "$text_2xl"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [26, 148]
+text = "{net.up:unit}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+color = "$text_tertiary"
+
+[[meter]]
+type = "line"
+at = [138, 104]
+size = [176, 50]
+source = "net.up"
+color = "$second"
+fill = "$second_area"
+width = "$stroke_curve"

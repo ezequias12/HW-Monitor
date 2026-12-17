@@ -1,19 +1,22 @@
 # Formato de skin
 
-Una skin es una carpeta dentro de `skins/` con un archivo `skin.toml` y, si hacen falta, imágenes y fuentes. Al guardar el archivo, los widgets abiertos se actualizan solos.
+Una skin es una carpeta dentro de `skins/` (o dentro de un pack como `skins/vercel/` o `skins/fluent/`) con un archivo `skin.toml` y, si hacen falta, imágenes y fuentes. Al guardar el archivo, los widgets abiertos se actualizan solos.
 
 ```
-skins/cpu/
-  skin.toml
-  fondo.png
-  fonts/MiFuente.ttf
+skins/fluent/
+  pack.toml          # nombre, descripción y categorías del pack (opcional)
+  tokens.toml        # design tokens compartidos y temas dark/light (opcional)
+  reloj/
+    skin.toml
+    fonts/MiFuente.ttf
 ```
 
 Para probarla sin abrir la app:
 
 ```
-hw-monitor.exe --skin-check skins\cpu
-hw-monitor.exe --skin-shot  skins\cpu salida.png
+hw-monitor.exe --skin-check skins\fluent\reloj
+hw-monitor.exe --skin-shot  skins\fluent\reloj salida.png 2 dark
+hw-monitor.exe --skin-shot  skins\fluent\reloj salida-claro.png 2 light
 ```
 
 ## Encabezado
@@ -26,7 +29,16 @@ size = [260, 120]       # obligatorio, de 8 a 4096
 author = "ezequias12"   # opcionales
 license = "CC BY 4.0"
 description = "Uso y temperatura"
+category = "Sistema"    # categoría para agrupar y comparar packs
+source = "https://..."  # origen si adapta una skin externa
+tokens = true           # carga ../tokens.toml del pack (opcional, false por defecto)
 ```
+
+### Tokens compartidos y temas (`tokens.toml`)
+
+Cuando una skin declara `tokens = true` en `[skin]`, el motor lee `tokens.toml` en la carpeta del pack padre (`../tokens.toml`). Ese archivo puede tener una tabla `[tokens]` (valores comunes: fuentes, radios, tamaños, sombras, espaciado) y tablas `[themes.dark]` y `[themes.light]` con los colores de cada tema.
+
+Las referencias `$nombre` dentro de `[[meter]]` buscan primero en `[vars]` de la skin y luego en los tokens del pack. Si la skin define la variable `theme` (`auto`, `dark` o `light`), en `auto` sigue el tema claro/oscuro de Windows (`AppsUseLightTheme`). Editar `tokens.toml` recarga solos todos los widgets abiertos que lo usen.
 
 Las medidas son píxeles lógicos: se escalan solas según el monitor. Todo lo que queda fuera de `size` no se ve.
 
@@ -179,6 +191,8 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `time.hour`, `time.hour12`, `time.minute`, `time.second`, `time.ampm` | `09`, `9`, `05`, `30`, `AM` |
 | `time.weekday`, `time.weekday_short` | `martes`, `mar` |
 | `time.day`, `time.month`, `time.month_short`, `time.month_number`, `time.year` | `5`, `diciembre`, `dic`, `12`, `2026` |
+| `battery.percent`, `battery.status`, `battery.remaining` | `82 %`, `En batería`, `4 h 15 min` (`Corriente alterna` en PC de escritorio) |
+| `battery.present`, `battery.charging`, `battery.plugged` | `1` o `0`: si hay batería instalada, cargando o enchufada |
 
 Música, sonido y clima. Cada fuente funciona solo mientras hay un widget abierto que la usa.
 
@@ -207,7 +221,7 @@ El clima se consulta en open-meteo.com y solo si el usuario escribió una ciudad
 | `upper`, `title` | En mayúsculas, o con la primera letra en mayúscula |
 | `left1`, `right1`... `left9`, `right9` | Una celda de un dato con varias líneas, como `system.top_cpu` |
 
-Escala natural de `source`: 0 a 100 en porcentajes, memoria y temperaturas; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour`, 0 a 12 en `time.hour12` y 0 a 100 en `music.progress`, `audio.level`, `weather.humidity` y `weather.rain`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.
+Escala natural de `source`: 0 a 100 en porcentajes, memoria, temperaturas y `battery.percent`; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour`, 0 a 12 en `time.hour12` y 0 a 100 en `music.progress`, `audio.level`, `weather.humidity` y `weather.rain`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.
 
 ## Movimiento
 

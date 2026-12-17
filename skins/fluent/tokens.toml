@@ -1,0 +1,162 @@
+# Shared design tokens for the Fluent pack (Windows 11 Fluent Design 2 + Apple macOS Sonoma).
+# Every widget in skins/fluent/ references these tokens exclusively — no loose visual values.
+
+[tokens]
+# Typography — Segoe UI Variable (Windows 11 optical sizing) + Geist Mono (aligned tables)
+font_display = "Segoe UI Variable Display"
+font_ui = "Segoe UI Variable Text"
+font_mono = "Geist Mono"
+
+text_2xs = 10
+text_xs = 11
+text_sm = 12
+text_md = 13
+text_lg = 15
+text_xl = 20
+text_2xl = 28
+text_3xl = 44
+text_4xl = 54
+text_hero = 60
+
+weight_light = 300
+weight_regular = 400
+weight_medium = 500
+weight_semibold = 600
+weight_bold = 700
+
+# Radii — soft, friendly Fluent 2 + Sonoma geometry
+radius_xs = 2
+radius_bar = 3
+radius_sm = 8
+radius_md = 12
+radius_lg = 16
+radius_card = 20
+radius_pill = 999
+radius_btn = 16
+radius_dial = 104
+radius_cap = 5
+radius_cap_inner = 2
+
+# Strokes, bars & gauges
+stroke_hairline = 1
+stroke_md = 1.6
+stroke_curve = 2
+stroke_icon = 2
+stroke_icon_lg = 2.4
+stroke_ring = 8
+stroke_ring_md = 6
+stroke_ring_sm = 5
+stroke_hour = 4.5
+stroke_minute = 3
+stroke_second = 1.6
+bar_gap = 3
+hist_gap = 2
+spec_gap = 4
+
+# Elevation & blur
+shadow_blur = 14
+shadow_blur_sm = 6
+shadow_x = 0
+shadow_y = 5
+shadow_y_sm = 2
+
+# Spacing scale (logical px)
+space_xs = 4
+space_sm = 8
+space_md = 12
+space_lg = 16
+space_xl = 20
+
+[themes.dark]
+# Frosted translucent dark acrylic + glass specular sheen
+surface = "#1c1e26cc"
+surface_elevated = "#2a2d38bf"
+surface_subtle = "#ffffff12"
+surface_sheen = "linear 145 #ffffff1f #ffffff06 42% #00000000"
+border = "#ffffff2b"
+border_subtle = "#ffffff16"
+divider = "#ffffff18"
+shadow = "#00000068"
+shadow_sm = "#00000044"
+
+# Typography colors (calibrated contrast, never harsh pure #fff)
+text = "#f5f6fa"
+text_secondary = "#aeb4c2"
+text_tertiary = "#808799"
+
+# Accents & semantic states (Windows 11 Dark Fluent + Apple vibrancy)
+accent = "#60cdff"
+accent_soft = "#60cdff2e"
+accent_grad = "linear 90 #7de0ff #3b9eff"
+accent_area = "linear 90 #60cdff40 #60cdff00"
+second = "#c084fc"
+second_soft = "#c084fc2b"
+second_grad = "linear 90 #d8b4fe #9333ea"
+second_area = "linear 90 #c084fc38 #c084fc00"
+good = "#4ade80"
+good_soft = "#4ade802e"
+warn = "#fbbf24"
+danger = "#fb7185"
+
+# Weather icons
+sun = "#ffd60a"
+cloud = "#dde3ee"
+cloud_fill = "#262934"
+rain = "#60cdff"
+
+# Controls & dials
+track = "#ffffff1f"
+control_fill = "#ffffff16"
+control_primary = "#60cdff"
+control_on_primary = "#0d1117"
+dial_mark = "#ffffff42"
+dial_hour = "#f5f6fa"
+hand_pin = "#1c1e26"
+hit_area = "#ffffff02"
+
+[themes.light]
+# Luminous frosted light acrylic / macOS Sonoma vibrancy
+surface = "#f7f9fcd9"
+surface_elevated = "#ffffffde"
+surface_subtle = "#0f172a0c"
+surface_sheen = "linear 145 #ffffff99 #ffffff24 42% #00000000"
+border = "#0f172a1c"
+border_subtle = "#0f172a18"
+divider = "#0f172a14"
+shadow = "#0f172a26"
+shadow_sm = "#0f172a16"
+
+# Typography colors (crisp ink on frosted glass)
+text = "#14171f"
+text_secondary = "#4d5668"
+text_tertiary = "#747e91"
+
+# Accents & semantic states (Windows 11 Light Fluent + Apple vibrancy)
+accent = "#0067c0"
+accent_soft = "#0067c022"
+accent_grad = "linear 90 #0078d4 #005fb8"
+accent_area = "linear 90 #0067c034 #0067c000"
+second = "#7c3aed"
+second_soft = "#7c3aed22"
+second_grad = "linear 90 #8b5cf6 #6d28d9"
+second_area = "linear 90 #7c3aed30 #7c3aed00"
+good = "#15803d"
+good_soft = "#15803d22"
+warn = "#b45309"
+danger = "#dc2626"
+
+# Weather icons
+sun = "#e08600"
+cloud = "#64748b"
+cloud_fill = "#eef3fa"
+rain = "#0284c7"
+
+# Controls & dials
+track = "#0f172a16"
+control_fill = "#0f172a0f"
+control_primary = "#0067c0"
+control_on_primary = "#ffffff"
+dial_mark = "#0f172a38"
+dial_hour = "#14171f"
+hand_pin = "#f7f9fc"
+hit_area = "#ffffff02"

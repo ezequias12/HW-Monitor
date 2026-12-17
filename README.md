@@ -32,13 +32,18 @@ Nació para ser simple y liviano: está hecho en Rust, sin navegador adentro, y 
 
 ![Escritorio con pocos widgets: reloj analógico, anillos, reproductor y red](docs/escritorio-minimo.png)
 
-Vienen nueve: Reloj, Reloj analógico, Sistema, Red, Anillos, Tablero, Reproductor, Espectro y Clima. Podés abrir los que quieras, repetirlos y guardar varias disposiciones.
+Vienen dos packs completos:
+
+- **[Pack Vercel](skins/vercel/README.md)** (9 widgets): oscuro, técnico y de bordes rectos con Geist Mono — Reloj, Reloj analógico, Sistema, Red, Anillos, Tablero, Reproductor, Espectro y Clima.
+- **[Pack Fluent](skins/fluent/README.md)** (12 widgets): translúcido, minimalista y adaptable a **modo claro y modo oscuro**, combinando Windows 11 Fluent Design 2 y Apple macOS Sonoma — cubre todas las categorías de Vercel y suma **Calendario**, **Disco** y **Batería**, con design tokens compartidos en `skins/fluent/tokens.toml`.
+
+Podés explorar cada pack o abrir la vista **Comparar** lado a lado desde **Configuración → Widgets** (también disponible como catálogo visual en [`docs/catalogo-packs.html`](docs/catalogo-packs.html)). Podés abrir los widgets que quieras, repetirlos y guardar varias disposiciones.
 
 ![Galería de widgets en la configuración](docs/configuracion-widgets.png)
 
 Lecturas, reloj, música, sonido y clima directamente sobre el escritorio. Se abren desde **Configuración → Widgets** o desde el ícono de la bandeja. Con un clic derecho en cualquiera se cambia su capa, opacidad y tamaño, se lo bloquea o se lo cierra. Se arrastran con el mouse y se acomodan entre sí; con `Ctrl` apretado, no.
 
-Cada diseño es una *skin*: una carpeta en `skins/` con un archivo de texto, `skin.toml`. Los cambios se ven al guardar. Para hacer una: [docs/crear-skin.md](docs/crear-skin.md). La referencia completa: [docs/formato-skin.md](docs/formato-skin.md).
+Cada diseño es una *skin*: una carpeta en `skins/<pack>/` (o `skins/local/` para skins propias) con un archivo de texto, `skin.toml`. Los cambios se ven al guardar. Para hacer una: [docs/crear-skin.md](docs/crear-skin.md). La referencia completa: [docs/formato-skin.md](docs/formato-skin.md). Cómo se adaptan skins de Rainmeter: [docs/adaptar-skins.md](docs/adaptar-skins.md).
 
 **Clima:** viene apagado. Al escribir una ciudad y abrir un widget que lo use, la app consulta [open-meteo.com](https://open-meteo.com) cada media hora. Le llegan el nombre de la ciudad, sus coordenadas y, como en cualquier conexión, tu IP. Sin ciudad, o sin un widget de clima abierto, no hay ninguna conexión. Fuera de esto, la app solo usa internet para [buscar versiones nuevas](#actualizar), si se lo pedís.
 

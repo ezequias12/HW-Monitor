@@ -1,0 +1,324 @@
+# Adapted from SysDash (Weather/weather.ini) by Marco Vockner (marcopixel)
+# Source: https://github.com/marcopixel/SysDash
+# License: MIT License
+
+[skin]
+format = 1
+name = "Clima"
+author = "marcopixel (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/marcopixel/SysDash"
+category = "Clima"
+description = "Temperatura actual y pronóstico de tres días en vidrio translúcido"
+tokens = true
+size = [356, 250]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [332, 224]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [332, 224]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [332, 224]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Current weather header
+
+[[meter]]
+type = "text"
+at = [28, 22]
+size = [210, 18]
+text = "{weather.city}"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [328, 24]
+text = "{weather.time}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [28, 40]
+text = "{weather.temp:value}°"
+font = "$font_display"
+font_size = "$text_3xl"
+weight = "$weight_light"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [28, 96]
+size = [208, 18]
+text = "{weather.text:title}"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_medium"
+color = "$text_secondary"
+show = "weather.known"
+
+# ---- Current condition icons
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 21.25 34 a 12.75 12.75 0 1 1 25.5 0 a 12.75 12.75 0 1 1 -25.5 0 M 53.83 34 l 7.08 0 M 48.02 48.02 l 5.02 5.02 M 34 53.83 l 0 7.08 M 19.98 48.02 l -5.02 5.02 M 14.17 34 l -7.08 0 M 19.98 19.98 l -5.02 -5.02 M 34 14.17 l -0 -7.08 M 48.02 19.98 l 5.02 -5.02"
+color = "$sun"
+width = "$stroke_icon_lg"
+show = "(weather.code <= 1) && weather.day"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 55.25 40.23 a 22.67 22.67 0 1 1 -27.48 -28.05 a 18.13 18.13 0 0 0 27.48 28.05 z"
+color = "$sun"
+width = "$stroke_icon_lg"
+show = "(weather.code <= 1) && !weather.day"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 36.27 21.25 a 9.07 9.07 0 1 1 18.13 0 a 9.07 9.07 0 1 1 -18.13 0 M 61.48 21.25 l 7.08 0 M 56.75 32.67 l 5.02 5.02 M 45.33 37.4 l 0 7.08 M 33.92 32.67 l -5.02 5.02 M 29.18 21.25 l -7.08 0 M 33.92 9.83 l -5.02 -5.02 M 45.33 5.1 l -0 -7.08 M 56.75 9.83 l 5.02 -5.02"
+color = "$sun"
+width = "$stroke_icon_lg"
+show = "(weather.code == 2) && weather.day"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 60.92 24.37 a 13.03 13.03 0 1 1 -15.58 -15.87 a 10.2 10.2 0 0 0 15.58 15.87 z"
+color = "$sun"
+width = "$stroke_icon_lg"
+show = "(weather.code == 2) && !weather.day"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 19.83 56.67 h 28.33 a 11.33 11.33 0 0 0 1.7 -22.53 a 17 17 0 0 0 -32.58 -2.55 a 12.75 12.75 0 0 0 2.55 25.07 z"
+color = "$cloud"
+fill = "$cloud_fill"
+width = "$stroke_icon_lg"
+show = "(weather.code == 2 || weather.code == 3)"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 11.33 25.5 h 45.33 M 17 36.83 h 36.83 M 11.33 48.17 h 39.67"
+color = "$cloud"
+width = "$stroke_icon_lg"
+show = "(weather.code == 45 || weather.code == 48)"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 19.83 45.33 h 28.33 a 11.33 11.33 0 0 0 1.7 -22.53 a 17 17 0 0 0 -32.58 -2.55 a 12.75 12.75 0 0 0 2.55 25.07 z"
+color = "$cloud"
+width = "$stroke_icon_lg"
+show = "(weather.code >= 51)"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 24.08 52.42 l -2.83 8.5 M 35.42 52.42 l -2.83 8.5 M 46.75 52.42 l -2.83 8.5"
+color = "$rain"
+width = "$stroke_icon_lg"
+show = "(weather.code >= 51 && weather.code <= 67 || weather.code >= 80 && weather.code <= 82)"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 22.67 53.83 v 0.57 M 34 53.83 v 0.57 M 45.33 53.83 v 0.57 M 28.33 60.92 v 0.57 M 39.67 60.92 v 0.57"
+color = "$rain"
+width = "$stroke_icon_lg"
+show = "(weather.code >= 71 && weather.code <= 77 || weather.code == 85 || weather.code == 86)"
+
+[[meter]]
+type = "shape"
+at = [254, 42]
+path = "M 36.27 42.5 l -7.37 11.33 h 10.2 l -6.8 11.33"
+color = "$sun"
+width = "$stroke_icon_lg"
+show = "(weather.code >= 95)"
+
+# ---- Details strip
+
+[[meter]]
+type = "text"
+at = [28, 118]
+size = [300, 16]
+text = "Sensación {weather.feels:value}° · Humedad {weather.humidity:value}% · Viento {weather.wind:value} km/h"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_regular"
+color = "$text_tertiary"
+show = "weather.known"
+
+# ---- 3-day forecast cards (Apple Sonoma pill trays)
+
+[[meter]]
+type = "box"
+at = [26, 144]
+size = [94, 76]
+radius = "$radius_md"
+fill = "$surface_subtle"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [73, 151]
+text = "{weather.day1_name:title}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [73, 171]
+text = "{weather.day1_max:value}° / {weather.day1_min:value}°"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [73, 196]
+text = "Lluvia {weather.day1_rain:value}%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "center"
+color = "$rain"
+show = "weather.known"
+
+[[meter]]
+type = "box"
+at = [131, 144]
+size = [94, 76]
+radius = "$radius_md"
+fill = "$surface_subtle"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [178, 151]
+text = "{weather.day2_name:title}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [178, 171]
+text = "{weather.day2_max:value}° / {weather.day2_min:value}°"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [178, 196]
+text = "Lluvia {weather.day2_rain:value}%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "center"
+color = "$rain"
+show = "weather.known"
+
+[[meter]]
+type = "box"
+at = [236, 144]
+size = [94, 76]
+radius = "$radius_md"
+fill = "$surface_subtle"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [283, 151]
+text = "{weather.day3_name:title}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [283, 171]
+text = "{weather.day3_max:value}° / {weather.day3_min:value}°"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [283, 196]
+text = "Lluvia {weather.day3_rain:value}%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "center"
+color = "$rain"
+show = "weather.known"
+
+# ---- Missing weather state
+
+[[meter]]
+type = "text"
+at = [28, 34]
+size = [300, 72]
+text = "{weather.problem}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_regular"
+color = "$text_secondary"
+wrap = true
+show = "!weather.known"

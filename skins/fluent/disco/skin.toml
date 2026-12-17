@@ -1,0 +1,185 @@
+# Adapted from SysDash (Drive/drive.ini) by Marco Vockner (marcopixel)
+# Source: https://github.com/marcopixel/SysDash
+# License: MIT License
+
+[skin]
+format = 1
+name = "Disco"
+author = "marcopixel (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/marcopixel/SysDash"
+category = "Almacenamiento"
+description = "Espacio libre por unidad y actividad de lectura/escritura"
+tokens = true
+size = [320, 198]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [296, 172]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [296, 172]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [296, 172]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Header
+
+[[meter]]
+type = "box"
+at = [28, 24]
+size = [76, 22]
+radius = "$radius_pill"
+fill = "$accent_soft"
+
+[[meter]]
+type = "text"
+at = [66, 28]
+text = "DISCOS"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_bold"
+align = "center"
+color = "$accent"
+
+[[meter]]
+type = "text"
+at = [292, 28]
+text = "Espacio libre"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+
+# ---- Free space per drive (top 2 drives)
+
+[[meter]]
+type = "box"
+at = [28, 56]
+size = [126, 36]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [40, 64]
+text = "{disk.free:left1}"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_bold"
+color = "$accent"
+
+[[meter]]
+type = "text"
+at = [142, 65]
+text = "{disk.free:right1}"
+font = "$font_mono"
+font_size = "$text_sm"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "box"
+at = [166, 56]
+size = [126, 36]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [178, 64]
+text = "{disk.free:left2}"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_bold"
+color = "$second"
+
+[[meter]]
+type = "text"
+at = [280, 65]
+text = "{disk.free:right2}"
+font = "$font_mono"
+font_size = "$text_sm"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+# ---- Read / Write throughput & histograms
+
+[[meter]]
+type = "text"
+at = [28, 104]
+text = "Lectura"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [152, 104]
+text = "{disk.read}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "histogram"
+at = [28, 126]
+size = [124, 38]
+source = "disk.read"
+bars = 20
+gap = "$hist_gap"
+radius = "$radius_xs"
+color = "$good"
+
+[[meter]]
+type = "text"
+at = [168, 104]
+text = "Escritura"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [292, 104]
+text = "{disk.write}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "histogram"
+at = [168, 126]
+size = [124, 38]
+source = "disk.write"
+bars = 20
+gap = "$hist_gap"
+radius = "$radius_xs"
+color = "$second"

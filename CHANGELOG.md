@@ -2,6 +2,14 @@
 
 Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+- Reorganizada la librería de widgets en packs: los nueve widgets originales pasan a `skins/vercel/` sin cambios visuales y con compatibilidad automática para configuraciones previas.
+- Nuevo pack **Fluent** (`skins/fluent/`, 12 widgets en 8 categorías) inspirado en Windows 11 Fluent Design 2 y Apple macOS Sonoma, con design tokens compartidos (`tokens.toml`), modo claro/oscuro/automático (`theme`) y nuevas categorías **Calendario**, **Almacenamiento (Disco)** y **Batería**.
+- Adaptaciones de skins MIT de Rainmeter (`marcopixel/SysDash` y `HelloWorld017/Fluent`) con atribución explícita y guía de traducción en `docs/adaptar-skins.md`.
+- Nueva vista **Comparar** y filtros por pack + selector de vista previa claro/oscuro en **Configuración → Widgets**, submenús por pack en la bandeja y catálogo visual comparativo en `docs/catalogo-packs.html`.
+- Datos `battery.*` (porcentaje, estado, autonomía) disponibles para skins.
+
 ## [1.1.0] - 2026-12-16
 
 - Instalador para x64 y ARM64, sin permiso de administrador y con desinstalador.

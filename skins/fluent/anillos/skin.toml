@@ -1,0 +1,204 @@
+[skin]
+format = 1
+name = "Anillos"
+author = "ezequias12"
+license = "MIT"
+category = "Sistema"
+description = "Anillos translúcidos de CPU, GPU y RAM"
+tokens = true
+size = [400, 186]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [376, 160]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [376, 160]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [376, 160]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- CPU ring
+
+[[meter]]
+type = "ring"
+at = [30, 24]
+size = [100, 100]
+source = "cpu.load"
+start = -135
+sweep = 270
+width = "$stroke_ring"
+color = "level:cpu.load $accent"
+back = "$track"
+round = true
+smooth = true
+
+[[meter]]
+type = "text"
+at = [80, 51]
+text = "{= cpu.load }"
+font = "$font_display"
+font_size = "$text_2xl"
+weight = "$weight_semibold"
+align = "center"
+color = "level:cpu.load $text"
+
+[[meter]]
+type = "text"
+at = [80, 84]
+text = "%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "center"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [80, 126]
+text = "CPU"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [80, 145]
+text = "{cpu.temp}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_medium"
+align = "center"
+color = "level:cpu.temp $text_secondary"
+
+# ---- GPU ring
+
+[[meter]]
+type = "ring"
+at = [150, 24]
+size = [100, 100]
+source = "dgpu.load"
+start = -135
+sweep = 270
+width = "$stroke_ring"
+color = "level:dgpu.load $second"
+back = "$track"
+round = true
+smooth = true
+
+[[meter]]
+type = "text"
+at = [200, 51]
+text = "{= dgpu.load }"
+font = "$font_display"
+font_size = "$text_2xl"
+weight = "$weight_semibold"
+align = "center"
+color = "level:dgpu.load $text"
+
+[[meter]]
+type = "text"
+at = [200, 84]
+text = "%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "center"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [200, 126]
+text = "GPU"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [200, 145]
+text = "{dgpu.temp}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_medium"
+align = "center"
+color = "level:dgpu.temp $text_secondary"
+
+# ---- RAM ring
+
+[[meter]]
+type = "ring"
+at = [270, 24]
+size = [100, 100]
+source = "memory.ram"
+start = -135
+sweep = 270
+width = "$stroke_ring"
+color = "level:memory.ram $good"
+back = "$track"
+round = true
+smooth = true
+
+[[meter]]
+type = "text"
+at = [320, 51]
+text = "{= memory.ram }"
+font = "$font_display"
+font_size = "$text_2xl"
+weight = "$weight_semibold"
+align = "center"
+color = "level:memory.ram $text"
+
+[[meter]]
+type = "text"
+at = [320, 84]
+text = "%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "center"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [320, 126]
+text = "RAM"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [320, 145]
+text = "{memory.ram:value} GB"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_medium"
+align = "center"
+color = "$text_secondary"

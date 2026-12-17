@@ -1,0 +1,140 @@
+# Adapted from Fluent (Uptime/Uptime.ini) by Khinenw (HelloWorld017)
+# Source: https://github.com/HelloWorld017/Fluent
+# License: MIT License
+
+[skin]
+format = 1
+name = "Calendario"
+author = "HelloWorld017 (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/HelloWorld017/Fluent"
+category = "Calendario"
+description = "Fecha destacada estilo Sonoma, avance del día y actividad"
+tokens = true
+size = [232, 224]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass square card (Apple Sonoma Small widget feel)
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [208, 198]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [208, 198]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [208, 198]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Weekday & Month header
+
+[[meter]]
+type = "text"
+at = [30, 24]
+text = "{time.weekday:upper}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_bold"
+color = "$accent"
+
+[[meter]]
+type = "text"
+at = [202, 24]
+text = "{time.year}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+
+# ---- Hero calendar day numeral
+
+[[meter]]
+type = "text"
+at = [30, 38]
+text = "{time.day}"
+font = "$font_display"
+font_size = "$text_hero"
+weight = "$weight_light"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [30, 110]
+text = "{time.month:title}"
+font = "$font_ui"
+font_size = "$text_lg"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+# ---- Day progress bar
+
+[[meter]]
+type = "text"
+at = [30, 138]
+text = "Avance del día"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [202, 138]
+text = "{= floor(time.hour * 100 / 24) }%"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$accent"
+
+[[meter]]
+type = "bar"
+at = [30, 156]
+size = [172, 4]
+source = "time.hour"
+radius = "$radius_pill"
+color = "$accent_grad"
+back = "$track"
+
+# ---- Uptime footer
+
+[[meter]]
+type = "box"
+at = [30, 170]
+size = [172, 1]
+fill = "$divider"
+
+[[meter]]
+type = "text"
+at = [30, 178]
+text = "Activa hace"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [202, 178]
+text = "{system.uptime}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"

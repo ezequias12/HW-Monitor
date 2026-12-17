@@ -1,0 +1,198 @@
+# Adapted from SysDash (CPU/cpu.ini & RAM/ram.ini) by Marco Vockner (marcopixel)
+# Source: https://github.com/marcopixel/SysDash
+# License: MIT License
+
+[skin]
+format = 1
+name = "Sistema"
+author = "marcopixel (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/marcopixel/SysDash"
+category = "Sistema"
+description = "CPU, GPU y RAM con curvas en tarjetas translúcidas"
+tokens = true
+size = [344, 260]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass container
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [320, 234]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [320, 234]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [320, 234]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- CPU row
+
+[[meter]]
+type = "box"
+at = [26, 24]
+size = [44, 22]
+radius = "$radius_sm"
+fill = "$accent_soft"
+
+[[meter]]
+type = "text"
+at = [48, 28]
+text = "CPU"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$accent"
+
+[[meter]]
+type = "text"
+at = [80, 21]
+text = "{cpu.load}"
+font = "$font_display"
+font_size = "$text_xl"
+weight = "$weight_semibold"
+color = "level:cpu.load $text"
+
+[[meter]]
+type = "text"
+at = [314, 28]
+text = "{cpu.temp}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_medium"
+align = "right"
+color = "level:cpu.temp $text_secondary"
+
+[[meter]]
+type = "line"
+at = [26, 54]
+size = [288, 28]
+source = "cpu.load"
+color = "level:cpu.load $accent"
+fill = "$accent_area"
+width = "$stroke_curve"
+
+[[meter]]
+type = "box"
+at = [26, 92]
+size = [288, 1]
+fill = "$divider"
+
+# ---- GPU row
+
+[[meter]]
+type = "box"
+at = [26, 102]
+size = [44, 22]
+radius = "$radius_sm"
+fill = "$second_soft"
+
+[[meter]]
+type = "text"
+at = [48, 106]
+text = "GPU"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$second"
+
+[[meter]]
+type = "text"
+at = [80, 99]
+text = "{dgpu.load}"
+font = "$font_display"
+font_size = "$text_xl"
+weight = "$weight_semibold"
+color = "level:dgpu.load $text"
+
+[[meter]]
+type = "text"
+at = [314, 106]
+text = "{dgpu.temp}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_medium"
+align = "right"
+color = "level:dgpu.temp $text_secondary"
+
+[[meter]]
+type = "line"
+at = [26, 132]
+size = [288, 28]
+source = "dgpu.load"
+color = "level:dgpu.load $second"
+fill = "$second_area"
+width = "$stroke_curve"
+
+[[meter]]
+type = "box"
+at = [26, 170]
+size = [288, 1]
+fill = "$divider"
+
+# ---- RAM row
+
+[[meter]]
+type = "box"
+at = [26, 180]
+size = [44, 22]
+radius = "$radius_sm"
+fill = "$good_soft"
+
+[[meter]]
+type = "text"
+at = [48, 184]
+text = "RAM"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$good"
+
+[[meter]]
+type = "text"
+at = [80, 177]
+text = "{memory.ram:value} GB"
+font = "$font_display"
+font_size = "$text_xl"
+weight = "$weight_semibold"
+color = "level:memory.ram $text"
+
+[[meter]]
+type = "text"
+at = [314, 184]
+text = "{memory.ram:detail}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_medium"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "bar"
+at = [26, 218]
+size = [288, 6]
+source = "memory.ram"
+radius = "$radius_pill"
+color = "level:memory.ram $good"
+back = "$track"
+smooth = true

@@ -1,0 +1,123 @@
+[skin]
+format = 1
+name = "Reloj analógico"
+author = "ezequias12"
+license = "MIT"
+category = "Reloj"
+description = "Esfera translúcida con agujas redondeadas"
+tokens = true
+size = [244, 244]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Frosted circular dial
+
+[[meter]]
+type = "box"
+at = [18, 16]
+size = [208, 208]
+radius = "$radius_dial"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [18, 16]
+size = [208, 208]
+radius = "$radius_dial"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [18, 16]
+size = [208, 208]
+radius = "$radius_dial"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Minute & hour ticks (centered at 122, 120)
+
+[[meter]]
+type = "shape"
+at = [12, 8]
+path = "M119.7 19.5 L120.1 15.5 M129.3 21.0 L130.2 17.1 M138.7 23.6 L140.0 19.7 M147.8 27.0 L149.5 23.4 M164.7 36.8 L167.0 33.5 M172.2 42.9 L174.9 39.9 M179.1 49.8 L182.1 47.1 M185.2 57.3 L188.5 55.0 M195.0 74.2 L198.6 72.5 M198.4 83.3 L202.3 82.0 M201.0 92.7 L204.9 91.8 M202.5 102.3 L206.5 101.9 M202.5 121.7 L206.5 122.1 M201.0 131.3 L204.9 132.2 M198.4 140.7 L202.3 142.0 M195.0 149.8 L198.6 151.5 M185.2 166.7 L188.5 169.0 M179.1 174.2 L182.1 176.9 M172.2 181.1 L174.9 184.1 M164.7 187.2 L167.0 190.5 M147.8 197.0 L149.5 200.6 M138.7 200.4 L140.0 204.3 M129.3 203.0 L130.2 206.9 M119.7 204.5 L120.1 208.5 M100.3 204.5 L99.9 208.5 M90.7 203.0 L89.8 206.9 M81.3 200.4 L80.0 204.3 M72.2 197.0 L70.5 200.6 M55.3 187.2 L53.0 190.5 M47.8 181.1 L45.1 184.1 M40.9 174.2 L37.9 176.9 M34.8 166.7 L31.5 169.0 M25.0 149.8 L21.4 151.5 M21.6 140.7 L17.7 142.0 M19.0 131.3 L15.1 132.2 M17.5 121.7 L13.5 122.1 M17.5 102.3 L13.5 101.9 M19.0 92.7 L15.1 91.8 M21.6 83.3 L17.7 82.0 M25.0 74.2 L21.4 72.5 M34.8 57.3 L31.5 55.0 M40.9 49.8 L37.9 47.1 M47.8 42.9 L45.1 39.9 M55.3 36.8 L53.0 33.5 M72.2 27.0 L70.5 23.4 M81.3 23.6 L80.0 19.7 M90.7 21.0 L89.8 17.1 M100.3 19.5 L99.9 15.5"
+color = "$dial_mark"
+width = "$stroke_hairline"
+
+[[meter]]
+type = "shape"
+at = [12, 8]
+path = "M110.0 25.0 L110.0 15.0 M153.0 37.5 L158.0 28.8 M184.5 69.0 L193.2 64.0 M195.0 112.0 L205.0 112.0 M184.5 155.0 L193.2 160.0 M153.0 186.5 L158.0 195.2 M110.0 197.0 L110.0 207.0 M67.0 186.5 L62.0 195.2 M35.5 155.0 L26.8 160.0 M25.0 112.0 L15.0 112.0 M35.5 69.0 L26.8 64.0 M67.0 37.5 L62.0 28.8"
+color = "$dial_hour"
+width = "$stroke_icon"
+
+# ---- Date pill
+
+[[meter]]
+type = "box"
+at = [92, 148]
+size = [60, 22]
+radius = "$radius_pill"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [122, 152]
+text = "{time.weekday_short:upper} {time.day}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "center"
+color = "$text_secondary"
+
+# ---- Hands (rounded Apple / Fluent style)
+
+[[meter]]
+type = "needle"
+at = [12, 10]
+size = [220, 220]
+source = "time.hour12"
+length = 50
+tail = 10
+width = "$stroke_hour"
+color = "$text"
+round = true
+
+[[meter]]
+type = "needle"
+at = [12, 10]
+size = [220, 220]
+source = "time.minute"
+length = 76
+tail = 12
+width = "$stroke_minute"
+color = "$text"
+round = true
+
+[[meter]]
+type = "needle"
+at = [12, 10]
+size = [220, 220]
+source = "time.second"
+length = 84
+tail = 18
+width = "$stroke_second"
+color = "$accent"
+round = true
+
+[[meter]]
+type = "box"
+at = [117, 115]
+size = [10, 10]
+radius = "$radius_cap"
+fill = "$accent"
+
+[[meter]]
+type = "box"
+at = [120, 118]
+size = [4, 4]
+radius = "$radius_cap_inner"
+fill = "$hand_pin"

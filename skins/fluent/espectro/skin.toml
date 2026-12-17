@@ -1,0 +1,56 @@
+[skin]
+format = 1
+name = "Espectro"
+author = "ezequias12"
+license = "MIT"
+category = "Multimedia"
+description = "Barras de audio redondeadas sobre cápsula acrílica"
+tokens = true
+size = [444, 148]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass capsule
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [420, 122]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [420, 122]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [420, 122]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Rounded audio spectrum
+
+[[meter]]
+type = "spectrum"
+at = [28, 24]
+size = [388, 92]
+bars = 36
+gap = "$spec_gap"
+radius = "$radius_bar"
+color = "$accent_grad"
+
+[[meter]]
+type = "box"
+at = [28, 118]
+size = [388, 1]
+fill = "$divider"

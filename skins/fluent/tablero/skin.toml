@@ -1,0 +1,649 @@
+[skin]
+format = 1
+name = "Tablero"
+author = "ezequias12"
+license = "MIT"
+category = "Sistema"
+description = "Resumen completo del equipo en vidrio acrílico"
+tokens = true
+size = [464, 526]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Main acrylic glass sheet
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [440, 500]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [440, 500]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [440, 500]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Header: clock, date & uptime
+
+[[meter]]
+type = "text"
+at = [28, 20]
+text = "{time.hour}:{time.minute}"
+font = "$font_display"
+font_size = "$text_2xl"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [434, 24]
+text = "{time.weekday:title} {time.day} de {time.month}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [434, 41]
+text = "Encendida hace {system.uptime}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_regular"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "box"
+at = [28, 66]
+size = [408, 1]
+fill = "$divider"
+
+# ---- CPU card
+
+[[meter]]
+type = "box"
+at = [26, 76]
+size = [412, 92]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [40, 84]
+text = "CPU"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$accent"
+
+[[meter]]
+type = "text"
+at = [82, 84]
+size = [342, 16]
+text = "{cpu.name}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+
+[[meter]]
+type = "ring"
+at = [40, 104]
+size = [56, 56]
+source = "cpu.load"
+start = -135
+sweep = 270
+width = "$stroke_ring_sm"
+color = "level:cpu.load $accent"
+back = "$track"
+round = true
+smooth = true
+
+[[meter]]
+type = "text"
+at = [68, 120]
+text = "{= cpu.load }"
+font = "$font_display"
+font_size = "$text_lg"
+weight = "$weight_semibold"
+align = "center"
+color = "level:cpu.load $text"
+
+[[meter]]
+type = "text"
+at = [68, 144]
+text = "%"
+font = "$font_ui"
+font_size = "$text_2xs"
+align = "center"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [110, 106]
+text = "Temp."
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [232, 106]
+text = "{cpu.temp}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "level:cpu.temp $text"
+
+[[meter]]
+type = "text"
+at = [110, 124]
+text = "Frec."
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [232, 124]
+text = "{cpu.clock}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [110, 142]
+text = "Consumo"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [232, 142]
+text = "{cpu.power}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "line"
+at = [248, 106]
+size = [176, 50]
+source = "cpu.load"
+color = "$accent"
+fill = "$accent_area"
+width = "$stroke_curve"
+
+# ---- GPU card
+
+[[meter]]
+type = "box"
+at = [26, 176]
+size = [412, 92]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [40, 184]
+text = "GPU"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$second"
+
+[[meter]]
+type = "text"
+at = [82, 184]
+size = [342, 16]
+text = "{dgpu.name}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+
+[[meter]]
+type = "ring"
+at = [40, 204]
+size = [56, 56]
+source = "dgpu.load"
+start = -135
+sweep = 270
+width = "$stroke_ring_sm"
+color = "level:dgpu.load $second"
+back = "$track"
+round = true
+smooth = true
+
+[[meter]]
+type = "text"
+at = [68, 220]
+text = "{= dgpu.load }"
+font = "$font_display"
+font_size = "$text_lg"
+weight = "$weight_semibold"
+align = "center"
+color = "level:dgpu.load $text"
+
+[[meter]]
+type = "text"
+at = [68, 244]
+text = "%"
+font = "$font_ui"
+font_size = "$text_2xs"
+align = "center"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [110, 206]
+text = "Temp."
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [232, 206]
+text = "{dgpu.temp}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "level:dgpu.temp $text"
+
+[[meter]]
+type = "text"
+at = [110, 224]
+text = "Frec."
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [232, 224]
+text = "{dgpu.clock}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [110, 242]
+text = "Consumo"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [232, 242]
+text = "{dgpu.power}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+[[meter]]
+type = "line"
+at = [248, 206]
+size = [176, 50]
+source = "dgpu.load"
+color = "$second"
+fill = "$second_area"
+width = "$stroke_curve"
+
+# ---- Memory row
+
+[[meter]]
+type = "box"
+at = [26, 276]
+size = [412, 54]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [40, 286]
+text = "RAM"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [224, 286]
+text = "{memory.ram}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "level:memory.ram $text"
+
+[[meter]]
+type = "bar"
+at = [40, 310]
+size = [184, 6]
+source = "memory.ram"
+radius = "$radius_pill"
+color = "level:memory.ram $good"
+back = "$track"
+smooth = true
+
+[[meter]]
+type = "text"
+at = [240, 286]
+text = "VRAM"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [424, 286]
+text = "{dgpu.memory}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+align = "right"
+color = "level:dgpu.memory $text"
+
+[[meter]]
+type = "bar"
+at = [240, 310]
+size = [184, 6]
+source = "dgpu.memory"
+radius = "$radius_pill"
+color = "level:dgpu.memory $accent"
+back = "$track"
+smooth = true
+
+# ---- Network & Disk mini-histograms
+
+[[meter]]
+type = "box"
+at = [26, 338]
+size = [412, 74]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [40, 346]
+text = "Bajada"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [40, 360]
+text = "{net.down}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "histogram"
+at = [40, 380]
+size = [86, 22]
+source = "net.down"
+bars = 18
+gap = "$hist_gap"
+radius = "$radius_xs"
+color = "$accent"
+
+[[meter]]
+type = "text"
+at = [138, 346]
+text = "Subida"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [138, 360]
+text = "{net.up}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "histogram"
+at = [138, 380]
+size = [86, 22]
+source = "net.up"
+bars = 18
+gap = "$hist_gap"
+radius = "$radius_xs"
+color = "$second"
+
+[[meter]]
+type = "text"
+at = [238, 346]
+text = "Lectura"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [238, 360]
+text = "{disk.read}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "histogram"
+at = [238, 380]
+size = [86, 22]
+source = "disk.read"
+bars = 18
+gap = "$hist_gap"
+radius = "$radius_xs"
+color = "$good"
+
+[[meter]]
+type = "text"
+at = [338, 346]
+text = "Escritura"
+font = "$font_ui"
+font_size = "$text_2xs"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [338, 360]
+text = "{disk.write}"
+font = "$font_ui"
+font_size = "$text_xs"
+weight = "$weight_semibold"
+color = "$text"
+
+[[meter]]
+type = "histogram"
+at = [338, 380]
+size = [86, 22]
+source = "disk.write"
+bars = 18
+gap = "$hist_gap"
+radius = "$radius_xs"
+color = "$second"
+
+# ---- Top processes
+
+[[meter]]
+type = "box"
+at = [26, 420]
+size = [412, 76]
+radius = "$radius_md"
+fill = "$surface_subtle"
+
+[[meter]]
+type = "text"
+at = [40, 428]
+text = "Más CPU"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [40, 444]
+size = [120, 15]
+text = "{system.top_cpu:left1}"
+font = "$font_mono"
+font_size = "$text_2xs"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [220, 444]
+text = "{system.top_cpu:right1}"
+font = "$font_mono"
+font_size = "$text_2xs"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [40, 460]
+size = [120, 15]
+text = "{system.top_cpu:left2}"
+font = "$font_mono"
+font_size = "$text_2xs"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [220, 460]
+text = "{system.top_cpu:right2}"
+font = "$font_mono"
+font_size = "$text_2xs"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [40, 476]
+size = [120, 15]
+text = "{system.top_cpu:left3}"
+font = "$font_mono"
+font_size = "$text_2xs"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [220, 476]
+text = "{system.top_cpu:right3}"
+font = "$font_mono"
+font_size = "$text_2xs"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "box"
+at = [231, 430]
+size = [1, 56]
+fill = "$divider"
+
+[[meter]]
+type = "text"
+at = [244, 428]
+text = "Más RAM"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [244, 444]
+size = [116, 15]
+text = "{system.top_ram:left1}"
+font = "$font_mono"
+font_size = "$text_2xs"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [424, 444]
+text = "{system.top_ram:right1}"
+font = "$font_mono"
+font_size = "$text_2xs"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [244, 460]
+size = [116, 15]
+text = "{system.top_ram:left2}"
+font = "$font_mono"
+font_size = "$text_2xs"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [424, 460]
+text = "{system.top_ram:right2}"
+font = "$font_mono"
+font_size = "$text_2xs"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [244, 476]
+size = [116, 15]
+text = "{system.top_ram:left3}"
+font = "$font_mono"
+font_size = "$text_2xs"
+color = "$text"
+
+[[meter]]
+type = "text"
+at = [424, 476]
+text = "{system.top_ram:right3}"
+font = "$font_mono"
+font_size = "$text_2xs"
+align = "right"
+color = "$text_secondary"

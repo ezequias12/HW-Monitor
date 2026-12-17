@@ -1,0 +1,189 @@
+# Adapted from Fluent (Media/MediaCover.ini) by Khinenw (HelloWorld017)
+# and SysDash (Media/Media (small).ini) by Marco Vockner (marcopixel)
+# Sources: https://github.com/HelloWorld017/Fluent · https://github.com/marcopixel/SysDash
+# License: MIT License
+
+[skin]
+format = 1
+name = "Reproductor"
+author = "HelloWorld017 & marcopixel (adaptado por ezequias12)"
+license = "MIT"
+source = "https://github.com/HelloWorld017/Fluent"
+category = "Multimedia"
+description = "Música en reproducción con tapa redondeada y controles"
+tokens = true
+size = [384, 152]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Acrylic glass card
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [360, 126]
+radius = "$radius_card"
+fill = "$surface"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [360, 126]
+radius = "$radius_card"
+fill = "$surface_sheen"
+
+[[meter]]
+type = "box"
+at = [12, 10]
+size = [360, 126]
+radius = "$radius_card"
+border = "$border"
+border_width = "$stroke_hairline"
+
+# ---- Rounded album art (with fallback music glyph)
+
+[[meter]]
+type = "box"
+at = [26, 25]
+size = [96, 96]
+radius = "$radius_md"
+fill = "$surface_elevated"
+border = "$border_subtle"
+border_width = "$stroke_hairline"
+
+[[meter]]
+type = "shape"
+at = [58, 56]
+path = "M8 28 V5 L28 1 V24 M8 28 A4.5 4.5 0 1 1 8 26 M28 24 A4.5 4.5 0 1 1 28 22"
+color = "$text_tertiary"
+width = "$stroke_icon"
+
+[[meter]]
+type = "cover"
+at = [26, 25]
+size = [96, 96]
+clip = [26, 25, 96, 96]
+clip_radius = "$radius_md"
+
+# ---- Track info
+
+[[meter]]
+type = "text"
+at = [138, 22]
+size = [218, 22]
+text = "{music.title}"
+font = "$font_ui"
+font_size = "$text_lg"
+weight = "$weight_semibold"
+color = "$text"
+show = "music.active"
+
+[[meter]]
+type = "text"
+at = [138, 44]
+size = [218, 18]
+text = "{music.artist}"
+font = "$font_ui"
+font_size = "$text_sm"
+weight = "$weight_regular"
+color = "$text_secondary"
+show = "music.active"
+
+[[meter]]
+type = "text"
+at = [138, 32]
+size = [218, 20]
+text = "Nada reproduciéndose"
+font = "$font_ui"
+font_size = "$text_md"
+weight = "$weight_medium"
+color = "$text_secondary"
+show = "!music.active"
+
+# ---- Progress pill & timestamps
+
+[[meter]]
+type = "bar"
+at = [138, 68]
+size = [218, 4]
+source = "music.progress"
+radius = "$radius_pill"
+color = "$accent_grad"
+back = "$track"
+
+[[meter]]
+type = "text"
+at = [138, 76]
+text = "{music.position}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+color = "$text_tertiary"
+show = "music.length > 0"
+
+[[meter]]
+type = "text"
+at = [356, 76]
+text = "{music.length}"
+font = "$font_ui"
+font_size = "$text_2xs"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+show = "music.length > 0"
+
+# ---- Media controls (Fluent circular buttons)
+
+[[meter]]
+type = "box"
+at = [184, 92]
+size = [32, 32]
+radius = "$radius_btn"
+fill = "$control_fill"
+click = "previous"
+
+[[meter]]
+type = "shape"
+at = [194, 102]
+path = "M0 0 H2 V12 H0 Z M12 0 V12 L3.5 6 Z"
+fill = "$text"
+
+[[meter]]
+type = "box"
+at = [230, 90]
+size = [36, 36]
+radius = "$radius_pill"
+fill = "$control_primary"
+click = "play"
+
+[[meter]]
+type = "shape"
+at = [243, 101]
+path = "M1 0 L13 7 L1 14 Z"
+fill = "$control_on_primary"
+show = "!music.playing"
+
+[[meter]]
+type = "shape"
+at = [242, 101]
+path = "M1.5 0 H4.8 V14 H1.5 Z M7.5 0 H10.8 V14 H7.5 Z"
+fill = "$control_on_primary"
+show = "music.playing"
+
+[[meter]]
+type = "box"
+at = [280, 92]
+size = [32, 32]
+radius = "$radius_btn"
+fill = "$control_fill"
+click = "next"
+
+[[meter]]
+type = "shape"
+at = [290, 102]
+path = "M10 0 H12 V12 H10 Z M0 0 L8.5 6 L0 12 Z"
+fill = "$text"
