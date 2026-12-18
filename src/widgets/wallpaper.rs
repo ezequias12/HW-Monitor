@@ -131,10 +131,7 @@ fn ask(walls: &mut [Wall], pictures: bool) -> Result<()> {
                 right: rect.right,
                 bottom: rect.bottom,
             };
-            let file = Some(PathBuf::from(path))
-                .filter(|p| p.is_file())
-                .or_else(transcoded);
-            let Some(file) = file else { continue };
+            let Some(file) = picture(&path) else { continue };
             let stamp = fs::metadata(&file).and_then(|m| m.modified()).ok();
             if let Some(wall) = walls.iter_mut().max_by_key(|w| overlap(&w.monitor, &rect))
                 && overlap(&wall.monitor, &rect) > 0
@@ -159,12 +156,20 @@ unsafe fn owned(text: PWSTR) -> String {
     }
 }
 
-/// The copy that Windows keeps of the picture in use. Useful when the
-/// original is gone or comes from somewhere without a file.
-fn transcoded() -> Option<PathBuf> {
+/// The file to read for the picture that Windows names. No name means only
+/// the colour; a name without a file, the copy that Windows keeps of the
+/// picture in use, as when the original was deleted.
+fn picture(name: &str) -> Option<PathBuf> {
+    if name.is_empty() {
+        return None;
+    }
+    let file = PathBuf::from(name);
+    if file.is_file() {
+        return Some(file);
+    }
     let data = std::env::var_os("APPDATA")?;
-    let file = PathBuf::from(data).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
-    file.is_file().then_some(file)
+    let copy = PathBuf::from(data).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
+    copy.is_file().then_some(copy)
 }
 
 /// Whether the transparency effects of Windows are on.
@@ -549,5 +554,14 @@ mod tests {
                 assert!((sum - 1.).abs() < 1e-5, "{amount}: {sum}");
             }
         }
+    }
+
+    #[test]
+    fn a_background_without_a_name_is_only_its_colour() {
+        assert_eq!(picture(""), None);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("fondo.jpg");
+        fs::write(&file, b"x").unwrap();
+        assert_eq!(picture(file.to_str().unwrap()), Some(file));
     }
 }
