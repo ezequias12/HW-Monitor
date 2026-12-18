@@ -8,12 +8,12 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 ## Al iniciar una sesión
 
 1. Comprobar el nivel con `echo $CLAUDE_EFFORT` en Bash. Si no dice `high`, pedirle al usuario que escriba `/effort high` y esperar: `.claude/settings.json` ya lo fija, pero un valor elegido al abrir la sesión lo pisa.
-2. Buscar en Engram, proyecto `hw-monitor`.
+2. Buscar en Engram, proyecto `hw-monitor`: `mem_current_project` tiene que dar `hw-monitor` (si no, parar y avisar; la carpeta se llama `components-usage2`), después `mem_context` y `mem_search` acotado. Leer con `mem_get_observation` toda observación que vayas a usar como verdad: la preview de búsqueda viene truncada y no sirve como identidad.
 3. Mirar el [estado](#estado) y tomar la primera tarea sin marcar.
 4. Leer en el roadmap la sección 3, la 4 y la de la fase actual. No leer el resto del código "por las dudas".
 5. Correr `bash scripts/check.sh`. Si no termina en `CHECK OK`, arreglar eso primero.
 
-**Una fase por sesión.** Al cerrarla, actualizar este archivo y Engram, y proponer seguir en una sesión nueva: un contexto corto gasta menos cuota.
+**Una fase por sesión.** Al cerrarla, actualizar este archivo y Engram, y proponer seguir en una sesión nueva: un contexto corto gasta menos cuota. El cierre en Engram es con `mem_session_summary` (Goal, Instructions, Discoveries, Accomplished, Next Steps, Relevant Files), no solo con observaciones sueltas. Ver [Engram (obligatorio)](#engram-obligatorio-siempre).
 
 ## Proyecto
 
@@ -26,6 +26,36 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 - No mover el mouse del usuario ni usar Win+D sin avisar: está usando la PC.
 - La identidad de git de este repo es local (`ezequias12`). No cambiarla.
 
+## Engram (obligatorio, siempre)
+
+Engram es la memoria entre sesiones. Git guarda el código; Engram guarda el porqué, las decisiones y lo pendiente. Si algo no está en Engram, para la próxima sesión no pasó.
+
+### Cuándo guardar (sin esperar al cierre de fase)
+
+Guardar apenas esté verificado, antes de dar la tarea por terminada:
+
+- Decisiones y su porqué, contratos entre módulos, cambios de arquitectura o de formato (`skin.toml`, `config.json`).
+- Bugs: causa raíz, arreglo y cómo se verificó.
+- Descubrimientos y gotchas (toolchain, Win32, Direct2D, CI, ARM64) que costaría reconstruir.
+- Trabajo terminado, con evidencia: tarea F\* cerrada, commit local, merge, push, etiqueta, release, medición (7.1, 7.2, RAM/CPU), resultado de una prueba con el usuario (1.7).
+- Fallos de subagente y la regla que queda; el dato de `/usage` al cerrar cada fase.
+- Pendientes que necesitan al usuario, hardware real o una decisión: quedan como próximo paso explícito, nunca enterrados en el chat.
+
+### Cómo
+
+1. Proyecto siempre explícito: `hw-monitor` (`.engram/config.json`). Nunca escribir en `components-usage2`, proyecto viejo con 2 observaciones sueltas; si una búsqueda acotada da vacío, repetir con `all_projects` antes de concluir que algo no está.
+2. Antes de guardar, buscar el tema acotado (`mem_search`). Mismo tema ⇒ actualizar la observación existente (`mem_update` o `mem_save` con el mismo `topic_key`), preservando lo que sigue válido y dejando lo reemplazado como historial. Tema nuevo ⇒ `topic_key` deliberado y distinto. Temas vivos: `architecture/desktop-widgets` (roadmap y render de widgets), `architecture/widget-packs` (packs, tokens, temas), `config/engram-rules` (esta política).
+3. Formato: **What** / **Why** / **Where** / **Learned**, con rutas relativas al repo, hashes de commit y resultados de validación (`CHECK OK`, `cargo audit`) cuando apliquen. Agrupar conclusiones relacionadas en una observación; no spamear evento por evento.
+4. Verificar cada guardado: ID devuelto en estado activo y relectura (`mem_get_observation` o búsqueda). Si vuelve `judgment_required`, resolver cada candidato: preguntarle al usuario solo si la confianza es baja o si un `supersedes`/`conflicts_with` toca arquitectura, política o decisión; en el resto, juzgar en silencio. Nunca afirmar "guardado" sin ID.
+5. Nunca inventar un `session_id`: usar la atribución que ata el runtime del harness. Si Engram falla o hay ambigüedad de sesión, decirlo en la respuesta, no reintentar a ciegas (duplica) y dejar el pendiente anotado para la próxima sesión.
+
+### Prohibido
+
+- Terminar una tarea, un commit o un merge sin su guardado en Engram.
+- Confiar en la captura pasiva: solo cubre salidas de subagentes delegados en algunos harnesses. El orquestador guarda explícitamente, incluido lo que vuelve de un subagente, después de validarlo.
+- Guardar secretos, datos personales (la ciudad real del usuario, por ejemplo), rutas absolutas de la máquina, dumps completos de logs o progreso rutinario línea por línea.
+- Presentar especulación como hecho, inventar APIs o IDs, o cerrar una sesión sin `mem_session_summary` cuando hay cierre, handoff o fin de fase.
+
 ## Versiones
 
 - `main` es lo publicado. Cada cambio va en una rama nueva que sale de `main`.
@@ -36,50 +66,36 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 
 ## Orquestación
 
-Por pedido del usuario (15/12/2026), en este repositorio estas reglas **reemplazan** a la orquestación con Orca del `CLAUDE.md` global. No se usan Codex, Antigravity, OpenCode ni workers de Orca.
+En este repositorio se combina el rigor de validación de HW Monitor con la orquestación global de Orca (**sin Codex**, fuera de uso por cuota agotada):
 
-El usuario **pide expresamente** delegar con la herramienta Agent y los tres subagentes de `.claude/agents/`, según las tablas de abajo. No hace falta volver a preguntarle.
+- **En Claude Code:** se puede delegar usando `Agent` con los tres subagentes de `.claude/agents/` (`opus-medium`, `opus-low`, `haiku-xhigh`) o mediante workers de Orca.
+- **En otros orquestadores (Antigravity, OpenCode, etc.):** se delega mediante workers supervisados de **Orca** (`claude`, `antigravity`, `opencode`), aplicando para OpenCode el workaround global (`--model "opencode/muse-ember-1.1-free#max"`, sin `--effort`, en worktree existente).
+- **Prioridad absoluta al vuelo:** estar siempre atento a si el usuario da una regla, modelo o restricción de orquestación al momento de dar la instrucción. Esa indicación reemplaza de inmediato la decisión original para esa ejecución (sin modificar las reglas permanentes salvo pedido expreso).
 
-### Roles
+### Roles y criterios de referencia
 
-| Rol | Modelo | Índice AA | Tokens de salida por tarea | Minutos por tarea |
+| Rol / Proveedor | Modelo | Razonamiento | AA Index | Referencia / uso |
 |---|---|---|---|---|
-| **Orquestador** | Opus 5.5 high | 52 | 60 mil | 8,9 |
-| `opus-medium` | Opus 5.5 medium | 48 | 44 mil | 6,8 |
-| `opus-low` | Opus 5.5 low | 35 | 19 mil | 2,9 |
-| `haiku-xhigh` | Haiku 5.5 xhigh | 35 | 136 mil | 9,4 |
+| **Orquestador** | Según sesión (`Opus 5.5` / `Gemini 4 Hydrogen` / etc.) | High / Medium | — | Coordina, diseña contratos, valida |
+| `.claude/agents/opus-medium` · Orca `claude` | Opus 5.5 medium | Medium | 48 | Mayor capacidad para lógica/módulos grandes |
+| `.claude/agents/opus-low` / `haiku-xhigh` | Opus 5.5 low / Haiku 5.5 xhigh | Low / xhigh | 35 | Subagentes nativos de Claude Code |
+| Orca `antigravity` | Gemini 4 Hydrogen | Medium | 41 | Alternativa de capacidad media vía Orca |
+| Orca `opencode` | Muse Ember 1.1 Free (`#max`) | Max | 41 | Opción gratuita preferente cuando alcanza |
 
-Fuente: Artificial Analysis Intelligence Index v5.0.2, consultado el 15/12/2026 ([Opus](https://artificialanalysis.ai/models/releases/claude-opus-5-5), [Haiku](https://artificialanalysis.ai/models/releases/claude-haiku-5-5)). Mide tareas generales, no este repo. Los valores del `CLAUDE.md` global para estos modelos pueden diferir: acá valen estos.
-
-Qué significa para delegar:
-
-- **Haiku xhigh y Opus low empatan en inteligencia.** Haiku no es un paso más arriba ni más abajo: es otra forma de pagar lo mismo.
-- **Haiku cuesta 40 veces menos por token** (USD 0,10 / 0,50 contra 4 / 20 por millón), pero escribe 7 veces más y tarda el triple. Además, **con más de 100 mil tokens de contexto su precio se multiplica por 5** y la ventaja casi desaparece. Conviene solo con encargos de pocas lecturas.
-- **Opus medium ahorra poco frente a hacerlo directo:** 27 % menos salida que high, y arranca sin contexto. Conviene para módulos grandes y separables, sobre todo porque mantiene corto el contexto del orquestador.
-- **Entre Opus low y medium hay un salto real** (35 a 48). Ante la duda entre los dos, medium: rehacer cuesta más.
-- No hay datos publicados de cuánto descuenta cada modelo de la ventana de 5 horas. El precio de API es solo una aproximación.
+Fuentes: Artificial Analysis Intelligence Index v5.0.2 (`Opus` / `Haiku`, 15/12/2026) y referencia global (12/12/2026). Para Haiku xhigh recordar que, aunque cuesta menos por token que Opus, con >100k tokens de contexto su precio se multiplica por 5 y tarda más; conviene solo con pocas lecturas.
 
 ### Reglas fijas
 
-1. **Máximo 1 subagente a la vez**, de cualquier tipo, incluidos Explore y Plan. Está forzado en `.claude/settings.json`; no subirlo.
-2. Lanzarlo con `run_in_background: false` y esperar. No trabajar en paralelo.
-3. Usar solo `haiku-xhigh`, `opus-low` y `opus-medium`. Nunca `fork`, que corre en high, ni cambiar `model` o `effort` al invocarlos.
+1. **Máximo 1 subagente o worker a la vez en cualquier caso** (de cualquier tipo o proveedor, incluidos Explore y Plan). Nunca trabajar en paralelo; esperar siempre a que termine antes de lanzar otro. En Claude Code está forzado en `.claude/settings.json`; no subirlo.
+2. **Decisión en el momento (sin asignación rígida):** no encasillar tareas a un modelo fijo. El orquestador decide siempre en el momento si resuelve directo o delega y qué proveedor/modelo conviene según el contexto real, complejidad, costo y cuota disponible — salvo que el usuario indique otra cosa en la instrucción.
+3. **Uso de modelos por entorno:** en `.claude/agents/` usar solo `haiku-xhigh`, `opus-low` y `opus-medium` (nunca `fork` ni pisar `model`/`effort`). En Orca con `opencode`, pasar `--model "opencode/muse-ember-1.1-free#max"` **sin `--effort`** y sobre un worktree existente.
 4. **No delegar lo que se hace más rápido que explicarlo**: menos de unas 60 líneas en un archivo que el orquestador ya leyó.
 5. Nunca se delega: arquitectura, contratos entre módulos, `unsafe` o Win32 nuevo, depuración sin causa conocida, diseño visual de las skins y la validación.
 6. El orquestador escribe primero el contrato (tipos, firmas y casos de prueba) y después delega.
 
-### A quién
-
-| Encargo | Quién |
-|---|---|
-| Función pura con firma y casos dados; repetir un patrón; documentación | `haiku-xhigh` |
-| Cambio chico en código existente, con un patrón cercano para copiar | `opus-low` |
-| Módulo completo con contrato: parser, evaluador, pantalla, dibujo sobre base existente | `opus-medium` |
-| Todo lo de la regla 5, y lo que no entre claro en otra fila | Orquestador |
-
 ### Cómo se escribe un encargo
 
-El subagente no ve este archivo ni la conversación. Cada encargo lleva:
+El subagente/worker no ve este archivo ni la conversación. Cada encargo lleva:
 
 1. **Objetivo** en una o dos frases.
 2. **Archivos** que puede tocar y los que tiene que leer, con rangos de líneas.
@@ -90,28 +106,29 @@ El subagente no ve este archivo ni la conversación. Cada encargo lleva:
 
 ### Validación
 
-Antes de delegar, el árbol de git tiene que estar limpio. Al volver, el orquestador, sin confiar en el informe:
+Antes de delegar, el árbol de git tiene que estar limpio (o con cambios aislados en un worktree aparte). Al volver, el orquestador, sin confiar en el informe:
 
 1. `git status --short`: solo cambiaron los archivos permitidos.
 2. Lee el diff completo. Busca pruebas aflojadas, `unwrap` nuevos, APIs inventadas y cosas que nadie pidió.
 3. Corre `bash scripts/check.sh` él mismo.
 4. Si hay algo visible, lo mira: `--skin-shot` o una captura.
 5. Recién ahí marca la tarea y hace un commit local en la rama de la fase. Push y merge, solo con el visto bueno del usuario.
+6. Guarda el resultado en Engram con el hash del commit y verifica el ID devuelto (ver [Engram (obligatorio)](#engram-obligatorio-siempre)) antes de pedir el push.
 
 ### Si lo hace mal
 
 **Cuenta como fallo:** no pasa `check.sh`, rompe el contrato, toca archivos de más, afloja una prueba, inventa una API, informa algo falso o hay que reescribir más de un tercio.
 
-1. **Primer fallo:** una sola corrección al mismo subagente con SendMessage, con el error concreto. Conserva su contexto y sale más barato que empezar de nuevo.
-2. **Segundo fallo:** se descarta su parte y no se le insiste. De `haiku-xhigh` u `opus-low` pasa a `opus-medium`, nunca de uno al otro porque tienen el mismo nivel. De `opus-medium` pasa al orquestador.
-3. **Se anota en el registro** y ese tipo de encargo **no se vuelve a delegar a ese modelo**. El registro manda sobre la tabla "A quién" y sobre el plan de fases.
+1. **Primer fallo:** una sola corrección al mismo subagente/worker (`SendMessage` o `orca orchestration send`), con el error concreto. Conserva su contexto y sale más barato que empezar de nuevo.
+2. **Segundo fallo:** se descarta su parte y no se le insiste. Se reasigna a un modelo/proveedor de mayor capacidad (p. ej. a `opus-medium` / `claude` o lo toma el orquestador).
+3. **Se anota en el registro** y ese fallo queda documentado para futuras decisiones.
 4. Si el fallo vino de un encargo mal escrito, se anota así y no cuenta contra el modelo.
 
 ### Cuota
 
 - El orquestador no ve la cuota. Al cerrar cada fase, pedirle al usuario el dato de `/usage` y anotarlo en el registro.
-- Si el usuario avisa que queda poca, o aparece un error de límite: dejar el árbol en un estado que compile, hacer commit local, actualizar el estado y parar.
-- Si un subagente se corta por `maxTurns`, revisar lo que dejó antes de reanudarlo. Si iba mal, cuenta como fallo.
+- Si el usuario avisa que queda poca, o aparece un error de límite: dejar el árbol en un estado que compile, hacer commit local, actualizar el estado y parar (o reasignar a otro proveedor disponible si es un worker de Orca).
+- Si un subagente se corta por `maxTurns` o un worker se detiene sin `worker_done`, revisar lo que dejó antes de reanudarlo. Si iba mal, cuenta como fallo.
 
 ### Registro de delegación
 

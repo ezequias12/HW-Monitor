@@ -1,0 +1,225 @@
+# HW Monitor
+
+Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escritorio** al estilo Rainmeter.
+
+- `docs/ROADMAP-widgets.md`: qué se construye. Arquitectura, formato de skin, criterios de aceptación y riesgos.
+- Este archivo: quién hace cada cosa, en qué orden y cómo se valida.
+
+## Al iniciar una sesión
+
+1. Comprobar el nivel con `echo $CLAUDE_EFFORT` en Bash. Si no dice `high`, pedirle al usuario que escriba `/effort high` y esperar: `.claude/settings.json` ya lo fija, pero un valor elegido al abrir la sesión lo pisa.
+2. Buscar en Engram, proyecto `hw-monitor`: `mem_current_project` tiene que dar `hw-monitor` (si no, parar y avisar; la carpeta se llama `components-usage2`), después `mem_context` y `mem_search` acotado. Leer con `mem_get_observation` toda observación que vayas a usar como verdad: la preview de búsqueda viene truncada y no sirve como identidad.
+3. Mirar el [estado](#estado) y tomar la primera tarea sin marcar.
+4. Leer en el roadmap la sección 3, la 4 y la de la fase actual. No leer el resto del código "por las dudas".
+5. Correr `bash scripts/check.sh`. Si no termina en `CHECK OK`, arreglar eso primero.
+
+**Una fase por sesión.** Al cerrarla, actualizar este archivo y Engram, y proponer seguir en una sesión nueva: un contexto corto gasta menos cuota. El cierre en Engram es con `mem_session_summary` (Goal, Instructions, Discoveries, Accomplished, Next Steps, Relevant Files), no solo con observaciones sueltas. Ver [Engram (obligatorio)](#engram-obligatorio-siempre).
+
+## Proyecto
+
+- `cargo` no está en el PATH. Todo pasa por `bash scripts/check.sh`, que valida completo, o `bash scripts/check.sh cargo <...>`.
+- Release local: `powershell -ExecutionPolicy Bypass -File build.ps1`. Si la app está abierta, la cierra con `--quit` y la reabre: avisarle antes al usuario.
+- Comentarios y nombres en inglés. Textos de la interfaz en español rioplatense.
+- Pruebas en el mismo archivo. Cada `unsafe` con su `// SAFETY:`.
+- El procedimiento de ventana de los widgets **solo encola** acciones. Windows lo llama mientras `APP` está prestado y tocarlo ahí provoca un pánico.
+- No copiar ni traducir código de Rainmeter (GPL-2.0). Las skins ajenas van en `skins/local/`, fuera de git: el repo es público.
+- No mover el mouse del usuario ni usar Win+D sin avisar: está usando la PC.
+- La identidad de git de este repo es local (`ezequias12`). No cambiarla.
+
+## Engram (obligatorio, siempre)
+
+Engram es la memoria entre sesiones. Git guarda el código; Engram guarda el porqué, las decisiones y lo pendiente. Si algo no está en Engram, para la próxima sesión no pasó.
+
+### Cuándo guardar (sin esperar al cierre de fase)
+
+Guardar apenas esté verificado, antes de dar la tarea por terminada:
+
+- Decisiones y su porqué, contratos entre módulos, cambios de arquitectura o de formato (`skin.toml`, `config.json`).
+- Bugs: causa raíz, arreglo y cómo se verificó.
+- Descubrimientos y gotchas (toolchain, Win32, Direct2D, CI, ARM64) que costaría reconstruir.
+- Trabajo terminado, con evidencia: tarea F\* cerrada, commit local, merge, push, etiqueta, release, medición (7.1, 7.2, RAM/CPU), resultado de una prueba con el usuario (1.7).
+- Fallos de subagente y la regla que queda; el dato de `/usage` al cerrar cada fase.
+- Pendientes que necesitan al usuario, hardware real o una decisión: quedan como próximo paso explícito, nunca enterrados en el chat.
+
+### Cómo
+
+1. Proyecto siempre explícito: `hw-monitor` (`.engram/config.json`). Nunca escribir en `components-usage2`, proyecto viejo con 2 observaciones sueltas; si una búsqueda acotada da vacío, repetir con `all_projects` antes de concluir que algo no está.
+2. Antes de guardar, buscar el tema acotado (`mem_search`). Mismo tema ⇒ actualizar la observación existente (`mem_update` o `mem_save` con el mismo `topic_key`), preservando lo que sigue válido y dejando lo reemplazado como historial. Tema nuevo ⇒ `topic_key` deliberado y distinto. Temas vivos: `architecture/desktop-widgets` (roadmap y render de widgets), `architecture/widget-packs` (packs, tokens, temas), `config/engram-rules` (esta política).
+3. Formato: **What** / **Why** / **Where** / **Learned**, con rutas relativas al repo, hashes de commit y resultados de validación (`CHECK OK`, `cargo audit`) cuando apliquen. Agrupar conclusiones relacionadas en una observación; no spamear evento por evento.
+4. Verificar cada guardado: ID devuelto en estado activo y relectura (`mem_get_observation` o búsqueda). Si vuelve `judgment_required`, resolver cada candidato: preguntarle al usuario solo si la confianza es baja o si un `supersedes`/`conflicts_with` toca arquitectura, política o decisión; en el resto, juzgar en silencio. Nunca afirmar "guardado" sin ID.
+5. Nunca inventar un `session_id`: usar la atribución que ata el runtime del harness. Si Engram falla o hay ambigüedad de sesión, decirlo en la respuesta, no reintentar a ciegas (duplica) y dejar el pendiente anotado para la próxima sesión.
+
+### Prohibido
+
+- Terminar una tarea, un commit o un merge sin su guardado en Engram.
+- Confiar en la captura pasiva: solo cubre salidas de subagentes delegados en algunos harnesses. El orquestador guarda explícitamente, incluido lo que vuelve de un subagente, después de validarlo.
+- Guardar secretos, datos personales (la ciudad real del usuario, por ejemplo), rutas absolutas de la máquina, dumps completos de logs o progreso rutinario línea por línea.
+- Presentar especulación como hecho, inventar APIs o IDs, o cerrar una sesión sin `mem_session_summary` cuando hay cierre, handoff o fin de fase.
+
+## Versiones
+
+- `main` es lo publicado. Cada cambio va en una rama nueva que sale de `main`.
+- SemVer en `Cargo.toml` y `helper/Cargo.toml`, siempre iguales. Romper el formato de skin o `config.json` sube el primer número.
+- Anotar cada cambio visible en `CHANGELOG.md`, en "Sin publicar".
+- Al publicar, con el visto bueno del usuario: `check.sh`, `cargo audit` (instalado en `target/audit/bin`), commit en `main` y etiqueta `vX.Y.Z`. `.github/workflows/build.yml` compila x64 y ARM64, prueba el instalador en las dos y crea la release con el texto de `CHANGELOG.md`.
+- El instalador tiene que llamarse `HW-Monitor-Setup.exe`: la app instalada lo busca con ese nombre para actualizarse (`src/update.rs`). No cambiar el `AppId` de `packaging/installer.iss`.
+
+## Orquestación
+
+En este repositorio se combina el rigor de validación de HW Monitor con la orquestación global de Orca (**sin Codex**, fuera de uso por cuota agotada):
+
+- **En Claude Code:** se puede delegar usando `Agent` con los tres subagentes de `.claude/agents/` (`opus-medium`, `opus-low`, `haiku-xhigh`) o mediante workers de Orca.
+- **En otros orquestadores (Antigravity, OpenCode, etc.):** se delega mediante workers supervisados de **Orca** (`claude`, `antigravity`, `opencode`), aplicando para OpenCode el workaround global (`--model "opencode/muse-ember-1.1-free#max"`, sin `--effort`, en worktree existente).
+- **Prioridad absoluta al vuelo:** estar siempre atento a si el usuario da una regla, modelo o restricción de orquestación al momento de dar la instrucción. Esa indicación reemplaza de inmediato la decisión original para esa ejecución (sin modificar las reglas permanentes salvo pedido expreso).
+
+### Roles y criterios de referencia
+
+| Rol / Proveedor | Modelo | Razonamiento | AA Index | Referencia / uso |
+|---|---|---|---|---|
+| **Orquestador** | Según sesión (`Opus 5.5` / `Gemini 4 Hydrogen` / etc.) | High / Medium | — | Coordina, diseña contratos, valida |
+| `.claude/agents/opus-medium` · Orca `claude` | Opus 5.5 medium | Medium | 48 | Mayor capacidad para lógica/módulos grandes |
+| `.claude/agents/opus-low` / `haiku-xhigh` | Opus 5.5 low / Haiku 5.5 xhigh | Low / xhigh | 35 | Subagentes nativos de Claude Code |
+| Orca `antigravity` | Gemini 4 Hydrogen | Medium | 41 | Alternativa de capacidad media vía Orca |
+| Orca `opencode` | Muse Ember 1.1 Free (`#max`) | Max | 41 | Opción gratuita preferente cuando alcanza |
+
+Fuentes: Artificial Analysis Intelligence Index v5.0.2 (`Opus` / `Haiku`, 15/12/2026) y referencia global (12/12/2026). Para Haiku xhigh recordar que, aunque cuesta menos por token que Opus, con >100k tokens de contexto su precio se multiplica por 5 y tarda más; conviene solo con pocas lecturas.
+
+### Reglas fijas
+
+1. **Máximo 1 subagente o worker a la vez en cualquier caso** (de cualquier tipo o proveedor, incluidos Explore y Plan). Nunca trabajar en paralelo; esperar siempre a que termine antes de lanzar otro. En Claude Code está forzado en `.claude/settings.json`; no subirlo.
+2. **Decisión en el momento (sin asignación rígida):** no encasillar tareas a un modelo fijo. El orquestador decide siempre en el momento si resuelve directo o delega y qué proveedor/modelo conviene según el contexto real, complejidad, costo y cuota disponible — salvo que el usuario indique otra cosa en la instrucción.
+3. **Uso de modelos por entorno:** en `.claude/agents/` usar solo `haiku-xhigh`, `opus-low` y `opus-medium` (nunca `fork` ni pisar `model`/`effort`). En Orca con `opencode`, pasar `--model "opencode/muse-ember-1.1-free#max"` **sin `--effort`** y sobre un worktree existente.
+4. **No delegar lo que se hace más rápido que explicarlo**: menos de unas 60 líneas en un archivo que el orquestador ya leyó.
+5. Nunca se delega: arquitectura, contratos entre módulos, `unsafe` o Win32 nuevo, depuración sin causa conocida, diseño visual de las skins y la validación.
+6. El orquestador escribe primero el contrato (tipos, firmas y casos de prueba) y después delega.
+
+### Cómo se escribe un encargo
+
+El subagente/worker no ve este archivo ni la conversación. Cada encargo lleva:
+
+1. **Objetivo** en una o dos frases.
+2. **Archivos** que puede tocar y los que tiene que leer, con rangos de líneas.
+3. **Contrato:** firmas exactas y casos de prueba con valores.
+4. **Patrón** a imitar, con `archivo:línea`.
+5. **Qué queda afuera.**
+6. **Terminado cuando** `bash scripts/check.sh` da `CHECK OK` y se cumple lo que se enumere.
+
+### Validación
+
+Antes de delegar, el árbol de git tiene que estar limpio (o con cambios aislados en un worktree aparte). Al volver, el orquestador, sin confiar en el informe:
+
+1. `git status --short`: solo cambiaron los archivos permitidos.
+2. Lee el diff completo. Busca pruebas aflojadas, `unwrap` nuevos, APIs inventadas y cosas que nadie pidió.
+3. Corre `bash scripts/check.sh` él mismo.
+4. Si hay algo visible, lo mira: `--skin-shot` o una captura.
+5. Recién ahí marca la tarea y hace un commit local en la rama de la fase. Push y merge, solo con el visto bueno del usuario.
+6. Guarda el resultado en Engram con el hash del commit y verifica el ID devuelto (ver [Engram (obligatorio)](#engram-obligatorio-siempre)) antes de pedir el push.
+
+### Si lo hace mal
+
+**Cuenta como fallo:** no pasa `check.sh`, rompe el contrato, toca archivos de más, afloja una prueba, inventa una API, informa algo falso o hay que reescribir más de un tercio.
+
+1. **Primer fallo:** una sola corrección al mismo subagente/worker (`SendMessage` o `orca orchestration send`), con el error concreto. Conserva su contexto y sale más barato que empezar de nuevo.
+2. **Segundo fallo:** se descarta su parte y no se le insiste. Se reasigna a un modelo/proveedor de mayor capacidad (p. ej. a `opus-medium` / `claude` o lo toma el orquestador).
+3. **Se anota en el registro** y ese fallo queda documentado para futuras decisiones.
+4. Si el fallo vino de un encargo mal escrito, se anota así y no cuenta contra el modelo.
+
+### Cuota
+
+- El orquestador no ve la cuota. Al cerrar cada fase, pedirle al usuario el dato de `/usage` y anotarlo en el registro.
+- Si el usuario avisa que queda poca, o aparece un error de límite: dejar el árbol en un estado que compile, hacer commit local, actualizar el estado y parar (o reasignar a otro proveedor disponible si es un worker de Orca).
+- Si un subagente se corta por `maxTurns` o un worker se detiene sin `worker_done`, revisar lo que dejó antes de reanudarlo. Si iba mal, cuenta como fallo.
+
+### Registro de delegación
+
+Solo lo que cambia una decisión futura: fallos, límites encontrados y consumo por fase.
+
+| Fecha | Tarea | Subagente | Resultado | Regla que queda |
+|---|---|---|---|---|
+| 16/12/2026 | F1 a F5 y 7.3 | Los tres | Sin fallos. Tokens por encargo: haiku 28 a 58 mil, low 28 a 37 mil, medium 49 a 186 mil | Falta el dato de `/usage` |
+
+## Plan de implementación
+
+El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = `opus-low`, **H** = `haiku-xhigh`. Cada fase va en su rama, `widgets/f1` a `widgets/f7`. La asignación es un punto de partida: la corrige el registro.
+
+### Estado
+
+**v1.0.0 (16/12/2026) es la línea base**, en `main`. Incluye F1 a F5 y 7.3, con el visto bueno visual del usuario. F6 espera las skins que elija. **v1.1.0** agregó instalador, ARM64 nativo y actualizaciones, probados en máquinas de GitHub x64 y ARM64; falta verla en una PC ARM real. Queda:
+
+- **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa y segundo monitor.
+- **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
+- **7.2:** skins a 125 % y 150 % y panel a 150 % revisados con capturas. Falta en un monitor real con esa escala.
+
+### F1. Ventana de escritorio
+
+- [x] 1.1 **O** `widgets/window.rs`: ventana layered sin foco y cola de acciones
+- [x] 1.2 **O** `widgets/paint.rs`: base de Direct2D y DirectWrite, con escala
+- [x] 1.3 **H** `widgets/place.rs`: anclas, imán y límites de monitor. Geometría pura
+- [x] 1.4 **O** Arrastre propio conectado a `place.rs`
+- [x] 1.5 **O** `widgets/stack.rs`: capas, Win+D, Explorador, pantalla completa
+- [x] 1.6 **L** `settings.rs`: sección `widgets`, imitando la carga y guardado actuales
+- [ ] 1.7 **O** Prueba con el usuario: Win+D, reinicio del Explorador, suspensión
+
+Win+D es el mayor riesgo. Si no se resuelve, parar y decidir con el usuario antes de F2.
+
+### F2. Motor de skins
+
+- [x] 2.1 **O** Cerrar el formato y los tipos de `skin.rs` y `scene.rs`
+- [x] 2.2 **M** `skin.rs`: lectura y validación de TOML, errores con línea
+- [x] 2.3 **H** `view.rs`: separar los puntos de `curve` sin cambiar su resultado
+- [x] 2.4 **L** `value.rs`: datos, formatos, hora y fecha en español
+- [x] 2.5 **O** `worker.rs`: métricas pedidas por widgets abiertos
+- [x] 2.6 **M** `scene.rs`: resolver figuras y detectar cambios
+- [x] 2.7 **M** `paint.rs`: `text`, `box`, `bar`, `line`, `image` y fuentes de la skin
+- [x] 2.8 **L** Recarga al guardar, como `App::reload`
+- [x] 2.9 **L** `--skin-check` y `--skin-shot`
+- [x] 2.10 **H** `tray.rs`: submenú Widgets
+- [x] 2.11 **O** Skins Reloj, Sistema y Red
+- [x] 2.12 **O** Medir RAM y CPU contra los límites del roadmap
+
+### F3. Manejo desde la app
+
+- [x] 3.1 **O** Contrato entre Slint y Rust para la sección Widgets
+- [x] 3.2 **M** Pantalla: lista con vista previa, opciones y editor de `vars`
+- [x] 3.3 **L** Conectar las opciones con `config.json`
+- [x] 3.4 **L** Menú con clic derecho
+- [x] 3.5 **M** Modo "Editar disposición"
+- [x] 3.6 **L** Perfiles
+- [x] 3.7 **O** Acciones al hacer clic, de una lista cerrada
+
+### F4. Elementos avanzados
+
+- [x] 4.1 **O** Comprobar sombra y desenfoque, y decidir
+- [x] 4.2 **M** `expr.rs`: evaluador de cálculos
+- [x] 4.3 **L** `ring` e `histogram`
+- [x] 4.4 **M** `needle` y `shape`
+- [x] 4.5 **M** Degradados, contornos y recorte
+- [x] 4.6 **H** `show`, usando `expr.rs`
+- [x] 4.7 **M** Suavizado entre lecturas
+- [x] 4.8 **O** Skins Reloj analógico, Anillos y Tablero
+
+### F5. Fuentes nuevas
+
+- [x] 5.1 **O** Contrato de `sources/`: arranque, parada y errores
+- [x] 5.2 **M** Música
+- [x] 5.3 **O** Captura de audio
+- [x] 5.4 **L** Espectro por bandas. Cálculo puro
+- [x] 5.5 **M** Clima: pedido por internet, apagado de fábrica
+- [x] 5.6 **H** Clima: interpretar la respuesta y guardar el último dato
+- [x] 5.7 **O** Skins Reproductor, Espectro y Clima
+
+### F6. Adaptar skins de Rainmeter
+
+Se repite por cada skin que pase el usuario.
+
+- [ ] 6.1 **O** Licencia, inventario y qué se puede traer
+- [ ] 6.2 **H** Borrador de `skin.toml` con la tabla de equivalencias
+- [ ] 6.3 **O** Comparar con el original y ajustar
+- [ ] 6.4 **H** Guía `docs/adaptar-skins.md`, después de la segunda skin
+
+### F7. Publicación
+
+- [ ] 7.1 **L** Medición de 24 h: memoria y recursos gráficos
+- [ ] 7.2 **O** Escalas de 125 % y 150 %, dos monitores
+- [x] 7.3 **H** README y guía de skins
+- [x] 7.4 **O** Licencia MIT y versión publicada. v1.1.0 agregó instalador, ARM64 y actualizaciones
