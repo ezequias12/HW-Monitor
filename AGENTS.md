@@ -150,6 +150,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | Fecha | Modelo | Tipo de tarea | Esfuerzo | Corrección | Veredicto |
 |---|---|---|---|---|---|
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Funciones puras con firmas, fórmulas y pruebas ya escritas (G1.2: geometría del fondo y matriz de saturación) | Bajo | Ninguna. Solo reformateó con `rustfmt` pruebas mías de más de 100 columnas. Unos 5 min | Delegable |
+| 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | HTML y JavaScript de documentación con un encargo detallado punto por punto (G1.7: catálogo para tres packs) | Medio | Ninguna. Verificó con `node --check` y no tocó nada más. Unos 6 min | Delegable |
 
 ## Plan de implementación
 
@@ -249,7 +250,7 @@ Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = Ope
 - [ ] G1.4 **O** `skin.rs` y `scene.rs`: elemento `backdrop`
 - [ ] G1.5 **O** `paint.rs`: componer, desenfocar, saturar y recortar
 - [ ] G1.6 **O** `mod.rs`, `window.rs` y `shot.rs`: posición, arrastre, cambio de fondo y fondo de muestra
-- [ ] G1.7 **OC** `docs/catalogo-packs.html` preparado para tres packs
+- [x] G1.7 **OC** `docs/catalogo-packs.html` preparado para tres packs
 - [ ] G2.1 **O** `tokens.toml` y `pack.toml`
 - [ ] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
 - [ ] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía

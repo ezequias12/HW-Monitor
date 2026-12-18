@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>HW Monitor · Catálogo comparativo: Pack Vercel vs Pack Fluent</title>
+  <title>HW Monitor · Catálogo comparativo: Pack Vercel · Pack Fluent · Pack Cristal</title>
   <style>
     :root {
       --bg: #0c0e13;
@@ -17,6 +17,8 @@
       --stage-dark: radial-gradient(circle at 20% 20%, #2b3f6b 0%, #171d2c 48%, #0e1118 100%);
       --stage-light: radial-gradient(circle at 22% 18%, #cfe4ff 0%, #dfe8f7 48%, #c9d6ec 100%);
       --stage-vercel: radial-gradient(circle at 25% 20%, #1c222e 0%, #101319 60%, #090b0f 100%);
+      --stage-cristal-dark: radial-gradient(circle at 18% 18%, #7c3aed8c 0%, transparent 55%), radial-gradient(circle at 82% 22%, #2563eb80 0%, transparent 55%), radial-gradient(circle at 78% 82%, #db277773 0%, transparent 55%), radial-gradient(circle at 22% 85%, #06b6d466 0%, transparent 55%), #0b1020;
+      --stage-cristal-light: radial-gradient(circle at 18% 18%, #a5b4fc99 0%, transparent 55%), radial-gradient(circle at 82% 22%, #f9a8d499 0%, transparent 55%), radial-gradient(circle at 78% 82%, #93c5fd99 0%, transparent 55%), radial-gradient(circle at 22% 85%, #fde68a99 0%, transparent 55%), #eef2ff;
     }
     * { box-sizing: border-box; }
     body {
@@ -109,7 +111,7 @@
     }
     .pack-banner {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 20px;
       margin-bottom: 24px;
     }
@@ -138,6 +140,10 @@
       background: var(--accent-soft);
       color: var(--accent);
     }
+    .tag.cristal {
+      background: rgba(124, 58, 237, 0.18);
+      color: #a5b4fc;
+    }
     .pack-card p {
       margin: 0;
       font-size: 13px;
@@ -163,7 +169,7 @@
     }
     .compare-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 20px;
       align-items: start;
     }
@@ -171,6 +177,13 @@
       display: flex;
       flex-direction: column;
       gap: 16px;
+    }
+    .column-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
     }
     .widget-card {
       background: var(--panel);
@@ -188,10 +201,18 @@
     }
     .stage.fluent-dark { background: var(--stage-dark); }
     .stage.fluent-light { background: var(--stage-light); }
+    .stage.cristal-dark { background: var(--stage-cristal-dark); }
+    .stage.cristal-light { background: var(--stage-cristal-light); }
     .stage img {
       max-width: 100%;
       height: auto;
       display: block;
+    }
+    .shot-pending {
+      display: none;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
     }
     .meta {
       padding: 12px 16px;
@@ -238,6 +259,12 @@
       padding: 20px;
     }
     .tokens-box h2 { margin: 0 0 12px; font-size: 16px; }
+    .tokens-toggle {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
     .swatches {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -277,13 +304,13 @@
     <div class="header-inner">
       <div>
         <h1>HW Monitor · Comparativa de packs</h1>
-        <p class="subtitle">Capturas reales generadas con <code>--skin-shot</code> a escala 2× · Pack Vercel (9) vs Pack Fluent (12)</p>
+        <p class="subtitle">Capturas reales generadas con <code>--skin-shot</code> a escala 2× · Pack Vercel (9) · Pack Fluent (12) · Pack Cristal (12)</p>
       </div>
       <div class="controls">
-        <span style="font-size: 12px; color: var(--muted);">Tema del pack Fluent:</span>
-        <div class="segmented" role="group" aria-label="Tema Fluent">
-          <button id="btn-dark" class="active" onclick="setFluentTheme('dark')">Modo oscuro</button>
-          <button id="btn-light" onclick="setFluentTheme('light')">Modo claro</button>
+        <span style="font-size: 12px; color: var(--muted);">Tema de los packs Fluent y Cristal:</span>
+        <div class="segmented" role="group" aria-label="Tema Fluent y Cristal">
+          <button id="btn-dark" class="active" onclick="setTheme('dark')">Modo oscuro</button>
+          <button id="btn-light" onclick="setTheme('light')">Modo claro</button>
         </div>
       </div>
     </div>
@@ -299,13 +326,21 @@
         <h2>Pack Fluent <span class="tag fluent">12 widgets · 8 categorías</span></h2>
         <p>Fusión de <strong>Windows 11 Fluent Design 2</strong> y <strong>Apple macOS Sonoma</strong>: vidrio acrílico, sombras suaves, Segoe UI Variable, modo claro/oscuro y design tokens compartidos en <code>skins/fluent/tokens.toml</code>.</p>
       </div>
+      <div class="pack-card">
+        <h2>Pack Cristal <span class="tag cristal">12 widgets · 8 categorías</span></h2>
+        <p>Vidrio de verdad: el fondo de pantalla se ve desenfocado detrás de cada widget, con bordes que brillan, cápsulas, cifras grandes y los colores de sistema de Apple. Inspirado en los conceptos de <strong>Windows 12</strong> y en <strong>Liquid Glass</strong> de Apple. Modo claro/oscuro y design tokens en <code>skins/cristal/tokens.toml</code>.</p>
+      </div>
     </div>
 
     <div class="filters" id="filters"></div>
     <div id="catalog"></div>
 
     <div class="tokens-box">
-      <h2>Design tokens compartidos · <code>skins/fluent/tokens.toml</code></h2>
+      <h2 id="tokens-title">Design tokens compartidos · <code>skins/fluent/tokens.toml</code></h2>
+      <div class="tokens-toggle">
+        <button id="btn-tokens-fluent" class="pill active" onclick="setTokensPack('fluent')">Fluent</button>
+        <button id="btn-tokens-cristal" class="pill" onclick="setTokensPack('cristal')">Cristal</button>
+      </div>
       <div class="swatches" id="swatches"></div>
     </div>
   </main>
@@ -321,6 +356,10 @@
         fluent: [
           { id: "reloj", title: "Reloj", credit: "Adaptado de SysDash (marcopixel) · MIT", url: "https://github.com/marcopixel/SysDash" },
           { id: "reloj-analogico", title: "Reloj analógico", credit: "ezequias12 · MIT" }
+        ],
+        cristal: [
+          { id: "reloj", title: "Reloj", credit: "ezequias12 · MIT" },
+          { id: "reloj-analogico", title: "Reloj analógico", credit: "ezequias12 · MIT" }
         ]
       },
       {
@@ -334,6 +373,11 @@
           { id: "sistema", title: "Sistema", credit: "Adaptado de SysDash (marcopixel) · MIT", url: "https://github.com/marcopixel/SysDash" },
           { id: "anillos", title: "Anillos", credit: "ezequias12 · MIT" },
           { id: "tablero", title: "Tablero", credit: "ezequias12 · MIT" }
+        ],
+        cristal: [
+          { id: "sistema", title: "Sistema", credit: "ezequias12 · MIT" },
+          { id: "anillos", title: "Anillos", credit: "ezequias12 · MIT" },
+          { id: "tablero", title: "Tablero", credit: "ezequias12 · MIT" }
         ]
       },
       {
@@ -343,6 +387,9 @@
         ],
         fluent: [
           { id: "red", title: "Red", credit: "Adaptado de SysDash (marcopixel) · MIT", url: "https://github.com/marcopixel/SysDash" }
+        ],
+        cristal: [
+          { id: "red", title: "Red", credit: "ezequias12 · MIT" }
         ]
       },
       {
@@ -354,6 +401,10 @@
         fluent: [
           { id: "reproductor", title: "Reproductor", credit: "Adaptado de Fluent (HelloWorld017) & SysDash (marcopixel) · MIT", url: "https://github.com/HelloWorld017/Fluent" },
           { id: "espectro", title: "Espectro", credit: "ezequias12 · MIT" }
+        ],
+        cristal: [
+          { id: "reproductor", title: "Reproductor", credit: "ezequias12 · MIT" },
+          { id: "espectro", title: "Espectro", credit: "ezequias12 · MIT" }
         ]
       },
       {
@@ -363,71 +414,111 @@
         ],
         fluent: [
           { id: "clima", title: "Clima", credit: "Adaptado de SysDash (marcopixel) · MIT", url: "https://github.com/marcopixel/SysDash" }
+        ],
+        cristal: [
+          { id: "clima", title: "Clima", credit: "ezequias12 · MIT" }
         ]
       },
       {
         name: "Calendario",
-        note: "Categoría nueva en Fluent",
+        note: "Nueva en Fluent y Cristal",
         vercel: [],
         fluent: [
           { id: "calendario", title: "Calendario", credit: "Adaptado de Fluent (HelloWorld017) · MIT", url: "https://github.com/HelloWorld017/Fluent" }
+        ],
+        cristal: [
+          { id: "calendario", title: "Calendario", credit: "ezequias12 · MIT" }
         ]
       },
       {
         name: "Almacenamiento",
-        note: "Categoría nueva en Fluent",
+        note: "Nueva en Fluent y Cristal",
         vercel: [],
         fluent: [
           { id: "disco", title: "Disco", credit: "Adaptado de SysDash (marcopixel) · MIT", url: "https://github.com/marcopixel/SysDash" }
+        ],
+        cristal: [
+          { id: "disco", title: "Disco", credit: "ezequias12 · MIT" }
         ]
       },
       {
         name: "Batería",
-        note: "Categoría nueva en Fluent",
+        note: "Nueva en Fluent y Cristal",
         vercel: [],
         fluent: [
+          { id: "bateria", title: "Batería", credit: "ezequias12 · MIT" }
+        ],
+        cristal: [
           { id: "bateria", title: "Batería", credit: "ezequias12 · MIT" }
         ]
       }
     ];
 
     const TOKENS = {
-      dark: [
-        ["$surface", "#1c1e26cc", "Acrílico oscuro"],
-        ["$text", "#f5f6fa", "Texto primario"],
-        ["$text_secondary", "#aeb4c2", "Texto secundario"],
-        ["$accent", "#60cdff", "Acento Fluent oscuro"],
-        ["$second", "#c084fc", "Acento secundario"],
-        ["$good", "#4ade80", "Estado saludable"],
-        ["$radius_card", "20 px", "Radio tarjeta"],
-        ["$shadow_blur", "14 px", "Sombra ambiental"]
-      ],
-      light: [
-        ["$surface", "#f7f9fcd9", "Acrílico claro"],
-        ["$text", "#14171f", "Texto primario"],
-        ["$text_secondary", "#4d5668", "Texto secundario"],
-        ["$accent", "#0067c0", "Acento Fluent claro"],
-        ["$second", "#7c3aed", "Acento secundario"],
-        ["$good", "#15803d", "Estado saludable"],
-        ["$radius_card", "20 px", "Radio tarjeta"],
-        ["$shadow_blur", "14 px", "Sombra ambiental"]
-      ]
+      fluent: {
+        dark: [
+          ["$surface", "#1c1e26cc", "Acrílico oscuro"],
+          ["$text", "#f5f6fa", "Texto primario"],
+          ["$text_secondary", "#aeb4c2", "Texto secundario"],
+          ["$accent", "#60cdff", "Acento Fluent oscuro"],
+          ["$second", "#c084fc", "Acento secundario"],
+          ["$good", "#4ade80", "Estado saludable"],
+          ["$radius_card", "20 px", "Radio tarjeta"],
+          ["$shadow_blur", "14 px", "Sombra ambiental"]
+        ],
+        light: [
+          ["$surface", "#f7f9fcd9", "Acrílico claro"],
+          ["$text", "#14171f", "Texto primario"],
+          ["$text_secondary", "#4d5668", "Texto secundario"],
+          ["$accent", "#0067c0", "Acento Fluent claro"],
+          ["$second", "#7c3aed", "Acento secundario"],
+          ["$good", "#15803d", "Estado saludable"],
+          ["$radius_card", "20 px", "Radio tarjeta"],
+          ["$shadow_blur", "14 px", "Sombra ambiental"]
+        ]
+      },
+      cristal: {
+        dark: [
+          ["$glass_tint", "#14161e5c", "Tinte del vidrio"],
+          ["$text", "#ffffff", "Texto primario"],
+          ["$text_secondary", "#ebebf5a8", "Texto secundario"],
+          ["$blue", "#0a84ff", "Azul de sistema"],
+          ["$purple", "#bf5af2", "Violeta de sistema"],
+          ["$green", "#30d158", "Verde de sistema"],
+          ["$radius_card", "28 px", "Radio de la tarjeta"],
+          ["$glass_frost", "34 px", "Desenfoque del fondo"]
+        ],
+        light: [
+          ["$glass_tint", "#ffffff6b", "Tinte del vidrio"],
+          ["$text", "#1c1c1e", "Texto primario"],
+          ["$text_secondary", "#3c3c43b8", "Texto secundario"],
+          ["$blue", "#007aff", "Azul de sistema"],
+          ["$purple", "#af52de", "Violeta de sistema"],
+          ["$green", "#34c759", "Verde de sistema"],
+          ["$radius_card", "28 px", "Radio de la tarjeta"],
+          ["$glass_frost", "34 px", "Desenfoque del fondo"]
+        ]
+      }
     };
 
-    let fluentTheme = "dark";
+    let theme = "dark";
+    let tokensPack = "fluent";
     let activeCategory = "Todas";
 
     function cardHtml(pack, item) {
       const folder = `skins/${pack}/${item.id}`;
-      const shotDir = pack === "vercel" ? "vercel" : `fluent-${fluentTheme}`;
-      const stageClass = pack === "vercel" ? "stage" : `stage fluent-${fluentTheme}`;
+      const shotDir = pack === "vercel" ? "vercel" : `${pack}-${theme}`;
+      const stageClass = pack === "vercel" ? "stage" : `stage ${pack}-${theme}`;
       const credit = item.url
         ? `<a href="${item.url}" target="_blank" rel="noreferrer">${item.credit}</a>`
         : item.credit;
+      const image = pack === "cristal"
+        ? `<img src="shots/${shotDir}/${item.id}.png" alt="${pack} ${item.title}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" /><span class="shot-pending">Captura pendiente</span>`
+        : `<img src="shots/${shotDir}/${item.id}.png" alt="${pack} ${item.title}" loading="lazy" />`;
       return `
         <article class="widget-card">
           <div class="${stageClass}">
-            <img src="shots/${shotDir}/${item.id}.png" alt="${pack} ${item.title}" loading="lazy" />
+            ${image}
           </div>
           <div class="meta">
             <h3>${item.title}</h3>
@@ -452,19 +543,26 @@
         const left = cat.vercel.length
           ? cat.vercel.map(item => cardHtml("vercel", item)).join("")
           : `<div class="empty-slot">Pack Vercel no incluye widget en esta categoría.</div>`;
-        const right = cat.fluent.map(item => cardHtml("fluent", item)).join("");
+        const center = cat.fluent.length
+          ? cat.fluent.map(item => cardHtml("fluent", item)).join("")
+          : `<div class="empty-slot">Pack Fluent no incluye widget en esta categoría.</div>`;
+        const right = cat.cristal.length
+          ? cat.cristal.map(item => cardHtml("cristal", item)).join("")
+          : `<div class="empty-slot">Pack Cristal no incluye widget en esta categoría.</div>`;
         return `
           <section class="category">
-            <h2 class="category-title">${cat.name} <span>${cat.note || `Vercel (${cat.vercel.length}) vs Fluent (${cat.fluent.length})`}</span></h2>
+            <h2 class="category-title">${cat.name} <span>${cat.note || `Vercel (${cat.vercel.length}) · Fluent (${cat.fluent.length}) · Cristal (${cat.cristal.length})`}</span></h2>
             <div class="compare-grid">
-              <div class="column">${left}</div>
-              <div class="column">${right}</div>
+              <div class="column"><div class="column-title">Vercel</div>${left}</div>
+              <div class="column"><div class="column-title">Fluent</div>${center}</div>
+              <div class="column"><div class="column-title">Cristal</div>${right}</div>
             </div>
           </section>`;
       }).join("");
 
-      document.getElementById("swatches").innerHTML = TOKENS[fluentTheme].map(([name, val, desc]) => {
-        const bg = val.startsWith("#") ? val : "linear-gradient(135deg, #60cdff, #c084fc)";
+      document.getElementById("tokens-title").innerHTML = `Design tokens compartidos · <code>skins/${tokensPack}/tokens.toml</code>`;
+      document.getElementById("swatches").innerHTML = TOKENS[tokensPack][theme].map(([name, val, desc]) => {
+        const bg = val.startsWith("#") ? val : "rgba(152, 162, 179, 0.25)";
         return `
           <div class="swatch">
             <span class="dot" style="background:${bg}"></span>
@@ -473,10 +571,17 @@
       }).join("");
     }
 
-    function setFluentTheme(mode) {
-      fluentTheme = mode;
+    function setTheme(mode) {
+      theme = mode;
       document.getElementById("btn-dark").classList.toggle("active", mode === "dark");
       document.getElementById("btn-light").classList.toggle("active", mode === "light");
+      render();
+    }
+
+    function setTokensPack(pack) {
+      tokensPack = pack;
+      document.getElementById("btn-tokens-fluent").classList.toggle("active", pack === "fluent");
+      document.getElementById("btn-tokens-cristal").classList.toggle("active", pack === "cristal");
       render();
     }
 
