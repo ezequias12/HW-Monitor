@@ -322,7 +322,7 @@
       </div>
       <div class="pack-card">
         <h2>Pack Cristal <span class="tag cristal">12 widgets · 8 categorías</span></h2>
-        <p>Vidrio de verdad: el fondo de pantalla se ve desenfocado detrás de cada widget, con bordes que brillan, cápsulas, cifras grandes y los colores de sistema de Apple. Inspirado en los conceptos de <strong>Windows 12</strong> y en <strong>Liquid Glass</strong> de Apple. Modo claro/oscuro y design tokens en <code>skins/cristal/tokens.toml</code>.</p>
+        <p>Vidrio líquido: el fondo de pantalla se ve apenas desenfocado detrás de cada widget, con el borde que lo curva como una lente, bordes que brillan, cápsulas, cifras grandes y tonos suaves que podés cambiar en cada widget. Inspirado en los conceptos de <strong>Windows 12</strong> y en <strong>Liquid Glass</strong> de Apple. Modo claro/oscuro y design tokens en <code>skins/cristal/tokens.toml</code>.</p>
       </div>
     </div>
 
@@ -473,24 +473,26 @@
       },
       cristal: {
         dark: [
-          ["$glass_tint", "#14161e8c", "Tinte del vidrio"],
+          ["$glass_tint", "#10121a3d", "Tinte del vidrio"],
           ["$text", "#ffffff", "Texto primario"],
           ["$text_secondary", "#ebebf5a8", "Texto secundario"],
-          ["$blue", "#0a84ff", "Azul de sistema"],
-          ["$purple", "#bf5af2", "Violeta de sistema"],
-          ["$green", "#30d158", "Verde de sistema"],
-          ["$radius_card", "28 px", "Radio de la tarjeta"],
-          ["$glass_frost", "34 px", "Desenfoque del fondo"]
+          ["$tone_blue", "#6fb6ff", "Azul suave"],
+          ["$tone_purple", "#a99cff", "Violeta suave"],
+          ["$tone_green", "#5fd3a6", "Verde suave"],
+          ["$radius_card", "32 px", "Radio de la tarjeta"],
+          ["$glass_frost", "8 px", "Desenfoque del fondo"],
+          ["$glass_refract", "24 px", "Lente del borde"]
         ],
         light: [
-          ["$glass_tint", "#ffffff99", "Tinte del vidrio"],
+          ["$glass_tint", "#ffffff47", "Tinte del vidrio"],
           ["$text", "#1c1c1e", "Texto primario"],
           ["$text_secondary", "#3c3c43b8", "Texto secundario"],
-          ["$blue", "#007aff", "Azul de sistema"],
-          ["$purple", "#af52de", "Violeta de sistema"],
-          ["$green", "#34c759", "Verde de sistema"],
-          ["$radius_card", "28 px", "Radio de la tarjeta"],
-          ["$glass_frost", "34 px", "Desenfoque del fondo"]
+          ["$tone_blue", "#2f8ef0", "Azul suave"],
+          ["$tone_purple", "#7b6cf0", "Violeta suave"],
+          ["$tone_green", "#1fae7e", "Verde suave"],
+          ["$radius_card", "32 px", "Radio de la tarjeta"],
+          ["$glass_frost", "8 px", "Desenfoque del fondo"],
+          ["$glass_refract", "24 px", "Lente del borde"]
         ]
       }
     };

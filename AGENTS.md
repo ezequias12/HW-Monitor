@@ -139,6 +139,7 @@ Solo lo que cambia una decisión futura: fallos, límites encontrados y consumo 
 |---|---|---|---|---|
 | 16/12/2026 | F1 a F5 y 7.3 | Los tres | Sin fallos. Tokens por encargo: haiku 28 a 58 mil, low 28 a 37 mil, medium 49 a 186 mil | Falta el dato de `/usage` |
 | 18/12/2026 | G3.1 y G3.2 | OC | Sin fallos del modelo. Error de encargo, mío: seis skins con 4 o 12 px de más bajo la tarjeta, y el imán las separaba desparejo | Escribir en el encargo la fórmula del tamaño (tarjeta + [36, 40]) y comprobarla con un script antes de delegar |
+| 18/12/2026 | H3.1 | OC | Se cortó por el límite de uso gratuito de OpenCode, con las cuatro ediciones ya hechas y verificando. Sin fallos del modelo | Si un worker de OC corta por cuota, revisar el árbol antes de reasignar: puede haber terminado. Detenerlo con `worker-stop` |
 
 ### Aprendizaje por tipo de tarea
 
@@ -156,6 +157,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML a partir de un diseño ya decidido: coordenadas, datos, tokens y condiciones en tablas, imitando skins guía (G3.1: Calendario, Batería, Disco y Espectro de Cristal) | Medio | Ninguna. Las renderizó, las miró y corrió `check.sh`; tarjeta idéntica a la guía. Unos 5 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML con trazados de íconos y marcas de reloj ya calculados, estados con y sin datos y condiciones `show` (G3.2: Red, Anillos, Reloj analógico y Clima de Cristal) | Medio | Ninguna en lo suyo: los 15 trazados y las condiciones salieron exactos. Corregí seis altos que estaban mal en mi encargo, y eso no cuenta contra el modelo. Unos 3 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Cambios mecánicos en 10 skins TOML a partir de una tabla de reemplazos (H2.2: lente, sombra en 117 textos, rótulos y 19 variables de color del vidrio líquido) | Medio | Ninguna. El diff tenía solo líneas permitidas (comprobado con un script), `CHECK OK` y sin tocar el diseño | Delegable |
+| 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español de un cambio de diseño, con valores y secciones pedidas (H3.1: README del pack, principios, catálogo y CHANGELOG) | Medio | Mínima: una frase que le hablaba al lector en vez de contar la decisión | Delegable |
 
 ## Plan de implementación
 
@@ -274,5 +276,5 @@ Rama `widgets/cristal-liquido`, sale de `widgets/packs-cristal`. El usuario vio 
 - [x] H1.2 **O** `tokens.toml`: vidrio líquido (desenfoque 8, lente 24, velo 25 %) y paleta suave `tone_*`
 - [x] H2.1 **O** Sistema y Anillos rediseñados, con colores por variable: guías del resto
 - [x] H2.2 **OC** Las otras skins: lente, rótulos blancos y variables de color, según una tabla
-- [ ] H3.1 **OC** README del pack, principios de diseño y catálogo
+- [x] H3.1 **OC** README del pack, principios de diseño y catálogo
 - [ ] H3.2 **O** Capturas, validación, medición, registro, Engram y commit
