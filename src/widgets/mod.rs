@@ -10,6 +10,7 @@ pub mod shot;
 pub mod skin;
 pub mod stack;
 pub mod value;
+pub mod wallpaper;
 pub mod window;
 
 use crate::{
