@@ -1777,7 +1777,7 @@ impl Painter {
         let edges = D2D1_BITMAP_BRUSH_PROPERTIES1 {
             extendModeX: D2D1_EXTEND_MODE_CLAMP,
             extendModeY: D2D1_EXTEND_MODE_CLAMP,
-            interpolationMode: D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+            interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
         };
         // SAFETY: the structures outlive the call that reads them.
         let brush = unsafe {
