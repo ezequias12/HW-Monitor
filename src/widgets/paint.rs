@@ -7,8 +7,9 @@
 use super::{
     outline::{Outline, Segment},
     place::Rect,
-    scene::{Align, Area, CRITICAL, Figure, Font, Gradient, Look, Paint, Rgba},
+    scene::{Align, Area, Behind, CRITICAL, Figure, Font, Gradient, Look, MAX_STOPS, Paint, Rgba},
     skin::Fit,
+    wallpaper::{self, Placement, Source, Wall},
 };
 use std::{
     collections::HashMap,
@@ -16,6 +17,7 @@ use std::{
     mem::ManuallyDrop,
     path::{Path, PathBuf},
     ptr, slice,
+    sync::Arc,
 };
 use windows::{
     Win32::{
@@ -25,34 +27,41 @@ use windows::{
         },
         Graphics::{
             Direct2D::{
-                CLSID_D2D1GaussianBlur, CLSID_D2D1Morphology, CLSID_D2D1Shadow,
+                CLSID_D2D1ColorMatrix, CLSID_D2D1GaussianBlur, CLSID_D2D1Morphology,
+                CLSID_D2D1Shadow,
                 Common::{
                     D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_F, D2D_SIZE_U,
-                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
-                    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_FIGURE_BEGIN_FILLED,
+                    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_BORDER_MODE_HARD,
+                    D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_FIGURE_BEGIN_FILLED,
                     D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
                     D2D1_FILL_MODE_WINDING, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
                 },
                 D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ARC_SEGMENT,
-                D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET,
-                D2D1_BITMAP_PROPERTIES1, D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_CAP_STYLE_FLAT,
+                D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_BRUSH_PROPERTIES1,
+                D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
+                D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+                D2D1_BRUSH_PROPERTIES, D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_CAP_STYLE_FLAT,
                 D2D1_CAP_STYLE_ROUND, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
-                D2D1_COLOR_SPACE_SRGB, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
-                D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_EXTEND_MODE_CLAMP,
-                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
-                D2D1_INTERPOLATION_MODE_LINEAR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
-                D2D1_LINE_JOIN_ROUND, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_MAP_OPTIONS_READ,
+                D2D1_COLOR_SPACE_SRGB, D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT,
+                D2D1_COLORMATRIX_PROP_COLOR_MATRIX, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+                D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
+                D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_WRAP,
+                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAUSSIANBLUR_PROP_BORDER_MODE,
+                D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
+                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
+                D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, D2D1_LINE_JOIN_ROUND,
+                D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_MAP_OPTIONS_READ,
                 D2D1_MORPHOLOGY_MODE_DILATE, D2D1_MORPHOLOGY_PROP_HEIGHT,
-                D2D1_MORPHOLOGY_PROP_MODE, D2D1_MORPHOLOGY_PROP_WIDTH, D2D1_PROPERTY_TYPE_ENUM,
-                D2D1_PROPERTY_TYPE_FLOAT, D2D1_PROPERTY_TYPE_UINT32, D2D1_PROPERTY_TYPE_VECTOR4,
+                D2D1_MORPHOLOGY_PROP_MODE, D2D1_MORPHOLOGY_PROP_WIDTH, D2D1_PROPERTY_TYPE_BOOL,
+                D2D1_PROPERTY_TYPE_ENUM, D2D1_PROPERTY_TYPE_FLOAT, D2D1_PROPERTY_TYPE_MATRIX_5X4,
+                D2D1_PROPERTY_TYPE_UINT32, D2D1_PROPERTY_TYPE_VECTOR4,
                 D2D1_QUADRATIC_BEZIER_SEGMENT, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
                 D2D1_ROUNDED_RECT, D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION,
                 D2D1_SHADOW_PROP_COLOR, D2D1_STROKE_STYLE_PROPERTIES1,
                 D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap1, ID2D1Brush,
-                ID2D1DeviceContext, ID2D1Factory1, ID2D1Geometry, ID2D1Image, ID2D1PathGeometry1,
-                ID2D1StrokeStyle1,
+                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap1,
+                ID2D1BitmapBrush1, ID2D1Brush, ID2D1DeviceContext, ID2D1Factory1, ID2D1Geometry,
+                ID2D1Image, ID2D1PathGeometry1, ID2D1StrokeStyle1,
             },
             Direct3D::D3D_DRIVER_TYPE_WARP,
             Direct3D11::{
@@ -112,6 +121,8 @@ const MAX_IMAGE: u32 = 4096;
 const MAX_COVER: u32 = 512;
 /// Side of the warning shown instead of a broken image without a size.
 const BROKEN: f32 = 32.;
+/// Blurred backgrounds kept at once. Each one takes up to 1.3 MB.
+const FROSTS: usize = 4;
 
 thread_local! {
     /// WIC needs COM in the thread. The window of the app may have already
@@ -235,6 +246,29 @@ struct Item {
     children: Vec<Item>,
     /// The same figures already drawn with their effects, from back to front.
     layers: Vec<(ID2D1Image, Vector2)>,
+    /// What a `Figure::Backdrop` is filled with. `None` if its background
+    /// could not be made.
+    backdrop: Option<ID2D1BitmapBrush1>,
+}
+
+/// The background of a monitor, already blurred and saturated, ready for any
+/// widget on it to take its part.
+struct Frost {
+    wall: Arc<Wall>,
+    key: Key,
+    /// `None` if it could not be made: then the backdrop is not drawn, and
+    /// whatever is under it shows.
+    bitmap: Option<ID2D1Bitmap1>,
+}
+
+/// The blur in physical pixels and the saturation, rounded.
+type Key = (u32, u32);
+
+fn key(blur: f32, saturation: f32) -> Key {
+    (
+        (blur * 10.).round() as u32,
+        (saturation * 100.).round() as u32,
+    )
 }
 
 /// A text with its glyphs already placed.
@@ -270,6 +304,8 @@ pub struct Painter {
     cover: Option<(u64, Option<ID2D1Bitmap1>)>,
     /// Typefaces of the skins, by their list of files.
     collections: HashMap<Vec<PathBuf>, Option<IDWriteFontCollection1>>,
+    /// From the least to the most recently used.
+    frosts: Vec<Frost>,
 }
 
 impl Painter {
@@ -335,6 +371,7 @@ impl Painter {
                 images: HashMap::new(),
                 cover: None,
                 collections: HashMap::new(),
+                frosts: Vec::new(),
             })
         }
     }
@@ -350,6 +387,11 @@ impl Painter {
         self.images.clear();
         self.cover = None;
         self.collections.clear();
+    }
+
+    /// Drops the blurred backgrounds of every wall but these.
+    pub fn keep(&mut self, walls: &[Arc<Wall>]) {
+        self.frosts.retain(|frost| walls.contains(&frost.wall));
     }
 
     /// `size` is in physical pixels.
@@ -386,7 +428,7 @@ impl Painter {
         figures: &[Figure],
         fonts: &[PathBuf],
     ) -> Result<Option<Rect>> {
-        self.load_all(figures);
+        self.load_all(figures, scale);
         if !fonts.is_empty() && !self.collections.contains_key(fonts) {
             let collection = self.collect(fonts).ok();
             self.collections.insert(fonts.to_vec(), collection);
@@ -406,7 +448,7 @@ impl Painter {
             let item = match old.next() {
                 Some(item) if item.figure == *figure => item,
                 previous => {
-                    let item = self.prepare(figure, skin)?;
+                    let item = self.prepare(figure, skin, scale)?;
                     for area in previous.iter().chain([&item]).map(|i| &i.bounds) {
                         add(&mut dirty, pixels(area, scale, &full));
                     }
@@ -427,8 +469,9 @@ impl Painter {
         Ok(dirty.into_iter().reduce(|a, b| union(&a, &b)))
     }
 
-    /// Reads the images that these figures need for the first time.
-    fn load_all(&mut self, figures: &[Figure]) {
+    /// Reads the images that these figures need for the first time, and makes
+    /// the backgrounds of their backdrops.
+    fn load_all(&mut self, figures: &[Figure], scale: f32) {
         for figure in figures {
             match figure {
                 Figure::Image { file, .. } | Figure::Needle { file, .. } => {
@@ -442,7 +485,38 @@ impl Painter {
                         self.cover = Some((cover.id, self.load_cover(&cover.data).ok()));
                     }
                 }
-                Figure::Styled { figures, .. } => self.load_all(figures),
+                Figure::Backdrop {
+                    frost,
+                    saturation,
+                    behind,
+                    ..
+                } => {
+                    let (blur, saturation) = (frost * scale, *saturation);
+                    let key = key(blur, saturation);
+                    let found = self
+                        .frosts
+                        .iter()
+                        .position(|f| f.key == key && f.wall == behind.wall);
+                    let used = match found {
+                        Some(index) => self.frosts.remove(index),
+                        None => {
+                            let bitmap = self.frost(&behind.wall, blur, saturation);
+                            if let Err(e) = &bitmap {
+                                eprintln!("HW Monitor: widgets: no se pudo preparar el fondo: {e}");
+                            }
+                            if self.frosts.len() >= FROSTS {
+                                self.frosts.remove(0);
+                            }
+                            Frost {
+                                wall: behind.wall.clone(),
+                                key,
+                                bitmap: bitmap.ok(),
+                            }
+                        }
+                    };
+                    self.frosts.push(used);
+                }
+                Figure::Styled { figures, .. } => self.load_all(figures, scale),
                 _ => {}
             }
         }
@@ -509,10 +583,16 @@ impl Painter {
         }
     }
 
-    fn prepare(&self, figure: &Figure, skin: Option<&IDWriteFontCollection1>) -> Result<Item> {
+    fn prepare(
+        &self,
+        figure: &Figure,
+        skin: Option<&IDWriteFontCollection1>,
+        scale: f32,
+    ) -> Result<Item> {
         let mut laid = None;
         let mut children = Vec::new();
         let mut layers = Vec::new();
+        let mut backdrop = None;
         let bounds = match figure {
             Figure::Box { area, clip, .. } => clip.unwrap_or(*area),
             Figure::Text {
@@ -590,9 +670,19 @@ impl Painter {
                 }
             }
             Figure::Image { area, .. } | Figure::Cover { area, .. } => *area,
+            Figure::Backdrop {
+                area,
+                frost,
+                saturation,
+                behind,
+                ..
+            } => {
+                backdrop = self.cut(behind, key(frost * scale, *saturation), scale)?;
+                *area
+            }
             Figure::Styled { figures, look } => {
                 for figure in figures {
-                    children.push(self.prepare(figure, skin)?);
+                    children.push(self.prepare(figure, skin, scale)?);
                 }
                 layers = self.effects(&children, look)?;
                 spread(&children, look)
@@ -604,6 +694,7 @@ impl Painter {
             text: laid,
             children,
             layers,
+            backdrop,
         })
     }
 
@@ -634,7 +725,7 @@ impl Painter {
                 effect.SetInput(0, input, true);
                 let color = color.0.map(|v| f32::from(v) / 255.);
                 let index = D2D1_SHADOW_PROP_COLOR.0 as u32;
-                effect.SetValue(index, D2D1_PROPERTY_TYPE_VECTOR4, &bytes(color))?;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_VECTOR4, &floats(&color))?;
                 let index = D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION.0 as u32;
                 effect.SetValue(index, D2D1_PROPERTY_TYPE_FLOAT, &(blur / 2.).to_ne_bytes())?;
                 effect.GetOutput()
@@ -912,6 +1003,18 @@ impl Painter {
                     Some((_, Some(image))) => self.image(area, image, *opacity, *fit),
                     _ => Ok(()),
                 },
+                Figure::Backdrop { area, radius, .. } => {
+                    if let Some(brush) = &item.backdrop {
+                        let radius = radius.min(area.w.min(area.h) / 2.).max(0.);
+                        let shape = D2D1_ROUNDED_RECT {
+                            rect: rect(area),
+                            radiusX: radius,
+                            radiusY: radius,
+                        };
+                        self.context.FillRoundedRectangle(&shape, brush);
+                    }
+                    Ok(())
+                }
                 Figure::Styled { look, .. } if item.layers.is_empty() => {
                     self.clipped(&item.children, look)
                 }
@@ -1175,17 +1278,13 @@ impl Painter {
 
     /// `area` is what a gradient spans.
     unsafe fn brush(&self, paint: &Paint, area: &Area) -> Result<ID2D1Brush> {
-        let plain = |color: &Rgba| {
-            let [r, g, b, a] = color.0.map(|v| f32::from(v) / 255.);
-            D2D1_COLOR_F { r, g, b, a }
-        };
         // SAFETY: the structures outlive the calls that read them.
         unsafe {
             let Gradient { angle, stops } = match paint {
                 Paint::Solid(color) => {
                     return self
                         .context
-                        .CreateSolidColorBrush(&plain(color), None)?
+                        .CreateSolidColorBrush(&plain(*color), None)?
                         .cast();
                 }
                 Paint::Gradient(gradient) => gradient,
@@ -1195,7 +1294,7 @@ impl Painter {
                 .flatten()
                 .map(|(position, color)| D2D1_GRADIENT_STOP {
                     position: *position,
-                    color: plain(color),
+                    color: plain(*color),
                 })
                 .collect();
             // Through this interface the colours are mixed premultiplied, so
@@ -1373,9 +1472,22 @@ impl Painter {
                 scaler.Initialize(&source, side(w), side(h), WICBitmapInterpolationModeFant)?;
                 source = scaler.cast()?;
             }
+            self.convert(wic, &source)
+        }
+    }
+
+    /// The pixels of a decoded image, in a bitmap of Direct2D.
+    unsafe fn convert(
+        &self,
+        wic: &IWICImagingFactory,
+        source: &IWICBitmapSource,
+    ) -> Result<ID2D1Bitmap1> {
+        // SAFETY: called with live objects, and every argument outlives the call
+        // that reads it.
+        unsafe {
             let converter = wic.CreateFormatConverter()?;
             converter.Initialize(
-                &source,
+                source,
                 &GUID_WICPixelFormat32bppPBGRA,
                 WICBitmapDitherTypeNone,
                 None,
@@ -1389,7 +1501,310 @@ impl Painter {
                 .CreateBitmapFromWicBitmap(&pixels, Some(&BITMAP))
         }
     }
+
+    /// A bitmap of `size` pixels that can be drawn on and then drawn.
+    fn target(&self, size: (u32, u32)) -> Result<ID2D1Bitmap1> {
+        let size = D2D_SIZE_U {
+            width: size.0,
+            height: size.1,
+        };
+        let properties = D2D1_BITMAP_PROPERTIES1 {
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+            ..BITMAP
+        };
+        // SAFETY: the properties outlive the call and there is no source.
+        unsafe { self.context.CreateBitmap(size, None, 0, &properties) }
+    }
+
+    /// The background of a monitor, smaller, blurred by `blur` physical pixels
+    /// and with its saturation multiplied.
+    fn frost(&self, wall: &Wall, blur: f32, saturation: f32) -> Result<ID2D1Bitmap1> {
+        let monitor = (wall.monitor.width(), wall.monitor.height());
+        let size = wallpaper::reduced(monitor, wallpaper::LIMIT).ok_or(E_INVALIDARG)?;
+        let plain: ID2D1Image = self.compose(wall, size)?.cast()?;
+        let frosted = self.target(size)?;
+        // The blur is half of its spread, as in `effects`, and in the pixels
+        // of the smaller background.
+        let deviation = (blur / 2. * size.0 as f32 / monitor.0 as f32).min(250.);
+        // SAFETY: called outside of any BeginDraw, and this one is paired with
+        // its EndDraw. The properties have the type and the size that each
+        // effect documents.
+        unsafe {
+            let mut image = plain;
+            if deviation > 0. {
+                let effect = self.context.CreateEffect(&CLSID_D2D1GaussianBlur)?;
+                effect.SetInput(0, &image, true);
+                let index = D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_FLOAT, &deviation.to_ne_bytes())?;
+                // The edges are not faded into transparency.
+                let index = D2D1_GAUSSIANBLUR_PROP_BORDER_MODE.0 as u32;
+                let mode = D2D1_BORDER_MODE_HARD.0.to_ne_bytes();
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_ENUM, &mode)?;
+                image = effect.GetOutput()?;
+            }
+            if saturation != 1. {
+                let effect = self.context.CreateEffect(&CLSID_D2D1ColorMatrix)?;
+                effect.SetInput(0, &image, true);
+                let matrix = floats(&wallpaper::saturation(saturation));
+                let index = D2D1_COLORMATRIX_PROP_COLOR_MATRIX.0 as u32;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_MATRIX_5X4, &matrix)?;
+                let index = D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT.0 as u32;
+                effect.SetValue(index, D2D1_PROPERTY_TYPE_BOOL, &BOOL(1).0.to_ne_bytes())?;
+                image = effect.GetOutput()?;
+            }
+            self.context.SetTarget(&frosted);
+            self.context.SetDpi(96., 96.);
+            self.context.BeginDraw();
+            self.context.DrawImage(
+                &image,
+                None,
+                None,
+                D2D1_INTERPOLATION_MODE_LINEAR,
+                D2D1_COMPOSITE_MODE_SOURCE_OVER,
+            );
+            let ended = self.context.EndDraw(None, None);
+            self.context.SetTarget(None);
+            ended?;
+        }
+        Ok(frosted)
+    }
+
+    /// The background of a monitor in a bitmap of `size` pixels, as Windows
+    /// paints it. A picture that cannot be read leaves only the colour.
+    fn compose(&self, wall: &Wall, size: (u32, u32)) -> Result<ID2D1Bitmap1> {
+        let ratio = (
+            size.0 as f32 / wall.monitor.width() as f32,
+            size.1 as f32 / wall.monitor.height() as f32,
+        );
+        let picture = match &wall.picture {
+            Some(Source::File(file, _)) => self
+                .picture(file, wall, ratio)
+                .inspect_err(|e| {
+                    eprintln!("HW Monitor: widgets: no se pudo leer el fondo de pantalla: {e}");
+                })
+                .ok()
+                .flatten(),
+            _ => None,
+        };
+        let bitmap = self.target(size)?;
+        // SAFETY: called outside of any BeginDraw, and this one is paired with
+        // its EndDraw.
+        unsafe {
+            self.context.SetTarget(&bitmap);
+            self.context.SetDpi(96., 96.);
+            self.context.BeginDraw();
+            self.context.Clear(Some(&plain(wall.color)));
+            let drawn = match (&wall.picture, &picture) {
+                (Some(Source::Sample { light }), _) => self.spots(*light, size),
+                (_, Some((image, placement))) => self.place(image, placement, ratio, size),
+                _ => Ok(()),
+            };
+            let ended = self.context.EndDraw(None, None);
+            self.context.SetTarget(None);
+            ended.and(drawn)?;
+        }
+        Ok(bitmap)
+    }
+
+    /// The picture of a wall, about as small as it is seen once the background
+    /// is `ratio` times smaller, and where it goes. Unlike the images of the
+    /// skins, it can be in any format that Windows reads.
+    fn picture(
+        &self,
+        file: &Path,
+        wall: &Wall,
+        ratio: (f32, f32),
+    ) -> Result<Option<(ID2D1Bitmap1, Placement)>> {
+        // SAFETY: as in `load`.
+        unsafe {
+            let wic: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let decoder = wic.CreateDecoderFromFilename(
+                &HSTRING::from(file),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnLoad,
+            )?;
+            let frame = decoder.GetFrame(0)?;
+            let (mut w, mut h) = (0, 0);
+            frame.GetSize(&mut w, &mut h)?;
+            let placement = wallpaper::placed(wall.position, (w, h), &wall.monitor, &wall.desktop);
+            let Some(placement) = placement else {
+                return Ok(None);
+            };
+            // No more than twice the background: what goes beyond the monitor
+            // is not seen, and everything is blurred.
+            let seen = (
+                placement.rect.width() as f32 * ratio.0,
+                placement.rect.height() as f32 * ratio.1,
+            );
+            let fit = (2. * wallpaper::LIMIT as f32 / seen.0.max(seen.1)).min(1.);
+            let side = |v: f32| ((v * fit).round() as u32).max(1);
+            let mut source: IWICBitmapSource = frame.cast()?;
+            // Direct2D makes it larger when it is drawn.
+            if side(seen.0) < w || side(seen.1) < h {
+                let scaler = wic.CreateBitmapScaler()?;
+                let (to_w, to_h) = (side(seen.0).min(w), side(seen.1).min(h));
+                scaler.Initialize(&source, to_w, to_h, WICBitmapInterpolationModeFant)?;
+                source = scaler.cast()?;
+            }
+            Ok(Some((self.convert(&wic, &source)?, placement)))
+        }
+    }
+
+    /// Draws a picture where it goes on a background `ratio` times smaller
+    /// than its monitor.
+    unsafe fn place(
+        &self,
+        image: &ID2D1Bitmap1,
+        placement: &Placement,
+        ratio: (f32, f32),
+        size: (u32, u32),
+    ) -> Result<()> {
+        let at = placement.rect;
+        let to = D2D_RECT_F {
+            left: at.left as f32 * ratio.0,
+            top: at.top as f32 * ratio.1,
+            right: at.right as f32 * ratio.0,
+            bottom: at.bottom as f32 * ratio.1,
+        };
+        // SAFETY: called between BeginDraw and EndDraw, with live resources.
+        // The structures outlive the calls that read them.
+        unsafe {
+            if !placement.repeat {
+                self.context.DrawBitmap(
+                    image,
+                    Some(&to),
+                    1.,
+                    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                    None,
+                    None,
+                );
+                return Ok(());
+            }
+            let pixels = image.GetSize();
+            let tiles = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+                extendModeX: D2D1_EXTEND_MODE_WRAP,
+                extendModeY: D2D1_EXTEND_MODE_WRAP,
+                interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
+            };
+            let placed = D2D1_BRUSH_PROPERTIES {
+                opacity: 1.,
+                transform: Matrix3x2 {
+                    M11: (to.right - to.left) / pixels.width,
+                    M12: 0.,
+                    M21: 0.,
+                    M22: (to.bottom - to.top) / pixels.height,
+                    M31: to.left,
+                    M32: to.top,
+                },
+            };
+            let brush = self
+                .context
+                .CreateBitmapBrush(image, Some(&tiles), Some(&placed))?;
+            let all = D2D_RECT_F {
+                left: 0.,
+                top: 0.,
+                right: size.0 as f32,
+                bottom: size.1 as f32,
+            };
+            self.context.FillRectangle(&all, &brush);
+        }
+        Ok(())
+    }
+
+    /// Soft spots of colour, in place of a real background.
+    unsafe fn spots(&self, light: bool, size: (u32, u32)) -> Result<()> {
+        let spots = if light { &LIGHT_SPOTS } else { &DARK_SPOTS };
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        for ([x, y], radius, color) in spots {
+            let mut clear = *color;
+            clear.0[3] = 0;
+            let mut stops = [None; MAX_STOPS];
+            (stops[0], stops[1]) = (Some((0., *color)), Some((1., clear)));
+            let paint = Paint::Gradient(Gradient { angle: None, stops });
+            let radius = radius * w;
+            let area = Area {
+                x: x * w - radius,
+                y: y * h - radius,
+                w: radius * 2.,
+                h: radius * 2.,
+            };
+            // SAFETY: called between BeginDraw and EndDraw, with live resources.
+            unsafe {
+                let ellipse = D2D1_ELLIPSE {
+                    point: Vector2 { X: x * w, Y: y * h },
+                    radiusX: radius,
+                    radiusY: radius,
+                };
+                self.context
+                    .FillEllipse(&ellipse, &self.brush(&paint, &area)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// A brush with the blurred background behind a widget, already placed.
+    /// `None` if that background could not be made.
+    fn cut(&self, behind: &Behind, key: Key, scale: f32) -> Result<Option<ID2D1BitmapBrush1>> {
+        let frost = self
+            .frosts
+            .iter()
+            .find(|f| f.key == key && f.wall == behind.wall);
+        let Some(bitmap) = frost.and_then(|f| f.bitmap.as_ref()) else {
+            return Ok(None);
+        };
+        // SAFETY: no pointers involved.
+        let size = unsafe { bitmap.GetPixelSize() };
+        let monitor = &behind.wall.monitor;
+        let ratio = (
+            size.width as f32 / monitor.width() as f32,
+            size.height as f32 / monitor.height() as f32,
+        );
+        // From the pixels of the background to the logical ones of the widget.
+        let [x, y] = behind.origin;
+        let placed = D2D1_BRUSH_PROPERTIES {
+            opacity: 1.,
+            transform: Matrix3x2 {
+                M11: 1. / (ratio.0 * scale),
+                M12: 0.,
+                M21: 0.,
+                M22: 1. / (ratio.1 * scale),
+                M31: -x / scale,
+                M32: -y / scale,
+            },
+        };
+        let edges = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+            extendModeX: D2D1_EXTEND_MODE_CLAMP,
+            extendModeY: D2D1_EXTEND_MODE_CLAMP,
+            interpolationMode: D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+        };
+        // SAFETY: the structures outlive the call that reads them.
+        let brush = unsafe {
+            self.context
+                .CreateBitmapBrush(bitmap, Some(&edges), Some(&placed))?
+        };
+        Ok(Some(brush))
+    }
 }
+
+/// Centre and radius, as parts of the width and height of the background, and
+/// colour of the spots of the sample.
+type Spot = ([f32; 2], f32, Rgba);
+const DARK_SPOTS: [Spot; 5] = [
+    ([0.18, 0.2], 0.42, Rgba([37, 99, 235, 255])),
+    ([0.82, 0.18], 0.36, Rgba([147, 51, 234, 255])),
+    ([0.42, 0.62], 0.2, Rgba([14, 165, 233, 230])),
+    ([0.6, 0.42], 0.17, Rgba([236, 72, 153, 210])),
+    ([0.78, 0.86], 0.38, Rgba([13, 148, 136, 255])),
+];
+const LIGHT_SPOTS: [Spot; 5] = [
+    ([0.18, 0.2], 0.42, Rgba([147, 197, 253, 255])),
+    ([0.82, 0.18], 0.36, Rgba([216, 180, 254, 255])),
+    ([0.42, 0.62], 0.2, Rgba([125, 211, 252, 230])),
+    ([0.6, 0.42], 0.17, Rgba([251, 182, 206, 230])),
+    ([0.78, 0.86], 0.38, Rgba([153, 246, 228, 255])),
+];
 
 impl Drop for Painter {
     fn drop(&mut self) {
@@ -1451,8 +1866,13 @@ fn add(parts: &mut Vec<Rect>, mut part: Rect) {
     parts.push(part);
 }
 
-fn bytes(values: [f32; 4]) -> Vec<u8> {
+fn floats(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_ne_bytes()).collect()
+}
+
+fn plain(color: Rgba) -> D2D1_COLOR_F {
+    let [r, g, b, a] = color.0.map(|v| f32::from(v) / 255.);
+    D2D1_COLOR_F { r, g, b, a }
 }
 
 /// Everything that these items paint once they have their look.
@@ -2486,6 +2906,121 @@ mod tests {
             }
             let again = painter.draw(&mut kept, scale, &scene(11), &[]).unwrap();
             assert!(again.is_none());
+        }
+    }
+
+    fn wall(color: [u8; 3], picture: Option<Source>) -> Arc<Wall> {
+        let monitor = Rect::new((0, 0), (400, 200));
+        Arc::new(Wall {
+            monitor,
+            desktop: monitor,
+            color: Rgba([color[0], color[1], color[2], 255]),
+            picture,
+            position: wallpaper::Position::Stretch,
+        })
+    }
+
+    /// A backdrop of `side` × `side` logical pixels.
+    fn backdrop(wall: &Arc<Wall>, origin: [f32; 2], side: f32, frost: f32) -> Figure {
+        Figure::Backdrop {
+            area: area(0., 0., side, side),
+            radius: 0.,
+            frost,
+            saturation: 1.,
+            behind: Behind {
+                wall: wall.clone(),
+                origin,
+            },
+        }
+    }
+
+    fn glass(wall: &Arc<Wall>, origin: [f32; 2], radius: f32, saturation: f32) -> Figure {
+        Figure::Backdrop {
+            area: area(0., 0., 20., 20.),
+            radius,
+            frost: 4.,
+            saturation,
+            behind: Behind {
+                wall: wall.clone(),
+                origin,
+            },
+        }
+    }
+
+    fn near(a: [u8; 4], b: [u8; 4]) -> bool {
+        a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 3)
+    }
+
+    #[test]
+    fn backdrops_show_their_part_of_the_background() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("fondo.png");
+        // Red on the left half and blue on the right one, once stretched.
+        flag(&file);
+        let wall = wall([0, 0, 0], Some(Source::File(file, None)));
+        let mut painter = Easel::new();
+        let left = glass(&wall, [40., 90.], 0., 1.);
+        let canvas = painter.draw((20, 20), 1., &[left], &[]).unwrap();
+        let red = pixel(canvas, 10, 10);
+        assert!(near(red, [0, 0, 255, 255]), "{red:?}");
+        // Moved over the other half, at twice the scale.
+        let right = glass(&wall, [300., 90.], 0., 1.);
+        let canvas = painter.draw((40, 40), 2., &[right], &[]).unwrap();
+        let blue = pixel(canvas, 20, 20);
+        assert!(near(blue, [255, 0, 0, 255]), "{blue:?}");
+        // Both come from the same blurred background.
+        assert_eq!(painter.painter.frosts.len(), 2);
+    }
+
+    #[test]
+    fn backdrops_round_their_corners_and_change_the_saturation() {
+        let wall = wall([255, 0, 0], None);
+        let mut painter = Easel::new();
+        let figures = [glass(&wall, [0., 0.], 10., 0.)];
+        let canvas = painter.draw((20, 20), 1., &figures, &[]).unwrap();
+        assert_eq!(pixel(canvas, 0, 0), [0, 0, 0, 0]);
+        // Without saturation, red keeps only its luminance.
+        let grey = pixel(canvas, 10, 10);
+        assert!(near(grey, [54, 54, 54, 255]), "{grey:?}");
+        let figures = [glass(&wall, [0., 0.], 10., 1.)];
+        let canvas = painter.draw((20, 20), 1., &figures, &[]).unwrap();
+        assert_eq!(pixel(canvas, 10, 10), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn blurred_backgrounds_are_made_once_and_dropped_when_unused() {
+        let (red, blue) = (wall([255, 0, 0], None), wall([0, 0, 255], None));
+        let mut painter = Easel::new();
+        for origin in [[0., 0.], [50., 20.], [0., 0.]] {
+            let figures = [glass(&red, origin, 0., 1.)];
+            painter.draw((20, 20), 1., &figures, &[]).unwrap();
+        }
+        assert_eq!(painter.painter.frosts.len(), 1);
+        let figures = [glass(&blue, [0., 0.], 0., 1.)];
+        painter.draw((20, 20), 1., &figures, &[]).unwrap();
+        assert_eq!(painter.painter.frosts.len(), 2);
+        // The least used one goes first when there are too many.
+        for frost in 1..=FROSTS {
+            let figures = [backdrop(&blue, [0., 0.], 20., frost as f32)];
+            painter.draw((20, 20), 1., &figures, &[]).unwrap();
+        }
+        assert_eq!(painter.painter.frosts.len(), FROSTS);
+        assert!(painter.painter.frosts.iter().all(|f| f.wall == blue));
+        painter.painter.keep(std::slice::from_ref(&red));
+        assert!(painter.painter.frosts.is_empty());
+    }
+
+    #[test]
+    fn the_sample_background_has_spots_of_colour() {
+        let mut painter = Easel::new();
+        for light in [false, true] {
+            let wall = Arc::new(Wall::sample(light));
+            let base = wall.color.0;
+            let figures = [backdrop(&wall, [940., 520.], 40., 24.)];
+            let canvas = painter.draw((40, 40), 1., &figures, &[]).unwrap();
+            let [b, g, r, a] = pixel(canvas, 20, 20);
+            assert_eq!(a, 255);
+            assert_ne!([r, g, b], [base[0], base[1], base[2]], "{light}");
         }
     }
 }

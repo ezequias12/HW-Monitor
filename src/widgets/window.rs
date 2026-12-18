@@ -19,13 +19,14 @@ use windows_sys::Win32::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetForegroundWindow,
             GetWindowLongPtrW, GetWindowRect, IDC_ARROW, IsWindowVisible, LoadCursorW,
             MA_NOACTIVATE, MONITORINFOF_PRIMARY, PBT_APMRESUMEAUTOMATIC, PostMessageW,
-            RegisterClassExW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE,
-            SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW,
-            SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
-            UpdateLayeredWindowIndirect, WM_APP, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
-            WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-            WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_LAYERED,
-            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+            RegisterClassExW, RegisterWindowMessageW, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA,
+            SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+            SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, ULW_ALPHA,
+            UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WM_APP, WM_CAPTURECHANGED,
+            WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP,
+            WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE,
+            WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+            WS_POPUP,
         },
     },
 };
@@ -45,6 +46,8 @@ pub enum Notice {
     Screens,
     /// Explorer started again and rebuilt the desktop.
     Shell,
+    /// The desktop background or the transparency effects may have changed.
+    Wallpaper,
     /// Another window came to the front.
     Foreground,
     /// A moment after the previous one, when the window order is final.
@@ -70,7 +73,7 @@ pub fn push(notice: Notice) {
         let repeated = matches!(
             notice,
             // Every window receives the broadcasts.
-            Notice::Screens | Notice::Shell | Notice::Foreground
+            Notice::Screens | Notice::Shell | Notice::Foreground | Notice::Wallpaper
         ) && queue.contains(&notice);
         match (queue.last_mut(), notice) {
             // Only the newest pointer position matters.
@@ -141,6 +144,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
         WM_CLOSE => {}
         WM_DISPLAYCHANGE | WM_DPICHANGED => push(Notice::Screens),
         WM_SETTINGCHANGE if w == SPI_SETWORKAREA as usize => push(Notice::Screens),
+        WM_SETTINGCHANGE if w == SPI_SETDESKWALLPAPER as usize => push(Notice::Wallpaper),
+        // The colours and the transparency effects of Windows.
+        // SAFETY: Windows sends either nothing or a NUL terminated string.
+        WM_SETTINGCHANGE if unsafe { named(l, "ImmersiveColorSet") } => push(Notice::Wallpaper),
         WM_POWERBROADCAST if w == PBT_APMRESUMEAUTOMATIC as usize => push(Notice::Screens),
         _ if message == taskbar_created() => push(Notice::Shell),
         // SAFETY: the arguments are the ones Windows sent.
@@ -151,6 +158,29 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
+}
+
+/// Whether the text of a message is `name`.
+///
+/// # Safety
+/// `text` is zero or points to a NUL terminated UTF-16 string.
+unsafe fn named(text: LPARAM, name: &str) -> bool {
+    let text = text as *const u16;
+    if text.is_null() {
+        return false;
+    }
+    let mut at = 0;
+    // SAFETY: reading stops at the first unit that differs, and the NUL at the
+    // end of a shorter string differs from every unit of `name`.
+    unsafe {
+        for expected in name.encode_utf16() {
+            if *text.add(at) != expected {
+                return false;
+            }
+            at += 1;
+        }
+        *text.add(at) == 0
+    }
 }
 
 fn rect(hwnd: HWND) -> Rect {

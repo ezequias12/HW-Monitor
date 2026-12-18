@@ -1,15 +1,197 @@
 //! The desktop background behind the widgets, for the `backdrop` meter.
 //!
 //! Windows paints each monitor with a colour and, over it, a picture placed in
-//! one of six ways. This file works out where that picture goes and how much
-//! smaller the background is kept in memory.
-#![cfg_attr(not(test), allow(dead_code))]
-
-use super::place::Rect;
+//! one of six ways. This file reads what Windows uses, works out where that
+//! picture goes and how much smaller the background is kept in memory.
+//! Drawing it is up to `paint.rs`.
+use super::{place::Rect, scene::Rgba};
+use std::{fs, path::PathBuf, time::SystemTime};
+use windows::{
+    Win32::{
+        System::Com::{
+            CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+        },
+        UI::Shell::{
+            DESKTOP_WALLPAPER_POSITION, DWPOS_CENTER, DWPOS_FIT, DWPOS_SPAN, DWPOS_STRETCH,
+            DWPOS_TILE, DesktopWallpaper, IDesktopWallpaper,
+        },
+    },
+    core::{PCWSTR, PWSTR, Result},
+};
+use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
 /// Longest side of a background kept in memory, in pixels. It is always
 /// blurred, so more detail would not be seen.
 pub const LIMIT: u32 = 768;
+
+/// Size of the monitor of the sample, in its pixels.
+pub const SAMPLE: (i32, i32) = (1920, 1080);
+
+/// What goes over the colour of a monitor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A picture file, with the time it was last changed: a slideshow may
+    /// write a new picture over the same file.
+    File(PathBuf, Option<SystemTime>),
+    /// Spots of colour drawn by the app, for `--skin-shot` and the gallery.
+    Sample { light: bool },
+}
+
+/// What Windows paints behind the desktop of one monitor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wall {
+    /// In screen pixels.
+    pub monitor: Rect,
+    /// Holds every monitor. A picture that spans them all needs it.
+    pub desktop: Rect,
+    /// Behind the picture, and wherever it does not reach.
+    pub color: Rgba,
+    /// `None` when there is only the colour, which includes having the
+    /// transparency effects of Windows turned off.
+    pub picture: Option<Source>,
+    pub position: Position,
+}
+
+impl Wall {
+    /// A monitor of `SAMPLE` pixels with spots of colour.
+    pub fn sample(light: bool) -> Self {
+        let monitor = Rect::new((0, 0), SAMPLE);
+        Self {
+            monitor,
+            desktop: monitor,
+            color: if light {
+                Rgba([238, 242, 255, 255])
+            } else {
+                Rgba([11, 16, 32, 255])
+            },
+            picture: Some(Source::Sample { light }),
+            position: Position::Fill,
+        }
+    }
+}
+
+/// What Windows shows behind each of these monitors, in screen pixels and in
+/// the same order. Whatever cannot be read leaves only the colour, and black
+/// if not even that.
+pub fn read(monitors: &[Rect]) -> Vec<Wall> {
+    let desktop = monitors.iter().copied().reduce(|a, b| Rect {
+        left: a.left.min(b.left),
+        top: a.top.min(b.top),
+        right: a.right.max(b.right),
+        bottom: a.bottom.max(b.bottom),
+    });
+    let mut walls: Vec<_> = monitors
+        .iter()
+        .map(|monitor| Wall {
+            monitor: *monitor,
+            desktop: desktop.unwrap_or(*monitor),
+            color: Rgba([0, 0, 0, 255]),
+            picture: None,
+            position: Position::Fill,
+        })
+        .collect();
+    if let Err(e) = ask(&mut walls, transparent()) {
+        eprintln!("HW Monitor: widgets: no se pudo leer el fondo de pantalla: {e}");
+    }
+    walls
+}
+
+/// Fills in the walls with what `IDesktopWallpaper` says.
+fn ask(walls: &mut [Wall], pictures: bool) -> Result<()> {
+    // SAFETY: COM may already be started in this thread, with this mode or
+    // another one; both are fine. Every string that Windows allocates is
+    // freed once, right after it is copied.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let desktop: IDesktopWallpaper = CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL)?;
+        let color = desktop.GetBackgroundColor()?.0;
+        let position = position(desktop.GetPosition()?);
+        let [r, g, b] = [color, color >> 8, color >> 16].map(|v| (v & 0xff) as u8);
+        for wall in walls.iter_mut() {
+            wall.color = Rgba([r, g, b, 255]);
+            wall.position = position;
+        }
+        if !pictures {
+            return Ok(());
+        }
+        for index in 0..desktop.GetMonitorDevicePathCount()? {
+            let Ok(id) = desktop.GetMonitorDevicePathAt(index) else {
+                continue;
+            };
+            let found = (|| {
+                let rect = desktop.GetMonitorRECT(PCWSTR(id.0))?;
+                let path = owned(desktop.GetWallpaper(PCWSTR(id.0))?);
+                Ok::<_, windows::core::Error>((rect, path))
+            })();
+            CoTaskMemFree(Some(id.0.cast_const().cast()));
+            let Ok((rect, path)) = found else { continue };
+            let rect = Rect {
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+            };
+            let file = Some(PathBuf::from(path))
+                .filter(|p| p.is_file())
+                .or_else(transcoded);
+            let Some(file) = file else { continue };
+            let stamp = fs::metadata(&file).and_then(|m| m.modified()).ok();
+            if let Some(wall) = walls.iter_mut().max_by_key(|w| overlap(&w.monitor, &rect))
+                && overlap(&wall.monitor, &rect) > 0
+            {
+                wall.picture = Some(Source::File(file, stamp));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The text of a string allocated by Windows, which is then freed.
+///
+/// # Safety
+/// `text` comes from a COM call that hands its ownership over.
+unsafe fn owned(text: PWSTR) -> String {
+    // SAFETY: the caller hands over a valid string, freed only here.
+    unsafe {
+        let copy = text.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(text.0.cast_const().cast()));
+        copy
+    }
+}
+
+/// The copy that Windows keeps of the picture in use. Useful when the
+/// original is gone or comes from somewhere without a file.
+fn transcoded() -> Option<PathBuf> {
+    let data = std::env::var_os("APPDATA")?;
+    let file = PathBuf::from(data).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
+    file.is_file().then_some(file)
+}
+
+/// Whether the transparency effects of Windows are on.
+fn transparent() -> bool {
+    let value = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("EnableTransparency"));
+    !matches!(value, Ok(0))
+}
+
+fn position(value: DESKTOP_WALLPAPER_POSITION) -> Position {
+    match value {
+        DWPOS_CENTER => Position::Center,
+        DWPOS_TILE => Position::Tile,
+        DWPOS_STRETCH => Position::Stretch,
+        DWPOS_FIT => Position::Fit,
+        DWPOS_SPAN => Position::Span,
+        _ => Position::Fill,
+    }
+}
+
+/// Area shared by two rectangles.
+fn overlap(a: &Rect, b: &Rect) -> i64 {
+    let w = a.right.min(b.right) - a.left.max(b.left);
+    let h = a.bottom.min(b.bottom) - a.top.max(b.top);
+    i64::from(w.max(0)) * i64::from(h.max(0))
+}
 
 /// How Windows places the picture: Settings > Personalization > Background.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

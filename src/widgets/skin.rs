@@ -97,6 +97,8 @@ pub struct Skin {
     pub tokens: bool,
     /// Whether its tokens file defines dark and light themes.
     pub themed: bool,
+    /// Whether the light theme of its tokens was chosen.
+    pub light: bool,
     pub size: [f32; 2],
     /// In the order of the file.
     pub vars: Vec<Var>,
@@ -278,6 +280,14 @@ pub enum Shape {
         fill: Option<Ink>,
         stroke: Option<(Ink, f32)>,
     },
+    /// The desktop background behind the widget, blurred: glass.
+    Backdrop {
+        radius: f32,
+        /// How far the blur spreads, in logical pixels.
+        frost: f32,
+        /// 1 leaves the colours as they are.
+        saturation: f32,
+    },
 }
 
 impl Skin {
@@ -351,7 +361,7 @@ impl Skin {
                     list.extend(ink(color));
                     list.extend(fill.as_ref().and_then(ink));
                 }
-                Shape::Image { .. } | Shape::Cover { .. } => {}
+                Shape::Image { .. } | Shape::Cover { .. } | Shape::Backdrop { .. } => {}
                 Shape::Spectrum { color, .. } => list.extend(ink(color)),
                 Shape::Histogram { source, color, .. } => {
                     list.push(Key::Metric(*source));
@@ -370,6 +380,12 @@ impl Skin {
             }
             list
         })
+    }
+
+    /// Whether it shows the desktop background behind it.
+    pub fn glass(&self) -> bool {
+        let backdrop = |m: &Meter| matches!(m.shape, Shape::Backdrop { .. });
+        self.meters.iter().any(backdrop)
     }
 
     /// Files that change how the skin looks.
@@ -586,7 +602,8 @@ pub fn system_light_theme() -> bool {
 }
 
 /// Reads shared pack design tokens from `../tokens.toml` and selects the theme.
-fn load_tokens(dir: &Path, mode: &str) -> Result<(BTreeMap<String, String>, bool), String> {
+/// Also says whether it defines both themes and whether the light one was chosen.
+fn load_tokens(dir: &Path, mode: &str) -> Result<(BTreeMap<String, String>, bool, bool), String> {
     let Some(parent) = dir.parent() else {
         return Err(format!("{TOKENS_FILE}: falta la carpeta del pack"));
     };
@@ -626,7 +643,7 @@ fn load_tokens(dir: &Path, mode: &str) -> Result<(BTreeMap<String, String>, bool
             .ok_or_else(|| format!("{TOKENS_FILE}: `[tokens]` tiene que ser una tabla"))?;
         insert_table(tokens, "tokens")?;
     }
-    let mut themed = false;
+    let (mut themed, mut light) = (false, false);
     if let Some(themes) = table.get("themes") {
         let themes = themes
             .get_ref()
@@ -654,8 +671,9 @@ fn load_tokens(dir: &Path, mode: &str) -> Result<(BTreeMap<String, String>, bool
             .and_then(|v| v.get_ref().as_table())
             .ok_or_else(|| format!("{TOKENS_FILE}: falta la tabla `[themes.{chosen}]`"))?;
         insert_table(selected, &format!("themes.{chosen}"))?;
+        light = chosen == "light";
     }
-    Ok((out, themed))
+    Ok((out, themed, light))
 }
 
 fn variables(table: Field, replaced: &BTreeMap<String, String>) -> Checked<Vec<Var>> {
@@ -1138,17 +1156,17 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
         Some(table) => variables(table, replaced)?,
         None => Vec::new(),
     };
-    let (tokens, themed) = if use_tokens {
+    let (tokens, themed, light) = if use_tokens {
         let mode = vars
             .iter()
             .find(|v| v.name == "theme")
             .map(|v| v.value.as_str())
             .or_else(|| replaced.get("theme").map(String::as_str))
             .unwrap_or("auto");
-        let (map, themed) = load_tokens(dir, mode).map_err(|why| Fault { at: None, why })?;
-        (Some(map), themed)
+        let (map, themed, light) = load_tokens(dir, mode).map_err(|why| Fault { at: None, why })?;
+        (Some(map), themed, light)
     } else {
-        (None, false)
+        (None, false, false)
     };
     let meters = match root.get("meter") {
         Some(list) => meters(dir, list, &vars, tokens.as_ref())?,
@@ -1164,6 +1182,7 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
         source,
         tokens: use_tokens,
         themed,
+        light,
         size,
         vars,
         meters,
@@ -1216,6 +1235,7 @@ fn meter(dir: &Path, mut fields: Fields) -> Checked<Meter> {
         "histogram" => (histogram(&mut fields)?, true),
         "needle" => (needle(dir, &mut fields)?, true),
         "shape" => (outline(&mut fields)?, false),
+        "backdrop" => (backdrop(&mut fields)?, true),
         _ => return Err(field.fault(format!("tipo desconocido `{kind}`"))),
     };
     let [x, y] = match fields.get("at") {
@@ -1420,6 +1440,14 @@ fn cover(fields: &mut Fields) -> Checked<Shape> {
     Ok(Shape::Cover {
         opacity: fields.number_or("opacity", (0., 1.), 1.)?,
         fit: fit(fields, Fit::Cover)?,
+    })
+}
+
+fn backdrop(fields: &mut Fields) -> Checked<Shape> {
+    Ok(Shape::Backdrop {
+        radius: fields.number_or("radius", LENGTH, 0.)?,
+        frost: fields.number_or("frost", (0., 100.), 24.)?,
+        saturation: fields.number_or("saturation", (0., 3.), 1.)?,
     })
 }
 
@@ -1628,6 +1656,7 @@ color = "level:cpu.temp $soft"
             source: String::new(),
             tokens: false,
             themed: false,
+            light: false,
             size: [260., 120.],
             vars: vec![
                 var("soft", "Texto suave", "#ffffff99"),
@@ -2241,6 +2270,25 @@ max = "$total""#
                 9,
                 "clave desconocida `bars` en `shape`",
             ),
+            ("backdrop", "", 5, "falta `size` en `backdrop`"),
+            (
+                "backdrop",
+                "size = [9, 9]\nfrost = 101",
+                8,
+                "`frost` tiene que estar entre 0 y 100",
+            ),
+            (
+                "backdrop",
+                "size = [9, 9]\nsaturation = 3.5",
+                8,
+                "`saturation` tiene que estar entre 0 y 3",
+            ),
+            (
+                "backdrop",
+                "size = [9, 9]\nfill = '#fff'",
+                8,
+                "clave desconocida `fill` en `backdrop`",
+            ),
         ] {
             let text = format!("{HEAD}[[meter]]\ntype = '{kind}'\n{keys}");
             fails(&text, line, why);
@@ -2330,6 +2378,27 @@ max = "$total""#
                 radius: 0.,
             }
         );
+    }
+
+    #[test]
+    fn backdrops_are_read_with_their_defaults() {
+        let usual = Shape::Backdrop {
+            radius: 0.,
+            frost: 24.,
+            saturation: 1.,
+        };
+        assert_eq!(shape("backdrop", ""), usual);
+        let keys = "radius = 28\nfrost = 0\nsaturation = 1.8";
+        let glass = Shape::Backdrop {
+            radius: 28.,
+            frost: 0.,
+            saturation: 1.8,
+        };
+        assert_eq!(shape("backdrop", keys), glass);
+        let skin = only(Path::new("no-such-folder"), "backdrop", "").unwrap();
+        assert!(skin.glass());
+        let skin = only(Path::new("no-such-folder"), "box", "fill = '#fff'").unwrap();
+        assert!(!skin.glass());
     }
 
     #[test]

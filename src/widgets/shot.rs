@@ -2,9 +2,10 @@
 use super::{
     motion::Motion,
     paint::Painter,
-    scene,
+    scene::{self, Behind},
     skin::Skin,
     value::{Clock, Data, Power},
+    wallpaper::{SAMPLE, Wall},
 };
 use crate::{
     metrics::{Kind, Metric, Reading, Section},
@@ -91,6 +92,15 @@ fn render(
 ) -> Outcome<(Skin, (i32, i32), Vec<u8>)> {
     let skin = Skin::load(dir, vars)?;
     let scale = scale(skin.size);
+    let size: (i32, i32) = skin.size.map(|v| (v * scale).ceil() as i32).into();
+    // Glass shows the middle of a sample background in the colours of its theme.
+    let behind = Behind {
+        wall: Arc::new(Wall::sample(skin.light)),
+        origin: [
+            ((SAMPLE.0 - size.0) / 2).max(0) as f32,
+            ((SAMPLE.1 - size.1) / 2).max(0) as f32,
+        ],
+    };
     let state = sample();
     let figures = scene::build(
         &skin,
@@ -103,8 +113,8 @@ fn render(
             now: Instant::now(),
         },
         &mut Motion::default(),
+        Some(&behind),
     );
-    let size = skin.size.map(|v| (v * scale).ceil() as i32).into();
     // Otherwise a broken image of another skin would count as one of this.
     painter.forget();
     let mut surface = painter.surface(size)?;

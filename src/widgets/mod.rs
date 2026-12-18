@@ -23,15 +23,17 @@ use crate::{
 use motion::Motion;
 use paint::{Painter, Surface};
 use place::Rect;
-use scene::{Align, Area, CRITICAL, Figure, Font, HIGH, Rgba};
+use scene::{Align, Area, Behind, CRITICAL, Figure, Font, HIGH, Rgba};
 use skin::{Click, Skin};
 use stack::Stack;
 use std::{
     error::Error,
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant, SystemTime},
 };
 use value::{Clock, Data, Power};
+use wallpaper::Wall;
 use window::{Monitor, Notice, Window};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
 
@@ -46,6 +48,9 @@ const SLACK: i32 = 4;
 
 /// Size of a widget whose skin has never been valid.
 const BROKEN: [f32; 2] = [280., 96.];
+/// How often the desktop background is read again, for slideshows. Changes
+/// made in Settings arrive at once.
+const WALLS: Duration = Duration::from_secs(60);
 
 struct Open {
     config: Widget,
@@ -321,10 +326,10 @@ impl Open {
             .collect()
     }
 
-    fn figures(&mut self, data: &Data, editing: bool) -> Vec<Figure> {
+    fn figures(&mut self, data: &Data, editing: bool, behind: Option<&Behind>) -> Vec<Figure> {
         self.motion.begin(Instant::now());
         let mut figures = match &self.skin {
-            Some(skin) => scene::build(skin, data, &mut self.motion),
+            Some(skin) => scene::build(skin, data, &mut self.motion, behind),
             None => Vec::new(),
         };
         if let Some(error) = &self.error {
@@ -362,6 +367,11 @@ pub struct Widgets {
     drag: Option<Drag>,
     /// Every widget is in sight, with its border, and can be moved.
     editing: bool,
+    /// What Windows paints behind each monitor, by its name. Read only while a
+    /// skin has a backdrop.
+    walls: Vec<(String, Arc<Wall>)>,
+    /// When `walls` was read.
+    walls_read: Option<Instant>,
 }
 
 impl Widgets {
@@ -547,6 +557,9 @@ impl Widgets {
             }
             open.area = area;
             open.stale = true;
+            if let Some(behind) = behind(&self.walls, open) {
+                scene::shift(&mut open.figures, &behind);
+            }
             open.window
                 .set_click_through(open.config.click_through && !self.editing);
             if let Some(stack) = &self.stack {
@@ -603,9 +616,13 @@ impl Widgets {
             power: Power::now(),
             now: self.sampled.unwrap_or_else(Instant::now),
         };
+        if self.read_walls(false) {
+            self.shift_all();
+        }
         for open in self.open.iter_mut().filter(|o| which(o)) {
             open.clicks = open.clicks(&data);
-            let figures = open.figures(&data, self.editing);
+            let behind = behind(&self.walls, open);
+            let figures = open.figures(&data, self.editing, behind.as_ref());
             if figures != open.figures {
                 open.figures = figures;
                 open.stale = true;
@@ -647,6 +664,59 @@ impl Widgets {
         }
     }
 
+    /// Reads the desktop backgrounds again when a skin needs them and they are
+    /// old, or always with `force`. Returns whether any changed.
+    fn read_walls(&mut self, force: bool) -> bool {
+        let glass = self
+            .open
+            .iter()
+            .any(|o| o.skin.as_ref().is_some_and(Skin::glass));
+        if !glass {
+            let had = !self.walls.is_empty();
+            self.walls.clear();
+            self.walls_read = None;
+            if let Some(painter) = &mut self.painter {
+                painter.keep(&[]);
+            }
+            return had;
+        }
+        if !force && self.walls_read.is_some_and(|read| read.elapsed() < WALLS) {
+            return false;
+        }
+        self.walls_read = Some(Instant::now());
+        let screens: Vec<_> = self.monitors.iter().map(|m| m.full).collect();
+        let names = self.monitors.iter().map(|m| m.name.clone());
+        let walls: Vec<_> = names
+            .zip(wallpaper::read(&screens))
+            .map(|(name, wall)| {
+                // The same one is kept, so that figures and caches still match.
+                let old = self.walls.iter().find(|(_, old)| **old == wall);
+                (
+                    name,
+                    old.map_or_else(|| Arc::new(wall), |(_, old)| old.clone()),
+                )
+            })
+            .collect();
+        let changed = walls != self.walls;
+        self.walls = walls;
+        if let Some(painter) = &mut self.painter {
+            let used: Vec<_> = self.walls.iter().map(|(_, wall)| wall.clone()).collect();
+            painter.keep(&used);
+        }
+        changed
+    }
+
+    /// Gives every backdrop what is behind its widget now.
+    fn shift_all(&mut self) {
+        for open in &mut self.open {
+            if let Some(behind) = behind(&self.walls, open)
+                && scene::shift(&mut open.figures, &behind)
+            {
+                open.stale = true;
+            }
+        }
+    }
+
     /// Follows "show desktop" and full-screen programs.
     fn restack(&mut self) {
         let Some(stack) = &mut self.stack else { return };
@@ -675,6 +745,7 @@ impl Widgets {
                 Notice::Menu(id, _) => events.push(Event::Menu(id)),
                 Notice::Screens => {
                     self.monitors = window::monitors();
+                    self.read_walls(true);
                     self.arrange();
                 }
                 Notice::Shell => {
@@ -682,7 +753,14 @@ impl Widgets {
                         stack.reset();
                     }
                     self.monitors = window::monitors();
+                    self.read_walls(true);
                     self.arrange();
+                }
+                Notice::Wallpaper => {
+                    if self.read_walls(true) {
+                        self.shift_all();
+                        self.paint();
+                    }
                 }
                 Notice::Foreground => {
                     self.restack();
@@ -722,7 +800,8 @@ impl Widgets {
 
     fn pull(&mut self, id: window::Id, at: (i32, i32)) {
         let Some(drag) = &mut self.drag else { return };
-        let open = &self.open[drag.index];
+        let index = drag.index;
+        let open = &self.open[index];
         if open.window.id() != id {
             return;
         }
@@ -737,15 +816,25 @@ impl Widgets {
         let free = unsafe { GetAsyncKeyState(VK_CONTROL.into()) } < 0;
         if !free && let Some(monitor) = at_point(&self.monitors, at) {
             let others: Vec<_> = (0..self.open.len())
-                .filter(|i| *i != drag.index)
+                .filter(|i| *i != index)
                 .map(|i| self.open[i].area)
                 .collect();
             let reach = (REACH * monitor.scale) as i32;
             to = place::snap(to, size, &monitor.work, &others, reach);
         }
-        let open = &mut self.open[drag.index];
+        let open = &mut self.open[index];
         open.area = Rect::new(to, size);
-        open.window.move_to(to);
+        let shifted =
+            behind(&self.walls, open).is_some_and(|b| scene::shift(&mut open.figures, &b));
+        if shifted {
+            // Painting also moves it, so the glass does not lag behind.
+            open.stale = true;
+            self.paint();
+        }
+        let open = &self.open[index];
+        if !shifted || open.stale {
+            open.window.move_to(to);
+        }
     }
 
     fn release(&mut self, id: window::Id) -> Option<Event> {
@@ -798,6 +887,18 @@ fn draw(painter: &mut Option<Painter>, open: &mut Open, opacity: u8) -> Result<(
     open.window
         .present(surface.canvas(), &open.area, opacity, dirty)?;
     Ok(())
+}
+
+/// What is behind a widget, if a background was read for its monitor.
+fn behind(walls: &[(String, Arc<Wall>)], open: &Open) -> Option<Behind> {
+    let (_, wall) = walls.iter().find(|(name, _)| *name == open.monitor)?;
+    Some(Behind {
+        wall: wall.clone(),
+        origin: [
+            (open.area.left - wall.monitor.left) as f32,
+            (open.area.top - wall.monitor.top) as f32,
+        ],
+    })
 }
 
 fn report(e: &(impl std::fmt::Display + ?Sized)) {

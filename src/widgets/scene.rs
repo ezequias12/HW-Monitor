@@ -5,6 +5,7 @@ use super::{
     outline::Outline,
     skin::{Direction, Fit, Gauge, Hand, Ink, Meter, Shape, Skin},
     value::Data,
+    wallpaper::Wall,
 };
 use crate::{
     metrics::Metric,
@@ -183,26 +184,68 @@ pub enum Figure {
         opacity: f32,
         fit: Fit,
     },
+    /// The part of the desktop background that is behind the area, blurred
+    /// and with its saturation multiplied.
+    Backdrop {
+        area: Area,
+        radius: f32,
+        /// How far the blur spreads, in logical pixels.
+        frost: f32,
+        saturation: f32,
+        behind: Behind,
+    },
     /// Others, with something done to them as a whole.
     Styled { figures: Vec<Figure>, look: Look },
+}
+
+/// What is behind a widget on the screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Behind {
+    pub wall: Arc<Wall>,
+    /// Where the top left corner of the widget is, in physical pixels from
+    /// the top left corner of the monitor of the wall.
+    pub origin: [f32; 2],
+}
+
+/// Gives the backdrops of these figures what is behind their widget now, after
+/// it moved or the background changed. Returns whether any of them changed.
+pub fn shift(figures: &mut [Figure], now: &Behind) -> bool {
+    let mut changed = false;
+    for figure in figures {
+        match figure {
+            Figure::Backdrop { behind, .. } if behind != now => {
+                behind.clone_from(now);
+                changed = true;
+            }
+            Figure::Styled { figures, .. } => changed |= shift(figures, now),
+            _ => {}
+        }
+    }
+    changed
 }
 
 /// Colours of the levels, the same as in the panel.
 pub const HIGH: Rgba = Rgba([245, 165, 36, 255]);
 pub const CRITICAL: Rgba = Rgba([255, 99, 105, 255]);
 
-/// What the skin looks like with this data.
-pub fn build(skin: &Skin, data: &Data, motion: &mut Motion) -> Vec<Figure> {
+/// What the skin looks like with this data. Backdrops need to know what is
+/// `behind` the widget: without it they are left out.
+pub fn build(
+    skin: &Skin,
+    data: &Data,
+    motion: &mut Motion,
+    behind: Option<&Behind>,
+) -> Vec<Figure> {
     let mut figures = Vec::with_capacity(skin.meters.len());
     let meters = skin.meters.iter().enumerate();
     for (index, meter) in meters.filter(|(_, m)| m.shown(data)) {
         let mut part = |gauge: &Gauge, circle| part_of(gauge, data, (index, circle), motion);
         if meter.look == Look::default() {
-            shape(meter, data, &mut part, &mut figures);
+            shape(meter, data, &mut part, behind, &mut figures);
             continue;
         }
         let mut own = Vec::new();
-        shape(meter, data, &mut part, &mut own);
+        shape(meter, data, &mut part, behind, &mut own);
         if !own.is_empty() {
             figures.push(Figure::Styled {
                 figures: own,
@@ -218,6 +261,7 @@ fn shape(
     meter: &Meter,
     data: &Data,
     part: &mut impl FnMut(&Gauge, bool) -> Option<f32>,
+    behind: Option<&Behind>,
     figures: &mut Vec<Figure>,
 ) {
     let area = meter.area;
@@ -426,6 +470,17 @@ fn shape(
                 });
             }
         }
+        Shape::Backdrop {
+            radius,
+            frost,
+            saturation,
+        } => figures.extend(behind.map(|behind| Figure::Backdrop {
+            area,
+            radius: *radius,
+            frost: *frost,
+            saturation: *saturation,
+            behind: behind.clone(),
+        })),
     }
 }
 
@@ -690,6 +745,7 @@ mod tests {
             source: String::new(),
             tokens: false,
             themed: false,
+            light: false,
             size: [200., 100.],
             vars: Vec::new(),
             meters: shapes
@@ -711,6 +767,15 @@ mod tests {
     }
 
     fn build_skin(state: &State, now: Instant, skin: &Skin) -> Vec<Figure> {
+        build_behind(state, now, skin, None)
+    }
+
+    fn build_behind(
+        state: &State,
+        now: Instant,
+        skin: &Skin,
+        behind: Option<&Behind>,
+    ) -> Vec<Figure> {
         let clock = Clock {
             year: 2026,
             month: 12,
@@ -732,7 +797,71 @@ mod tests {
                 now,
             },
             &mut Motion::default(),
+            behind,
         )
+    }
+
+    #[test]
+    fn backdrops_show_what_is_behind_and_follow_the_widget() {
+        let glass = Shape::Backdrop {
+            radius: 28.,
+            frost: 30.,
+            saturation: 1.8,
+        };
+        // Without knowing what is behind there is nothing to draw.
+        assert!(show(&State::new(), glass.clone()).is_empty());
+        let behind = Behind {
+            wall: Arc::new(Wall::sample(false)),
+            origin: [100., 50.],
+        };
+        let skin = skin(vec![
+            glass,
+            Shape::Box {
+                fill: Some(Ink::Fixed(WHITE)),
+                radius: 0.,
+                border: None,
+            },
+        ]);
+        let mut figures = build_behind(&State::new(), Instant::now(), &skin, Some(&behind));
+        let backdrop = Figure::Backdrop {
+            area: AREA,
+            radius: 28.,
+            frost: 30.,
+            saturation: 1.8,
+            behind: behind.clone(),
+        };
+        assert_eq!(figures[0], backdrop);
+        assert_eq!(figures.len(), 2);
+        // Moving the widget moves only what is behind it, inside styles too.
+        let mut styled = vec![Figure::Styled {
+            figures: figures.clone(),
+            look: Look::default(),
+        }];
+        let moved = Behind {
+            origin: [140., 60.],
+            ..behind
+        };
+        assert!(shift(&mut figures, &moved));
+        assert!(!shift(&mut figures, &moved));
+        let Figure::Backdrop { behind: now, .. } = &figures[0] else {
+            panic!("{figures:?}");
+        };
+        assert_eq!(*now, moved);
+        // Another background is also taken.
+        let lit = Behind {
+            wall: Arc::new(Wall::sample(true)),
+            ..moved.clone()
+        };
+        let mut lit_figures = figures.clone();
+        assert!(shift(&mut lit_figures, &lit));
+        assert!(shift(&mut styled, &moved));
+        assert_eq!(
+            styled[0],
+            Figure::Styled {
+                figures,
+                look: Look::default(),
+            }
+        );
     }
 
     fn show(state: &State, shape: Shape) -> Vec<Figure> {
