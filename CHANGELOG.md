@@ -9,6 +9,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - Adaptaciones de skins MIT de Rainmeter (`marcopixel/SysDash` y `HelloWorld017/Fluent`) con atribución explícita y guía de traducción en `docs/adaptar-skins.md`.
 - Nueva vista **Comparar** y filtros por pack + selector de vista previa claro/oscuro en **Configuración → Widgets**, submenús por pack en la bandeja y catálogo visual comparativo en `docs/catalogo-packs.html`.
 - Datos `battery.*` (porcentaje, estado, autonomía) disponibles para skins.
+- Nuevo pack **Cristal** (`skins/cristal/`, 12 widgets en 8 categorías): vidrio al estilo de los conceptos de Windows 12 y de Liquid Glass de Apple, con el fondo de pantalla desenfocado detrás de cada widget, cápsulas, radios concéntricos, colores de sistema de Apple y modo claro, oscuro o automático.
+- Elemento nuevo `backdrop` para skins: dibuja el fondo de pantalla que queda detrás del widget, desenfocado (`frost`) y más saturado (`saturation`), como Mica. Respeta cómo está ubicado el fondo en cada monitor (centrar, mosaico, expandir, ajustar, rellenar o extender) y se actualiza al cambiarlo. Con la transparencia de Windows apagada usa el color de fondo.
+- El catálogo visual `docs/catalogo-packs.html` compara los tres packs.
 
 ## [1.1.0] - 2026-12-16
 
