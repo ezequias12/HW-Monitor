@@ -1,0 +1,386 @@
+[skin]
+format = 1
+name = "Clima"
+author = "ezequias12"
+license = "MIT"
+category = "Clima"
+description = "Temperatura, cielo y los próximos tres días sobre vidrio"
+tokens = true
+size = [352, 276]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Glass card
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [316, 236]
+radius = "$radius_card"
+fill = "$glass_base"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "backdrop"
+at = [18, 12]
+size = [316, 236]
+radius = "$radius_card"
+frost = "$glass_frost"
+saturation = "$glass_saturation"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [316, 236]
+radius = "$radius_card"
+fill = "$glass_tint"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [316, 236]
+radius = "$radius_card"
+fill = "$glass_sheen"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [316, 236]
+radius = "$radius_card"
+border = "$glass_edge"
+border_width = "$edge_width"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [316, 236]
+radius = "$radius_card"
+border = "$glass_rim"
+border_width = "$rim_width"
+
+# ---- Now
+
+[[meter]]
+type = "text"
+at = [40, 30]
+size = [200, 18]
+text = "{weather.city}"
+font = "$font_text"
+font_size = "$text_subhead"
+weight = "$weight_semibold"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [312, 31]
+text = "{weather.time}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [37, 44]
+text = "{weather.temp:value}°"
+font = "$font_display"
+font_size = "$text_hero"
+weight = "$weight_semibold"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [40, 120]
+size = [190, 20]
+text = "{weather.text:title}"
+font = "$font_text"
+font_size = "$text_subhead"
+weight = "$weight_semibold"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [40, 140]
+text = "Máx. {weather.max:value}° · Mín. {weather.min:value}°"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+color = "$text_secondary"
+show = "weather.known"
+
+# ---- Sky icon
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M32 16 L32 10 M43.3 20.7 L47.6 16.4 M48 32 L54 32 M43.3 43.3 L47.6 47.6 M32 48 L32 54 M20.7 43.3 L16.4 47.6 M16 32 L10 32 M20.7 20.7 L16.4 16.4"
+color = "$sun"
+width = "$stroke_icon"
+show = "weather.code <= 1 && weather.day"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M21 32 A11 11 0 1 1 43 32 A11 11 0 1 1 21 32 Z"
+fill = "$sun"
+show = "weather.code <= 1 && weather.day"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M46.8 34.5 A15 15 0 1 1 31.2 17 A12 12 0 0 0 46.8 34.5 Z"
+fill = "$cloud"
+show = "weather.code <= 1 && !weather.day"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M42 10 L42 6 M50.5 13.5 L53.3 10.7 M54 22 L58 22 M50.5 30.5 L53.3 33.3 M33.5 13.5 L30.7 10.7"
+color = "$sun"
+width = "$stroke_icon"
+show = "weather.code == 2 && weather.day"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M34 22 A8 8 0 1 1 50 22 A8 8 0 1 1 34 22 Z"
+fill = "$sun"
+show = "weather.code == 2 && weather.day"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M52 23 A10 10 0 1 1 41 12 A8 8 0 0 0 52 23 Z"
+fill = "$cloud"
+show = "weather.code == 2 && !weather.day"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M5 43 A8.3 8.3 0 1 1 21.6 43 A8.3 8.3 0 1 1 5 43 Z M12.4 34.7 A12 12 0 1 1 36.3 34.7 A12 12 0 1 1 12.4 34.7 Z M26.2 42 A9.2 9.2 0 1 1 44.6 42 A9.2 9.2 0 1 1 26.2 42 Z M13.3 42 H35.4 V51.2 H13.3 Z"
+fill = "$cloud"
+shadow = "$lift"
+shadow_blur = "$lift_blur"
+shadow_at = ["$shadow_x", "$lift_y"]
+show = "weather.code == 2"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M12 40 A9 9 0 1 1 30 40 A9 9 0 1 1 12 40 Z M20 31 A13 13 0 1 1 46 31 A13 13 0 1 1 20 31 Z M35 39 A10 10 0 1 1 55 39 A10 10 0 1 1 35 39 Z M21 39 H45 V49 H21 Z"
+fill = "$cloud"
+shadow = "$lift"
+shadow_blur = "$lift_blur"
+shadow_at = ["$shadow_x", "$lift_y"]
+show = "weather.code == 3"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M14 24 H50 M18 32 H46 M14 40 H50 M20 48 H44"
+color = "$cloud_shade"
+width = "$stroke_icon"
+show = "weather.code == 45 || weather.code == 48"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M12 34 A9 9 0 1 1 30 34 A9 9 0 1 1 12 34 Z M20 25 A13 13 0 1 1 46 25 A13 13 0 1 1 20 25 Z M35 33 A10 10 0 1 1 55 33 A10 10 0 1 1 35 33 Z M21 33 H45 V43 H21 Z"
+fill = "$cloud"
+shadow = "$lift"
+shadow_blur = "$lift_blur"
+shadow_at = ["$shadow_x", "$lift_y"]
+show = "weather.code >= 51"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M25 48 L21.5 57 M34 48 L30.5 57 M43 48 L39.5 57"
+color = "$rain"
+width = "$stroke_icon"
+show = "weather.code >= 51 && weather.code <= 67 || weather.code >= 80 && weather.code <= 82"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M22.1 51 A1.9 1.9 0 1 1 25.9 51 A1.9 1.9 0 1 1 22.1 51 Z M31.1 51 A1.9 1.9 0 1 1 34.9 51 A1.9 1.9 0 1 1 31.1 51 Z M40.1 51 A1.9 1.9 0 1 1 43.9 51 A1.9 1.9 0 1 1 40.1 51 Z M26.6 58 A1.9 1.9 0 1 1 30.4 58 A1.9 1.9 0 1 1 26.6 58 Z M35.6 58 A1.9 1.9 0 1 1 39.4 58 A1.9 1.9 0 1 1 35.6 58 Z"
+fill = "$cloud_shade"
+show = "weather.code >= 71 && weather.code <= 77 || weather.code == 85 || weather.code == 86"
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M35 44 L27 55 H32.5 L29.5 63 L39 50.5 H33.5 L37 44 Z"
+fill = "$yellow"
+show = "weather.code >= 95"
+
+# ---- Day 1
+
+[[meter]]
+type = "box"
+at = [36, 168]
+size = [88, 62]
+radius = "$radius_small"
+fill = "$plate"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [48, 176]
+text = "{weather.day1_name:title}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_semibold"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [48, 192]
+text = "{weather.day1_max:value}° / {weather.day1_min:value}°"
+font = "$font_text"
+font_size = "$text_subhead"
+weight = "$weight_semibold"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [48, 212]
+text = "Lluvia {weather.day1_rain:value} %"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_medium"
+color = "$rain"
+show = "weather.known"
+
+# ---- Day 2
+
+[[meter]]
+type = "box"
+at = [130, 168]
+size = [88, 62]
+radius = "$radius_small"
+fill = "$plate"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [142, 176]
+text = "{weather.day2_name:title}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_semibold"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [142, 192]
+text = "{weather.day2_max:value}° / {weather.day2_min:value}°"
+font = "$font_text"
+font_size = "$text_subhead"
+weight = "$weight_semibold"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [142, 212]
+text = "Lluvia {weather.day2_rain:value} %"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_medium"
+color = "$rain"
+show = "weather.known"
+
+# ---- Day 3
+
+[[meter]]
+type = "box"
+at = [224, 168]
+size = [88, 62]
+radius = "$radius_small"
+fill = "$plate"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [236, 176]
+text = "{weather.day3_name:title}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_semibold"
+color = "$text_secondary"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [236, 192]
+text = "{weather.day3_max:value}° / {weather.day3_min:value}°"
+font = "$font_text"
+font_size = "$text_subhead"
+weight = "$weight_semibold"
+color = "$text"
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [236, 212]
+text = "Lluvia {weather.day3_rain:value} %"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_medium"
+color = "$rain"
+show = "weather.known"
+
+# ---- No data
+
+[[meter]]
+type = "shape"
+at = [244, 48]
+path = "M12 40 A9 9 0 1 1 30 40 A9 9 0 1 1 12 40 Z M20 31 A13 13 0 1 1 46 31 A13 13 0 1 1 20 31 Z M35 39 A10 10 0 1 1 55 39 A10 10 0 1 1 35 39 Z M21 39 H45 V49 H21 Z"
+fill = "$cloud_shade"
+show = "!weather.known"
+
+[[meter]]
+type = "text"
+at = [40, 34]
+text = "Sin datos del clima"
+font = "$font_text"
+font_size = "$text_title3"
+weight = "$weight_semibold"
+color = "$text"
+show = "!weather.known"
+
+[[meter]]
+type = "text"
+at = [40, 66]
+size = [190, 60]
+text = "{weather.problem}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+color = "$text_secondary"
+wrap = true
+show = "!weather.known"
+
+[[meter]]
+type = "text"
+at = [40, 140]
+size = [272, 40]
+text = "Escribí tu ciudad en Configuración → Widgets."
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+color = "$text_tertiary"
+wrap = true
+show = "!weather.known"

@@ -1,0 +1,154 @@
+[skin]
+format = 1
+name = "Reloj analógico"
+author = "ezequias12"
+license = "MIT"
+category = "Reloj"
+description = "Agujas sobre vidrio, con marcas finas y la fecha en una cápsula"
+tokens = true
+size = [244, 248]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Glass card
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [208, 208]
+radius = "$radius_card"
+fill = "$glass_base"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "backdrop"
+at = [18, 12]
+size = [208, 208]
+radius = "$radius_card"
+frost = "$glass_frost"
+saturation = "$glass_saturation"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [208, 208]
+radius = "$radius_card"
+fill = "$glass_tint"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [208, 208]
+radius = "$radius_card"
+fill = "$glass_sheen"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [208, 208]
+radius = "$radius_card"
+border = "$glass_edge"
+border_width = "$edge_width"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [208, 208]
+radius = "$radius_card"
+border = "$glass_rim"
+border_width = "$rim_width"
+
+# ---- Dial
+
+[[meter]]
+type = "shape"
+at = [18, 12]
+path = "M113.6 12.5 L113.2 16.5 M123.1 14.0 L122.3 17.9 M132.4 16.5 L131.2 20.3 M141.4 20.0 L139.8 23.6 M158.1 29.6 L155.7 32.8 M165.6 35.6 L162.9 38.6 M172.4 42.4 L169.4 45.1 M178.4 49.9 L175.2 52.3 M188.0 66.6 L184.4 68.2 M191.5 75.6 L187.7 76.8 M194.0 84.9 L190.1 85.7 M195.5 94.4 L191.5 94.8 M195.5 113.6 L191.5 113.2 M194.0 123.1 L190.1 122.3 M191.5 132.4 L187.7 131.2 M188.0 141.4 L184.4 139.8 M178.4 158.1 L175.2 155.7 M172.4 165.6 L169.4 162.9 M165.6 172.4 L162.9 169.4 M158.1 178.4 L155.7 175.2 M141.4 188.0 L139.8 184.4 M132.4 191.5 L131.2 187.7 M123.1 194.0 L122.3 190.1 M113.6 195.5 L113.2 191.5 M94.4 195.5 L94.8 191.5 M84.9 194.0 L85.7 190.1 M75.6 191.5 L76.8 187.7 M66.6 188.0 L68.2 184.4 M49.9 178.4 L52.3 175.2 M42.4 172.4 L45.1 169.4 M35.6 165.6 L38.6 162.9 M29.6 158.1 L32.8 155.7 M20.0 141.4 L23.6 139.8 M16.5 132.4 L20.3 131.2 M14.0 123.1 L17.9 122.3 M12.5 113.6 L16.5 113.2 M12.5 94.4 L16.5 94.8 M14.0 84.9 L17.9 85.7 M16.5 75.6 L20.3 76.8 M20.0 66.6 L23.6 68.2 M29.6 49.9 L32.8 52.3 M35.6 42.4 L38.6 45.1 M42.4 35.6 L45.1 38.6 M49.9 29.6 L52.3 32.8 M66.6 20.0 L68.2 23.6 M75.6 16.5 L76.8 20.3 M84.9 14.0 L85.7 17.9 M94.4 12.5 L94.8 16.5"
+color = "$dial_mark"
+width = "$stroke_hairline"
+
+[[meter]]
+type = "shape"
+at = [18, 12]
+path = "M104.0 12.0 L104.0 22.0 M150.0 24.3 L145.0 33.0 M183.7 58.0 L175.0 63.0 M196.0 104.0 L186.0 104.0 M183.7 150.0 L175.0 145.0 M150.0 183.7 L145.0 175.0 M104.0 196.0 L104.0 186.0 M58.0 183.7 L63.0 175.0 M24.3 150.0 L33.0 145.0 M12.0 104.0 L22.0 104.0 M24.3 58.0 L33.0 63.0 M58.0 24.3 L63.0 33.0"
+color = "$dial_mark_strong"
+width = "$stroke_icon"
+
+# ---- Date
+
+[[meter]]
+type = "box"
+at = [92, 150]
+size = [60, 22]
+radius = "$radius_pill"
+fill = "$plate"
+
+[[meter]]
+type = "text"
+at = [122, 154]
+text = "{time.weekday_short:upper} {time.day}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_semibold"
+align = "center"
+color = "$text_secondary"
+
+# ---- Hands
+
+[[meter]]
+type = "needle"
+at = [12, 6]
+size = [220, 220]
+source = "time.hour12"
+length = 50
+tail = 10
+width = "$stroke_hour"
+color = "$hand"
+round = true
+shadow = "$lift"
+shadow_blur = "$lift_blur"
+shadow_at = ["$shadow_x", "$lift_y"]
+
+[[meter]]
+type = "needle"
+at = [12, 6]
+size = [220, 220]
+source = "time.minute"
+length = 76
+tail = 12
+width = "$stroke_minute"
+color = "$hand"
+round = true
+shadow = "$lift"
+shadow_blur = "$lift_blur"
+shadow_at = ["$shadow_x", "$lift_y"]
+
+[[meter]]
+type = "needle"
+at = [12, 6]
+size = [220, 220]
+source = "time.second"
+length = 84
+tail = 18
+width = "$stroke_second"
+color = "$hand_second"
+round = true
+
+# ---- Pin
+
+[[meter]]
+type = "box"
+at = [117, 111]
+size = [10, 10]
+radius = "$radius_pill"
+fill = "$hand_second"
+
+[[meter]]
+type = "box"
+at = [120, 114]
+size = [4, 4]
+radius = "$radius_pill"
+fill = "$pin"

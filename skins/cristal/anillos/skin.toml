@@ -1,0 +1,184 @@
+[skin]
+format = 1
+name = "Anillos"
+author = "ezequias12"
+license = "MIT"
+category = "Sistema"
+description = "Procesador, gráfica y memoria en anillos concéntricos"
+tokens = true
+size = [336, 208]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Glass card
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 168]
+radius = "$radius_card"
+fill = "$glass_base"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "backdrop"
+at = [18, 12]
+size = [300, 168]
+radius = "$radius_card"
+frost = "$glass_frost"
+saturation = "$glass_saturation"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 168]
+radius = "$radius_card"
+fill = "$glass_tint"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 168]
+radius = "$radius_card"
+fill = "$glass_sheen"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 168]
+radius = "$radius_card"
+border = "$glass_edge"
+border_width = "$edge_width"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 168]
+radius = "$radius_card"
+border = "$glass_rim"
+border_width = "$rim_width"
+
+# ---- Rings
+
+[[meter]]
+type = "ring"
+at = [36, 30]
+size = [132, 132]
+source = "cpu.load"
+width = "$stroke_ring"
+color = "$grad_blue"
+back = "$soft_blue"
+round = true
+
+[[meter]]
+type = "ring"
+at = [50, 44]
+size = [104, 104]
+source = "dgpu.load"
+width = "$stroke_ring"
+color = "$grad_purple"
+back = "$soft_purple"
+round = true
+
+[[meter]]
+type = "ring"
+at = [64, 58]
+size = [76, 76]
+source = "memory.ram"
+width = "$stroke_ring"
+color = "$grad_green"
+back = "$soft_green"
+round = true
+
+# ---- CPU
+
+[[meter]]
+type = "text"
+at = [190, 34]
+text = "CPU"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$blue"
+
+[[meter]]
+type = "text"
+at = [189, 48]
+text = "{cpu.load}"
+font = "$font_display"
+font_size = "$text_title3"
+weight = "$weight_semibold"
+color = "level:cpu.load $text"
+
+[[meter]]
+type = "text"
+at = [296, 53]
+text = "{cpu.temp}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "right"
+color = "level:cpu.temp $text_secondary"
+
+# ---- GPU
+
+[[meter]]
+type = "text"
+at = [190, 78]
+text = "GPU"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$purple"
+
+[[meter]]
+type = "text"
+at = [189, 92]
+text = "{dgpu.load}"
+font = "$font_display"
+font_size = "$text_title3"
+weight = "$weight_semibold"
+color = "level:dgpu.load $text"
+
+[[meter]]
+type = "text"
+at = [296, 97]
+text = "{dgpu.temp}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "right"
+color = "level:dgpu.temp $text_secondary"
+
+# ---- RAM
+
+[[meter]]
+type = "text"
+at = [190, 122]
+text = "RAM"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$green"
+
+[[meter]]
+type = "text"
+at = [189, 136]
+text = "{memory.ram:detail}"
+font = "$font_display"
+font_size = "$text_title3"
+weight = "$weight_semibold"
+color = "level:memory.ram $text"
+
+[[meter]]
+type = "text"
+at = [296, 141]
+text = "{memory.ram:value} GB"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "right"
+color = "$text_secondary"
