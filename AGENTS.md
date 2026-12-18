@@ -138,6 +138,7 @@ Solo lo que cambia una decisión futura: fallos, límites encontrados y consumo 
 | Fecha | Tarea | Subagente | Resultado | Regla que queda |
 |---|---|---|---|---|
 | 16/12/2026 | F1 a F5 y 7.3 | Los tres | Sin fallos. Tokens por encargo: haiku 28 a 58 mil, low 28 a 37 mil, medium 49 a 186 mil | Falta el dato de `/usage` |
+| 18/12/2026 | G3.1 y G3.2 | OC | Sin fallos del modelo. Error de encargo, mío: seis skins con 4 o 12 px de más bajo la tarjeta, y el imán las separaba desparejo | Escribir en el encargo la fórmula del tamaño (tarjeta + [36, 40]) y comprobarla con un script antes de delegar |
 
 ### Aprendizaje por tipo de tarea
 
@@ -153,6 +154,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | HTML y JavaScript de documentación con un encargo detallado punto por punto (G1.7: catálogo para tres packs) | Medio | Ninguna. Verificó con `node --check` y no tocó nada más. Unos 6 min | Delegable |
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español a partir del roadmap y los tokens, con estructura y viñetas pedidas (G4.2: README del pack, principios de diseño y `CHANGELOG.md`) | Medio | Mínima: una frase de más y un radio escrito a mano que pedí yo. Unos 7 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML a partir de un diseño ya decidido: coordenadas, datos, tokens y condiciones en tablas, imitando skins guía (G3.1: Calendario, Batería, Disco y Espectro de Cristal) | Medio | Ninguna. Las renderizó, las miró y corrió `check.sh`; tarjeta idéntica a la guía. Unos 5 min | Delegable |
+| 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML con trazados de íconos y marcas de reloj ya calculados, estados con y sin datos y condiciones `show` (G3.2: Red, Anillos, Reloj analógico y Clima de Cristal) | Medio | Ninguna en lo suyo: los 15 trazados y las condiciones salieron exactos. Corregí seis altos que estaban mal en mi encargo, y eso no cuenta contra el modelo. Unos 3 min | Delegable |
 
 ## Plan de implementación
 
@@ -256,7 +258,7 @@ Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = Ope
 - [x] G2.1 **O** `tokens.toml` y `pack.toml`
 - [x] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
 - [x] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía
-- [ ] G3.2 **OC u O** Red, Anillos, Reloj analógico y Clima, según cómo salga G3.1
+- [x] G3.2 **OC u O** Red, Anillos, Reloj analógico y Clima, según cómo salga G3.1
 - [ ] G3.3 **O** Tablero
 - [x] G4.1 **O** `backdrop` en `docs/formato-skin.md`
 - [x] G4.2 **OC** README del pack, `docs/cristal-design-principles.md` y `CHANGELOG.md`
