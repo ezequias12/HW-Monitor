@@ -6,7 +6,7 @@ license = "MIT"
 category = "Almacenamiento"
 description = "Espacio libre de dos unidades y la lectura y escritura del último minuto"
 tokens = true
-size = [336, 228]
+size = [336, 216]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }

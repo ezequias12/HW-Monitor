@@ -6,7 +6,7 @@ license = "MIT"
 category = "Multimedia"
 description = "El sonido de la PC en barras redondeadas sobre vidrio"
 tokens = true
-size = [416, 168]
+size = [416, 156]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
