@@ -247,13 +247,13 @@ Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = Ope
 - [x] G0.1 **O** Investigación, `docs/ROADMAP-cristal.md` y este plan
 - [x] G1.1 **O** Contrato de `backdrop`: tipos, firmas y casos de prueba
 - [x] G1.2 **OC** `wallpaper.rs` puro: dónde va el fondo según el modo y matriz de saturación, con pruebas
-- [ ] G1.3 **O** `wallpaper.rs`: leer el fondo de cada monitor con `IDesktopWallpaper`
-- [ ] G1.4 **O** `skin.rs` y `scene.rs`: elemento `backdrop`
-- [ ] G1.5 **O** `paint.rs`: componer, desenfocar, saturar y recortar
-- [ ] G1.6 **O** `mod.rs`, `window.rs` y `shot.rs`: posición, arrastre, cambio de fondo y fondo de muestra
+- [x] G1.3 **O** `wallpaper.rs`: leer el fondo de cada monitor con `IDesktopWallpaper`
+- [x] G1.4 **O** `skin.rs` y `scene.rs`: elemento `backdrop`
+- [x] G1.5 **O** `paint.rs`: componer, desenfocar, saturar y recortar
+- [x] G1.6 **O** `mod.rs`, `window.rs` y `shot.rs`: posición, arrastre, cambio de fondo y fondo de muestra
 - [x] G1.7 **OC** `docs/catalogo-packs.html` preparado para tres packs
-- [ ] G2.1 **O** `tokens.toml` y `pack.toml`
-- [ ] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
+- [x] G2.1 **O** `tokens.toml` y `pack.toml`
+- [x] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
 - [ ] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía
 - [ ] G3.2 **OC u O** Red, Anillos, Reloj analógico y Clima, según cómo salga G3.1
 - [ ] G3.3 **O** Tablero
