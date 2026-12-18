@@ -1,0 +1,193 @@
+# Shared design tokens for the Cristal pack: Windows 12 concepts + Apple Liquid Glass.
+# Every widget in skins/cristal/ uses these tokens only, never loose visual values.
+#
+# A glass card is six meters with the same `at`, `size` and `radius`, from back
+# to front:
+#   1. box       fill $glass_base, with the shadow. Hidden by the backdrop; shows
+#                only if there is no wallpaper, like Mica falling back to a colour.
+#   2. backdrop  the wallpaper behind, blurred ($glass_frost) and saturated.
+#   3. box       fill $glass_tint, so that text reads on any wallpaper.
+#   4. box       fill $glass_sheen, light coming in from the top edge.
+#   5. box       border $glass_edge, $edge_width wide: the thickness of the glass.
+#   6. box       border $glass_rim, $rim_width wide over it: the specular edge.
+#                Only the inner pixel of the edge is left in sight.
+
+[tokens]
+# Typography: Segoe UI Variable is the closest Windows has to SF Pro.
+font_display = "Segoe UI Variable Display"
+font_text = "Segoe UI Variable Text"
+font_mono = "Geist Mono"
+
+# Apple-like type scale
+text_caption = 11
+text_footnote = 12
+text_subhead = 13
+text_callout = 14
+text_body = 15
+text_headline = 17
+text_title3 = 20
+text_title2 = 24
+text_title1 = 30
+text_large = 36
+text_display = 48
+text_hero = 64
+text_giant = 78
+
+weight_regular = 400
+weight_medium = 500
+weight_semibold = 600
+weight_bold = 700
+
+# Glass material
+glass_frost = 34
+glass_saturation = 1.8
+rim_width = 1.2
+edge_width = 2.2
+
+# Shape: concentric radii. Inside a card with a 14 px margin, 28 - 14 = 14.
+radius_card = 28
+radius_inner = 14
+radius_small = 9
+radius_tiny = 6
+radius_pill = 999
+
+# Strokes and gauges
+stroke_hairline = 1
+stroke_curve = 2.2
+stroke_icon = 2
+stroke_ring = 11
+stroke_ring_md = 8
+stroke_ring_sm = 6
+stroke_hour = 5
+stroke_minute = 3.5
+stroke_second = 1.6
+bar_height = 6
+gap_columns = 3
+gap_spectrum = 4
+
+# Depth
+shadow_blur = 24
+shadow_x = 0
+shadow_y = 8
+lift_blur = 10
+lift_y = 3
+
+[themes.dark]
+# Glass
+glass_base = "#20232d"
+glass_tint = "#14161e8c"
+glass_sheen = "linear 90 #ffffff26 #ffffff08 38% #ffffff00 60%"
+glass_rim = "linear 45 #ffffffb3 #ffffff2e 28% #ffffff0d 52% #ffffff14 72% #ffffff66"
+glass_edge = "#0000002e"
+shadow = "#00000066"
+lift = "#00000040"
+
+# Inside the glass: plates group things without another layer of glass.
+plate = "#ffffff12"
+plate_strong = "#ffffff1f"
+track = "#ffffff24"
+hit_area = "#ffffff02"
+
+# Labels (Apple dark: white, then translucent tints that pick up the backdrop)
+text = "#ffffff"
+text_secondary = "#ebebf5a8"
+text_tertiary = "#ebebf566"
+text_on_accent = "#ffffff"
+
+# Apple system colours, dark variants
+blue = "#0a84ff"
+cyan = "#64d2ff"
+green = "#30d158"
+mint = "#63e6e2"
+orange = "#ff9f0a"
+yellow = "#ffd60a"
+red = "#ff453a"
+pink = "#ff375f"
+purple = "#bf5af2"
+indigo = "#5e5ce6"
+
+# Gradients from one hue to its neighbour, the Windows 12 touch
+grad_blue = "linear 0 #64d2ff #0a84ff"
+grad_purple = "linear 0 #bf5af2 #ff375f"
+grad_green = "linear 0 #63e6e2 #30d158"
+grad_orange = "linear 0 #ffd60a #ff9f0a"
+grad_indigo = "linear 0 #5e5ce6 #bf5af2"
+area_blue = "linear 90 #0a84ff66 #0a84ff00"
+area_purple = "linear 90 #bf5af25c #bf5af200"
+area_green = "linear 90 #30d15852 #30d15800"
+soft_blue = "#0a84ff38"
+soft_purple = "#bf5af238"
+soft_green = "#30d15838"
+soft_orange = "#ff9f0a38"
+soft_red = "#ff453a38"
+
+# Weather icons
+sun = "#ffd60a"
+cloud = "#f2f4f8"
+cloud_shade = "#c7ccd8"
+rain = "#64d2ff"
+
+# Dials
+dial_mark = "#ffffff59"
+dial_mark_strong = "#ffffffd9"
+hand = "#ffffff"
+hand_second = "#ff9f0a"
+pin = "#14161e"
+
+[themes.light]
+# Glass
+glass_base = "#eef1f7"
+glass_tint = "#ffffff99"
+glass_sheen = "linear 90 #ffffff99 #ffffff26 38% #ffffff00 60%"
+glass_rim = "linear 45 #ffffffff #ffffff99 28% #ffffff4d 52% #ffffff59 72% #ffffffd9"
+glass_edge = "#0a0f2e14"
+shadow = "#1b214040"
+lift = "#1b214026"
+
+plate = "#ffffff66"
+plate_strong = "#ffffff8c"
+track = "#3c3c4324"
+hit_area = "#ffffff02"
+
+# Labels (Apple light: near black, then translucent greys)
+text = "#1c1c1e"
+text_secondary = "#3c3c43b8"
+text_tertiary = "#3c3c4380"
+text_on_accent = "#ffffff"
+
+# Apple system colours, light variants
+blue = "#007aff"
+cyan = "#32ade6"
+green = "#34c759"
+mint = "#00c7be"
+orange = "#ff9500"
+yellow = "#ffcc00"
+red = "#ff3b30"
+pink = "#ff2d55"
+purple = "#af52de"
+indigo = "#5856d6"
+
+grad_blue = "linear 0 #32ade6 #007aff"
+grad_purple = "linear 0 #af52de #ff2d55"
+grad_green = "linear 0 #00c7be #34c759"
+grad_orange = "linear 0 #ffcc00 #ff9500"
+grad_indigo = "linear 0 #5856d6 #af52de"
+area_blue = "linear 90 #007aff47 #007aff00"
+area_purple = "linear 90 #af52de40 #af52de00"
+area_green = "linear 90 #34c7593d #34c75900"
+soft_blue = "#007aff29"
+soft_purple = "#af52de29"
+soft_green = "#34c75929"
+soft_orange = "#ff950029"
+soft_red = "#ff3b3029"
+
+sun = "#ff9500"
+cloud = "#ffffff"
+cloud_shade = "#aeb4c2"
+rain = "#007aff"
+
+dial_mark = "#1c1c1e40"
+dial_mark_strong = "#1c1c1ed9"
+hand = "#1c1c1e"
+hand_second = "#ff9500"
+pin = "#ffffff"

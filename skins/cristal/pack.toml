@@ -1,0 +1,18 @@
+[pack]
+name = "Cristal"
+description = "Vidrio líquido sobre tu fondo de pantalla, en modo claro u oscuro"
+style = "Conceptos de Windows 12 + Apple Liquid Glass"
+
+[categories]
+reloj = "Reloj"
+reloj-analogico = "Reloj"
+sistema = "Sistema"
+anillos = "Sistema"
+tablero = "Sistema"
+red = "Red"
+reproductor = "Multimedia"
+espectro = "Multimedia"
+clima = "Clima"
+calendario = "Calendario"
+disco = "Almacenamiento"
+bateria = "Batería"

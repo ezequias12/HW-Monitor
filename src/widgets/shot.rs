@@ -343,17 +343,33 @@ mod tests {
     /// values (raw hex colors, literal fonts, radii, font sizes or weights).
     #[test]
     fn fluent_pack_uses_shared_tokens_without_loose_values() {
+        tokens_only("fluent", 12, &[]);
+    }
+
+    /// The same for Cristal, whose widgets are all made of glass.
+    #[test]
+    fn cristal_pack_is_glass_made_of_shared_tokens() {
+        let skins = tokens_only("cristal", 3, &["frost", "saturation", "width"]);
+        for (folder, skin) in skins {
+            assert!(skin.glass(), "{folder} must have a backdrop");
+        }
+    }
+
+    /// Checks the skins of a pack, with `keys` also bound to tokens, and returns
+    /// them by folder.
+    fn tokens_only(pack: &str, least: usize, keys: &[&str]) -> Vec<(String, Skin)> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("skins");
-        let fluent: Vec<_> = crate::widgets::catalog(&root)
+        let entries: Vec<_> = crate::widgets::catalog(&root)
             .into_iter()
-            .filter(|e| e.pack == "fluent")
+            .filter(|e| e.pack == pack)
             .collect();
         assert!(
-            fluent.len() >= 12,
-            "expected at least 12 Fluent widgets, got {}",
-            fluent.len()
+            entries.len() >= least,
+            "expected at least {least} widgets in {pack}, got {}",
+            entries.len()
         );
-        for entry in fluent {
+        let mut skins = Vec::new();
+        for entry in entries {
             let dir = root.join(&entry.folder);
             let skin = Skin::load(&dir, &BTreeMap::new())
                 .unwrap_or_else(|e| panic!("{}: {e}", entry.folder));
@@ -383,14 +399,15 @@ mod tests {
                     entry.folder,
                     idx + 1
                 );
-                for key in [
+                let shared = [
                     "font",
                     "font_size",
                     "weight",
                     "radius",
                     "border_width",
                     "shadow_blur",
-                ] {
+                ];
+                for key in shared.iter().chain(keys) {
                     if let Some(rest) = code.strip_prefix(key)
                         && let Some(val) = rest.trim_start().strip_prefix('=')
                     {
@@ -404,6 +421,8 @@ mod tests {
                     }
                 }
             }
+            skins.push((entry.folder, skin));
         }
+        skins
     }
 }

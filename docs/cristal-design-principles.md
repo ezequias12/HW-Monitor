@@ -20,14 +20,14 @@ El pack Fluent usaba un relleno semitranslúcido con un brillo pintado encima, y
 
 ### La tarjeta de vidrio en seis capas
 
-De abajo hacia arriba, cada tarjeta es una pila de `[[meter]]`:
+De abajo hacia arriba, cada tarjeta es una pila de `[[meter]]` con el mismo `at`, `size` y `radius`:
 
 1. Caja base con sombra amplia y suave: despega la tarjeta del escritorio. Queda tapada por el `backdrop` y solo se ve si no hay fondo de pantalla.
 2. `backdrop`: el fondo de atrás, desenfocado (`frost`) y más saturado (`saturation`).
-3. Caja de tinte: tiñe hacia oscuro o claro para que el texto se lea sobre cualquier fondo.
+3. Caja de tinte: tiñe hacia oscuro o claro para que el texto se lea sobre cualquier fondo. Va del 55 % (oscuro) al 60 % (claro): con menos, un fondo muy claro deja el texto blanco con poco contraste.
 4. Caja de brillo: una luz suave que entra por el canto superior.
-5. Caja con borde especular: el canto que brilla.
-6. Caja con borde interior, 1 px adentro: le da espesor al canto.
+5. Caja con borde interior (`$edge_width`): le da espesor al canto.
+6. Caja con borde especular (`$rim_width`), encima de la anterior: el canto que brilla. Del borde interior queda a la vista solo el píxel de adentro.
 
 ### El canto especular
 
@@ -70,7 +70,7 @@ Cada skin trae la variable `theme` (`auto`, `dark`, `light`). En `auto` sigue el
 
 ## 3. Cómo armar una tarjeta
 
-Ejemplo de una tarjeta de 300 × 140 en `[16, 12]`, con los tokens del pack. Las dos primeras claves de cada `[[meter]]` son `type` y `at`; `size` es obligatorio en el `backdrop`:
+Ejemplo de una tarjeta de 300 × 140 en `[16, 12]`, con los tokens del pack. `size` es obligatorio en el `backdrop`:
 
 ```toml
 # 1. Base con sombra
@@ -109,7 +109,16 @@ size = [300, 140]
 radius = "$radius_card"
 fill = "$glass_sheen"
 
-# 5. Canto especular
+# 5. Espesor del canto
+[[meter]]
+type = "box"
+at = [16, 12]
+size = [300, 140]
+radius = "$radius_card"
+border = "$glass_edge"
+border_width = "$edge_width"
+
+# 6. Canto especular, encima
 [[meter]]
 type = "box"
 at = [16, 12]
@@ -117,15 +126,9 @@ size = [300, 140]
 radius = "$radius_card"
 border = "$glass_rim"
 border_width = "$rim_width"
-
-# 6. Borde interior, 1 px adentro
-[[meter]]
-type = "box"
-at = [17, 13]
-size = [298, 138]
-radius = 27 # radius_card - 1
-border = "$glass_edge"
 ```
+
+La caja de la sombra deja aire alrededor: con los tokens del pack, unos 18 px a los lados y 28 abajo dentro de `size` de la skin, o la sombra se corta en el borde de la ventana.
 
 Las claves del elemento `backdrop` son `type = "backdrop"`, `at`, `size` (obligatorio), `radius`, `frost` (desenfoque, de 0 a 100) y `saturation` (de 0 a 3; 1 deja el color como está).
 

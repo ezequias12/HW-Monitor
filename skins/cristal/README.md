@@ -4,7 +4,7 @@ Tercer pack oficial de widgets para HW Monitor. Los widgets son de vidrio de ver
 
 ## Estilo y principios visuales
 
-- **Tarjeta de vidrio en seis capas, de atrás hacia adelante:** 1) caja base con sombra amplia y suave, que despega la tarjeta del escritorio; 2) elemento `backdrop`, que dibuja el fondo de pantalla de atrás desenfocado y más saturado; 3) caja de tinte (`$glass_tint`), que tiñe hacia oscuro o claro para que se lea el texto sobre cualquier fondo; 4) caja de brillo (`$glass_sheen`), una luz suave que entra por el borde superior; 5) caja con el canto especular (`$glass_rim`): fuerte arriba a la izquierda, débil a los lados y otra vez visible abajo a la derecha; 6) caja con borde interior (`$glass_edge`), 1 px adentro, que le da espesor al canto.
+- **Tarjeta de vidrio en seis capas, de atrás hacia adelante:** 1) caja base con sombra amplia y suave, que despega la tarjeta del escritorio; 2) elemento `backdrop`, que dibuja el fondo de pantalla de atrás desenfocado y más saturado; 3) caja de tinte (`$glass_tint`), que tiñe hacia oscuro o claro para que se lea el texto sobre cualquier fondo; 4) caja de brillo (`$glass_sheen`), una luz suave que entra por el borde superior; 5) caja con borde interior (`$glass_edge`), que le da espesor al canto; 6) encima, caja con el canto especular (`$glass_rim`): fuerte arriba a la izquierda, débil a los lados y otra vez visible abajo a la derecha.
 - **Formas concéntricas:** la tarjeta tiene un radio grande (26 a 30 px) y lo que va adentro usa el radio exterior menos el margen, para que las esquinas sigan la misma curvatura. Etiquetas, barras y botones van en cápsula.
 - **Tipografía:** *Segoe UI Variable Display* en semibold para las cifras protagonistas y *Segoe UI Variable Text* para las etiquetas, con el color secundario.
 - **Color:** colores de sistema de Apple, con su versión para oscuro y para claro, y degradados de un tono al vecino (celeste a azul, violeta a rosa) en anillos y barras. Un acento por módulo.
@@ -34,7 +34,8 @@ Ver el detalle completo en [`docs/cristal-design-principles.md`](../../docs/cris
 
 - Requiere **HW Monitor 1.2.0 o posterior**, la versión que agrega el elemento `backdrop`.
 - Como Mica, el vidrio muestra el **fondo de pantalla**, no los íconos del escritorio ni las ventanas que queden detrás del widget.
-- Si tenés la transparencia de Windows apagada, o si el fondo no tiene un archivo legible (por ejemplo, Windows Spotlight), el vidrio muestra el **color de fondo de Windows** en su lugar. El tinte de la tarjeta mantiene la lectura del texto en ese caso.
+- Si tenés la transparencia de Windows apagada, un fondo de color sólido o una imagen que no se puede leer, el vidrio muestra el **color de fondo de Windows** en su lugar. El tinte de la tarjeta mantiene la lectura del texto en ese caso.
+- El fondo se vuelve a leer al cambiarlo desde Configuración y, para las presentaciones, una vez por minuto.
 
 ## Créditos y licencias
 
