@@ -208,12 +208,6 @@
       height: auto;
       display: block;
     }
-    .shot-pending {
-      display: none;
-      font-size: 13px;
-      color: var(--muted);
-      text-align: center;
-    }
     .meta {
       padding: 12px 16px;
       border-top: 1px solid var(--border);
@@ -479,7 +473,7 @@
       },
       cristal: {
         dark: [
-          ["$glass_tint", "#14161e5c", "Tinte del vidrio"],
+          ["$glass_tint", "#14161e8c", "Tinte del vidrio"],
           ["$text", "#ffffff", "Texto primario"],
           ["$text_secondary", "#ebebf5a8", "Texto secundario"],
           ["$blue", "#0a84ff", "Azul de sistema"],
@@ -489,7 +483,7 @@
           ["$glass_frost", "34 px", "Desenfoque del fondo"]
         ],
         light: [
-          ["$glass_tint", "#ffffff6b", "Tinte del vidrio"],
+          ["$glass_tint", "#ffffff99", "Tinte del vidrio"],
           ["$text", "#1c1c1e", "Texto primario"],
           ["$text_secondary", "#3c3c43b8", "Texto secundario"],
           ["$blue", "#007aff", "Azul de sistema"],
@@ -512,9 +506,7 @@
       const credit = item.url
         ? `<a href="${item.url}" target="_blank" rel="noreferrer">${item.credit}</a>`
         : item.credit;
-      const image = pack === "cristal"
-        ? `<img src="shots/${shotDir}/${item.id}.png" alt="${pack} ${item.title}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" /><span class="shot-pending">Captura pendiente</span>`
-        : `<img src="shots/${shotDir}/${item.id}.png" alt="${pack} ${item.title}" loading="lazy" />`;
+      const image = `<img src="shots/${shotDir}/${item.id}.png" alt="${pack} ${item.title}" loading="lazy" />`;
       return `
         <article class="widget-card">
           <div class="${stageClass}">
