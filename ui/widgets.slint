@@ -289,6 +289,8 @@ export component WidgetSettings inherits ScrollPane {
     private property <int> columns: max(1, floor((frame - 28px + 12px) / 242px));
     private property <length> card: (frame - 28px - (columns - 1) * 12px) / columns;
     private property <bool> comparing: pack-filter == "compare";
+    // The pack tabs and the preview theme fit side by side.
+    private property <bool> tabs-inline: frame >= 620px;
     content-height: list.preferred-height + pad;
 
     // The rows are updated in place, so which one is expanded is kept here. It
@@ -345,13 +347,14 @@ export component WidgetSettings inherits ScrollPane {
                 y: 32px; width: parent.width; height: self.preferred-height; spacing: 12px;
                 padding-left: 14px; padding-right: 14px;
                 Rectangle {
-                    height: root.wide ? 28px : 62px;
+                    height: root.tabs-inline ? 28px : 62px;
                     HorizontalLayout {
                         x: 0; y: 0; width: self.preferred-width; height: 28px; spacing: 6px;
                         for tab in [
                             { id: "all", label: "Todos", w: 68px },
                             { id: "vercel", label: "Vercel", w: 72px },
                             { id: "fluent", label: "Fluent", w: 72px },
+                            { id: "cristal", label: "Cristal", w: 72px },
                             { id: "compare", label: "Comparar", w: 88px },
                         ]: Button {
                             width: tab.w; height: 28px; title: tab.label;
@@ -361,17 +364,17 @@ export component WidgetSettings inherits ScrollPane {
                         }
                     }
                     HorizontalLayout {
-                        x: root.wide ? parent.width - self.width : 0px;
-                        y: root.wide ? 0px : 34px;
+                        x: root.tabs-inline ? parent.width - self.width : 0px;
+                        y: root.tabs-inline ? 0px : 34px;
                         width: self.preferred-width; height: 28px; spacing: 6px;
-                        Note { text: "Fluent:"; font-size: 11px; vertical-alignment: center; }
+                        Note { text: "Tema:"; font-size: 11px; vertical-alignment: center; }
                         Button {
-                            width: 68px; height: 28px; title: "Oscuro"; hint: "Vista previa Fluent oscura";
+                            width: 68px; height: 28px; title: "Oscuro"; hint: "Vista previa en modo oscuro";
                             selected: root.preview-theme != "light";
                             clicked => { root.preview-theme-changed("dark"); }
                         }
                         Button {
-                            width: 64px; height: 28px; title: "Claro"; hint: "Vista previa Fluent clara";
+                            width: 64px; height: 28px; title: "Claro"; hint: "Vista previa en modo claro";
                             selected: root.preview-theme == "light";
                             clicked => { root.preview-theme-changed("light"); }
                         }
@@ -392,10 +395,12 @@ export component WidgetSettings inherits ScrollPane {
                 }
                 if root.comparing: VerticalLayout {
                     spacing: 14px;
+                    // A zero preferred width gives each title the width of its column.
                     HorizontalLayout {
                         spacing: 12px;
-                        Label { horizontal-stretch: 1; text: "PACK VERCEL · Oscuro, técnico, Geist Mono"; font-size: 11px; font-weight: 600; color: Theme.muted; }
-                        Label { horizontal-stretch: 1; text: "PACK FLUENT · Acrílico Windows 11 + Apple"; font-size: 11px; font-weight: 600; color: Theme.muted; }
+                        Label { horizontal-stretch: 1; preferred-width: 0px; text: "PACK VERCEL · Oscuro y técnico"; font-size: 11px; font-weight: 600; color: Theme.muted; }
+                        Label { horizontal-stretch: 1; preferred-width: 0px; text: "PACK FLUENT · Acrílico Windows 11"; font-size: 11px; font-weight: 600; color: Theme.muted; }
+                        Label { horizontal-stretch: 1; preferred-width: 0px; text: "PACK CRISTAL · Vidrio Windows 12"; font-size: 11px; font-weight: 600; color: Theme.muted; }
                     }
                     for row in root.comparison: VerticalLayout {
                         spacing: 8px;
@@ -407,7 +412,7 @@ export component WidgetSettings inherits ScrollPane {
                                 horizontal-stretch: 1; spacing: 10px;
                                 if row.vercel.length == 0: Rectangle {
                                     height: 54px; border-width: 1px; border-color: Theme.line;
-                                    Note { x: 12px; text: "Sin widget en Vercel para esta categoría"; font-size: 11px; }
+                                    Note { x: 12px; width: parent.width - 24px; text: "Sin widget en esta categoría"; font-size: 11px; }
                                 }
                                 for skin in row.vercel: SkinCard {
                                     skin: skin; preview-theme: root.preview-theme;
@@ -418,9 +423,20 @@ export component WidgetSettings inherits ScrollPane {
                                 horizontal-stretch: 1; spacing: 10px;
                                 if row.fluent.length == 0: Rectangle {
                                     height: 54px; border-width: 1px; border-color: Theme.line;
-                                    Note { x: 12px; text: "Sin widget en Fluent para esta categoría"; font-size: 11px; }
+                                    Note { x: 12px; width: parent.width - 24px; text: "Sin widget en esta categoría"; font-size: 11px; }
                                 }
                                 for skin in row.fluent: SkinCard {
+                                    skin: skin; preview-theme: root.preview-theme;
+                                    action(what) => { root.skin(what, skin.folder); }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 10px;
+                                if row.cristal.length == 0: Rectangle {
+                                    height: 54px; border-width: 1px; border-color: Theme.line;
+                                    Note { x: 12px; width: parent.width - 24px; text: "Sin widget en esta categoría"; font-size: 11px; }
+                                }
+                                for skin in row.cristal: SkinCard {
                                     skin: skin; preview-theme: root.preview-theme;
                                     action(what) => { root.skin(what, skin.folder); }
                                 }

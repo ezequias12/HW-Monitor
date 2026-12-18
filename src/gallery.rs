@@ -76,7 +76,7 @@ pub fn filter_pack(all: &[SkinView], filter: &str) -> Vec<SkinView> {
         .collect()
 }
 
-/// Pairs Vercel and Fluent widgets by category for side-by-side comparison.
+/// Lines up the widgets of the bundled packs by category, side by side.
 pub fn comparison(all: &[SkinView]) -> Vec<CompareRow> {
     const ORDER: &[&str] = &[
         "Reloj",
@@ -88,17 +88,16 @@ pub fn comparison(all: &[SkinView]) -> Vec<CompareRow> {
         "Almacenamiento",
         "Batería",
     ];
+    const PACKS: &[&str] = &["vercel", "fluent", "cristal"];
+    let bundled = |s: &SkinView| PACKS.contains(&s.pack.as_str());
     let mut categories: Vec<String> = Vec::new();
     for &cat in ORDER {
-        if all
-            .iter()
-            .any(|s| matches!(s.pack.as_str(), "vercel" | "fluent") && s.category.as_str() == cat)
-        {
+        if all.iter().any(|s| bundled(s) && s.category.as_str() == cat) {
             categories.push(cat.into());
         }
     }
     for s in all {
-        if matches!(s.pack.as_str(), "vercel" | "fluent") {
+        if bundled(s) {
             let cat = if s.category.is_empty() {
                 "Otros"
             } else {
@@ -130,6 +129,7 @@ pub fn comparison(all: &[SkinView]) -> Vec<CompareRow> {
             CompareRow {
                 vercel: pick("vercel"),
                 fluent: pick("fluent"),
+                cristal: pick("cristal"),
                 category: category.into(),
             }
         })
@@ -389,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn comparison_pairs_vercel_and_fluent_by_category() {
+    fn comparison_lines_up_the_three_packs_by_category() {
         let mk = |folder: &str, pack: &str, category: &str| SkinView {
             folder: folder.into(),
             pack: pack.into(),
@@ -399,22 +399,27 @@ mod tests {
         let all = vec![
             mk("vercel/reloj", "vercel", "Reloj"),
             mk("fluent/reloj", "fluent", "Reloj"),
+            mk("cristal/reloj", "cristal", "Reloj"),
             mk("fluent/bateria", "fluent", "Batería"),
+            mk("cristal/clima", "cristal", "Clima"),
             mk("local/custom", "local", "Otros"),
         ];
         assert_eq!(filter_pack(&all, "vercel").len(), 1);
         assert_eq!(filter_pack(&all, "fluent").len(), 2);
+        assert_eq!(filter_pack(&all, "cristal").len(), 2);
         let rows = comparison(&all);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].category.as_str(), "Reloj");
+        let counts = |row: &CompareRow| {
+            let packs = [&row.vercel, &row.fluent, &row.cristal];
+            (row.category.to_string(), packs.map(|p| p.row_count()))
+        };
+        let rows: Vec<_> = rows.iter().map(counts).collect();
         assert_eq!(
-            (rows[0].vercel.row_count(), rows[0].fluent.row_count()),
-            (1, 1)
-        );
-        assert_eq!(rows[1].category.as_str(), "Batería");
-        assert_eq!(
-            (rows[1].vercel.row_count(), rows[1].fluent.row_count()),
-            (0, 1)
+            rows,
+            [
+                ("Reloj".into(), [1, 1, 1]),
+                ("Clima".into(), [0, 0, 1]),
+                ("Batería".into(), [0, 1, 0]),
+            ]
         );
     }
 }

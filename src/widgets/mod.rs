@@ -87,7 +87,7 @@ pub struct Entry {
     pub folder: String,
     /// Display name from `[skin]`, or the folder name when the skin is broken.
     pub name: String,
-    /// Pack folder ("vercel", "fluent", "local", or "" for top-level custom skins).
+    /// Pack folder ("vercel", "fluent", "cristal", "local", or "" for top-level custom skins).
     pub pack: String,
     /// Human-readable pack title (from `pack.toml`, or capitalized folder).
     pub pack_name: String,
@@ -206,9 +206,10 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
     let pack_rank = |pack: &str| match pack {
         "vercel" => 0,
         "fluent" => 1,
-        "" => 2,
-        "local" => 4,
-        _ => 3,
+        "cristal" => 2,
+        "" => 3,
+        "local" => 5,
+        _ => 4,
     };
     entries.sort_by(|a, b| {
         pack_rank(&a.pack)
@@ -1020,7 +1021,7 @@ mod tests {
     }
 
     #[test]
-    fn catalog_discovers_packs_and_resolves_legacy_vercel_paths() {
+    fn catalog_puts_the_bundled_packs_first_and_resolves_legacy_vercel_paths() {
         let root = tempfile::tempdir().unwrap();
         let write = |rel: &str, text: &str| {
             let p = root.path().join(rel);
@@ -1035,19 +1036,27 @@ mod tests {
             "vercel/reloj/skin.toml",
             "[skin]\nformat = 1\nname = \"Reloj\"\nsize = [100, 50]\n",
         );
+        let clock =
+            "[skin]\nformat = 1\nname = \"Reloj\"\ncategory = \"Reloj\"\nsize = [100, 50]\n";
+        write("fluent/reloj/skin.toml", clock);
+        write("cristal/reloj/skin.toml", clock);
         write(
-            "fluent/reloj/skin.toml",
-            "[skin]\nformat = 1\nname = \"Reloj\"\ncategory = \"Reloj\"\nsize = [100, 50]\n",
+            "mio/skin.toml",
+            "[skin]\nformat = 1\nname = \"Mío\"\nsize = [100, 50]\n",
         );
         let list = catalog(root.path());
-        assert_eq!(list.len(), 2);
+        let packs: Vec<_> = list
+            .iter()
+            .map(|e| (e.pack.as_str(), e.category.as_str()))
+            .collect();
         assert_eq!(
-            (list[0].pack.as_str(), list[0].category.as_str()),
-            ("vercel", "Reloj")
-        );
-        assert_eq!(
-            (list[1].pack.as_str(), list[1].category.as_str()),
-            ("fluent", "Reloj")
+            packs,
+            [
+                ("vercel", "Reloj"),
+                ("fluent", "Reloj"),
+                ("cristal", "Reloj"),
+                ("", "")
+            ]
         );
         assert_eq!(canonical(root.path(), "reloj"), "vercel/reloj");
         assert_eq!(canonical(root.path(), "fluent/reloj"), "fluent/reloj");
