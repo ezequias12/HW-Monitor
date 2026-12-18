@@ -149,6 +149,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 
 | Fecha | Modelo | Tipo de tarea | Esfuerzo | Corrección | Veredicto |
 |---|---|---|---|---|---|
+| 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Funciones puras con firmas, fórmulas y pruebas ya escritas (G1.2: geometría del fondo y matriz de saturación) | Bajo | Ninguna. Solo reformateó con `rustfmt` pruebas mías de más de 100 columnas. Unos 5 min | Delegable |
 
 ## Plan de implementación
 
@@ -242,8 +243,8 @@ Se repite por cada skin que pase el usuario.
 Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = OpenCode, Muse Ember 1.1 Free `#max`, como worker de Orca en `--worktree current`. Por pedido del usuario (17/12/2026), esta fase delega en OC en lugar de los subagentes de `.claude/agents/`. Mientras corre un worker, el orquestador no toca archivos que compilen ni skins: solo documentos o una carpeta aparte.
 
 - [x] G0.1 **O** Investigación, `docs/ROADMAP-cristal.md` y este plan
-- [ ] G1.1 **O** Contrato de `backdrop`: tipos, firmas y casos de prueba
-- [ ] G1.2 **OC** `wallpaper.rs` puro: dónde va el fondo según el modo y matriz de saturación, con pruebas
+- [x] G1.1 **O** Contrato de `backdrop`: tipos, firmas y casos de prueba
+- [x] G1.2 **OC** `wallpaper.rs` puro: dónde va el fondo según el modo y matriz de saturación, con pruebas
 - [ ] G1.3 **O** `wallpaper.rs`: leer el fondo de cada monitor con `IDesktopWallpaper`
 - [ ] G1.4 **O** `skin.rs` y `scene.rs`: elemento `backdrop`
 - [ ] G1.5 **O** `paint.rs`: componer, desenfocar, saturar y recortar
