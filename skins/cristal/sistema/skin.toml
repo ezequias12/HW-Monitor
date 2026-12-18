@@ -4,19 +4,22 @@ name = "Sistema"
 author = "ezequias12"
 license = "MIT"
 category = "Sistema"
-description = "Procesador, gráfica y memoria con curvas sobre vidrio"
+description = "Procesador, gráfica y memoria en anillos sobre vidrio líquido"
 tokens = true
-size = [344, 256]
+size = [366, 190]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_cpu = { value = "$tone_blue", label = "Color del procesador" }
+color_gpu = { value = "$tone_purple", label = "Color de la gráfica" }
+color_ram = { value = "$tone_green", label = "Color de la memoria" }
 
 # ---- Glass card
 
 [[meter]]
 type = "box"
 at = [18, 12]
-size = [308, 216]
+size = [330, 150]
 radius = "$radius_card"
 fill = "$glass_base"
 shadow = "$shadow"
@@ -26,29 +29,30 @@ shadow_at = ["$shadow_x", "$shadow_y"]
 [[meter]]
 type = "backdrop"
 at = [18, 12]
-size = [308, 216]
+size = [330, 150]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
 at = [18, 12]
-size = [308, 216]
+size = [330, 150]
 radius = "$radius_card"
 fill = "$glass_tint"
 
 [[meter]]
 type = "box"
 at = [18, 12]
-size = [308, 216]
+size = [330, 150]
 radius = "$radius_card"
 fill = "$glass_sheen"
 
 [[meter]]
 type = "box"
 at = [18, 12]
-size = [308, 216]
+size = [330, 150]
 radius = "$radius_card"
 border = "$glass_edge"
 border_width = "$edge_width"
@@ -56,7 +60,7 @@ border_width = "$edge_width"
 [[meter]]
 type = "box"
 at = [18, 12]
-size = [308, 216]
+size = [330, 150]
 radius = "$radius_card"
 border = "$glass_rim"
 border_width = "$rim_width"
@@ -64,117 +68,188 @@ border_width = "$rim_width"
 # ---- CPU
 
 [[meter]]
+type = "ring"
+at = [34, 32]
+size = [78, 78]
+source = "cpu.load"
+width = "$stroke_ring_md"
+color = "level:cpu.load $color_cpu"
+back = "$track"
+round = true
+
+[[meter]]
 type = "text"
-at = [40, 31]
+at = [73, 57]
+text = "{cpu.load}"
+font = "$font_display"
+font_size = "$text_title3"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
+
+[[meter]]
+type = "text"
+at = [67, 120]
 text = "CPU"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$blue"
+align = "right"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
-at = [304, 31]
+at = [79, 120]
 text = "{cpu.temp}"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
-align = "right"
 color = "level:cpu.temp $text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
-at = [38, 45]
-text = "{cpu.load}"
-font = "$font_display"
-font_size = "$text_title1"
-weight = "$weight_semibold"
-color = "level:cpu.load $text"
-
-[[meter]]
-type = "line"
-at = [150, 48]
-size = [154, 32]
-source = "cpu.load"
-color = "level:cpu.load $blue"
-fill = "$area_blue"
-width = "$stroke_curve"
+at = [73, 120]
+text = "·"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "center"
+color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- GPU
 
 [[meter]]
+type = "ring"
+at = [144, 32]
+size = [78, 78]
+source = "dgpu.load"
+width = "$stroke_ring_md"
+color = "level:dgpu.load $color_gpu"
+back = "$track"
+round = true
+
+[[meter]]
 type = "text"
-at = [40, 97]
+at = [183, 57]
+text = "{dgpu.load}"
+font = "$font_display"
+font_size = "$text_title3"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
+
+[[meter]]
+type = "text"
+at = [177, 120]
 text = "GPU"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$purple"
+align = "right"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
-at = [304, 97]
+at = [189, 120]
 text = "{dgpu.temp}"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
-align = "right"
 color = "level:dgpu.temp $text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
-at = [38, 111]
-text = "{dgpu.load}"
-font = "$font_display"
-font_size = "$text_title1"
-weight = "$weight_semibold"
-color = "level:dgpu.load $text"
-
-[[meter]]
-type = "line"
-at = [150, 114]
-size = [154, 32]
-source = "dgpu.load"
-color = "level:dgpu.load $purple"
-fill = "$area_purple"
-width = "$stroke_curve"
+at = [183, 120]
+text = "·"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "center"
+color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- RAM
 
 [[meter]]
+type = "ring"
+at = [254, 32]
+size = [78, 78]
+source = "memory.ram"
+width = "$stroke_ring_md"
+color = "level:memory.ram $color_ram"
+back = "$track"
+round = true
+
+[[meter]]
 type = "text"
-at = [40, 163]
+at = [293, 61]
+text = "{memory.ram:value} GB"
+font = "$font_display"
+font_size = "$text_body"
+weight = "$weight_semibold"
+align = "center"
+color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
+
+[[meter]]
+type = "text"
+at = [287, 120]
 text = "RAM"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$green"
+align = "right"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
-at = [304, 163]
+at = [299, 120]
 text = "{memory.ram:detail}"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
-align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
-at = [38, 177]
-text = "{memory.ram:value} GB"
-font = "$font_display"
-font_size = "$text_title1"
-weight = "$weight_semibold"
-color = "level:memory.ram $text"
-
-[[meter]]
-type = "bar"
-at = [150, 194]
-size = [154, "$bar_height"]
-source = "memory.ram"
-radius = "$radius_pill"
-color = "level:memory.ram $green"
-back = "$track"
-smooth = true
+at = [293, 120]
+text = "·"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "center"
+color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]

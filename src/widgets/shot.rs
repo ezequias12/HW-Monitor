@@ -349,7 +349,7 @@ mod tests {
     /// The same for Cristal, whose widgets are all made of glass.
     #[test]
     fn cristal_pack_is_glass_made_of_shared_tokens() {
-        let skins = tokens_only("cristal", 12, &["frost", "saturation", "width"]);
+        let skins = tokens_only("cristal", 12, &["frost", "saturation", "width", "refract"]);
         for (folder, skin) in skins {
             assert!(skin.glass(), "{folder} must have a backdrop");
         }

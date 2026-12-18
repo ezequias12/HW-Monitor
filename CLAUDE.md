@@ -264,3 +264,14 @@ Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = Ope
 - [x] G4.2 **OC** README del pack, `docs/cristal-design-principles.md` y `CHANGELOG.md`
 - [x] G4.3 **O** Capturas en `docs/shots/cristal-dark` y `cristal-light`, y catálogo completo. Lo hizo el orquestador: era un bucle de una línea. Sumó la pestaña Cristal y la tercera columna de Comparar en la app
 - [x] G5.1 **O** Validación final, medición, registro de delegación, Engram y commit. `CHECK OK`, `cargo audit` sin vulnerabilidades, Vercel y Fluent sin cambios visibles, 24 capturas revisadas. El fondo pasó a filtro lineal: la mitad del costo sin diferencia visible
+
+### H. Cristal líquido
+
+Rama `widgets/cristal-liquido`, sale de `widgets/packs-cristal`. El usuario vio Cristal (18/12/2026) y pidió la estética translúcida de Apple. De cuatro variantes del Sistema eligió la 4: vidrio claro con refracción del borde, anillos, texto blanco y menos datos. También pidió poder cambiar los colores de cada widget, porque los de fábrica le parecen chillones.
+
+- [x] H1.1 **O** `refract` en `backdrop` (lente con mapa de desplazamiento en píxeles físicos) y variables que toman un token del pack (`$blue`), para que un color editable siga el tema. `f41ad9d`. Arrastrar el Sistema: 4,9 → 7,6 ms por paso a escala 1
+- [x] H1.2 **O** `tokens.toml`: vidrio líquido (desenfoque 8, lente 24, velo 25 %) y paleta suave `tone_*`
+- [x] H2.1 **O** Sistema y Anillos rediseñados, con colores por variable: guías del resto
+- [ ] H2.2 **OC** Las otras skins: lente, rótulos blancos y variables de color, según una tabla
+- [ ] H3.1 **OC** README del pack, principios de diseño y catálogo
+- [ ] H3.2 **O** Capturas, validación, medición, registro, Engram y commit

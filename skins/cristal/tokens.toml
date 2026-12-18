@@ -1,11 +1,13 @@
 # Shared design tokens for the Cristal pack: Windows 12 concepts + Apple Liquid Glass.
 # Every widget in skins/cristal/ uses these tokens only, never loose visual values.
 #
-# A glass card is six meters with the same `at`, `size` and `radius`, from back
-# to front:
+# Liquid glass: clear enough to see the shapes behind, with an edge that bends
+# them like a lens. A glass card is six meters with the same `at`, `size` and
+# `radius`, from back to front:
 #   1. box       fill $glass_base, with the shadow. Hidden by the backdrop; shows
 #                only if there is no wallpaper, like Mica falling back to a colour.
-#   2. backdrop  the wallpaper behind, blurred ($glass_frost) and saturated.
+#   2. backdrop  the wallpaper behind, slightly blurred ($glass_frost), saturated
+#                and bent at the edge ($glass_refract).
 #   3. box       fill $glass_tint, so that text reads on any wallpaper.
 #   4. box       fill $glass_sheen, light coming in from the top edge.
 #   5. box       border $glass_edge, $edge_width wide: the thickness of the glass.
@@ -39,15 +41,17 @@ weight_semibold = 600
 weight_bold = 700
 
 # Glass material
-glass_frost = 34
-glass_saturation = 1.8
-rim_width = 1.2
-edge_width = 2.2
+glass_frost = 8
+glass_refract = 24
+glass_saturation = 2.1
+rim_width = 1
+edge_width = 2
 
-# Shape: concentric radii. Inside a card with a 14 px margin, 28 - 14 = 14.
-radius_card = 28
-radius_inner = 14
-radius_small = 9
+# Shape: concentric radii. Inside a card with a 14 px margin, 32 - 14 = 18;
+# with 18 px, 14.
+radius_card = 32
+radius_inner = 18
+radius_small = 14
 radius_tiny = 6
 radius_pill = 999
 
@@ -66,6 +70,7 @@ gap_columns = 3
 gap_spectrum = 4
 
 # Depth
+text_shade_blur = 6
 shadow_blur = 24
 shadow_x = 0
 shadow_y = 8
@@ -75,10 +80,10 @@ lift_y = 3
 [themes.dark]
 # Glass
 glass_base = "#20232d"
-glass_tint = "#14161e8c"
-glass_sheen = "linear 90 #ffffff26 #ffffff08 38% #ffffff00 60%"
-glass_rim = "linear 45 #ffffffb3 #ffffff2e 28% #ffffff0d 52% #ffffff14 72% #ffffff66"
-glass_edge = "#0000002e"
+glass_tint = "#10121a3d"
+glass_sheen = "linear 90 #ffffff38 #ffffff0d 30% #ffffff00 55%"
+glass_rim = "linear 45 #ffffffff #ffffff4d 20% #ffffff0a 50% #ffffff1f 78% #ffffffb3"
+glass_edge = "#00000026"
 shadow = "#00000066"
 lift = "#00000040"
 
@@ -93,6 +98,19 @@ text = "#ffffff"
 text_secondary = "#ebebf5a8"
 text_tertiary = "#ebebf566"
 text_on_accent = "#ffffff"
+# Under the labels, so that they read on clear glass
+text_shade = "#00000059"
+
+# Soft tones: the colours each widget starts with. The user can change them.
+tone_blue = "#6fb6ff"
+tone_purple = "#a99cff"
+tone_green = "#5fd3a6"
+tone_orange = "#ffb27a"
+tone_pink = "#ff8ca8"
+tone_yellow = "#f7d070"
+tone_cyan = "#6fd6e8"
+# Under a curve of any tone
+area_soft = "linear 90 #ffffff29 #ffffff00"
 
 # Apple system colours, dark variants
 blue = "#0a84ff"
@@ -138,10 +156,10 @@ pin = "#14161e"
 [themes.light]
 # Glass
 glass_base = "#eef1f7"
-glass_tint = "#ffffff99"
-glass_sheen = "linear 90 #ffffff99 #ffffff26 38% #ffffff00 60%"
+glass_tint = "#ffffff47"
+glass_sheen = "linear 90 #ffffffa6 #ffffff1f 30% #ffffff00 55%"
 glass_rim = "linear 45 #ffffffff #ffffff99 28% #ffffff4d 52% #ffffff59 72% #ffffffd9"
-glass_edge = "#0a0f2e14"
+glass_edge = "#0a0f2e1a"
 shadow = "#1b214040"
 lift = "#1b214026"
 
@@ -155,6 +173,16 @@ text = "#1c1c1e"
 text_secondary = "#3c3c43b8"
 text_tertiary = "#3c3c4380"
 text_on_accent = "#ffffff"
+text_shade = "#ffffff59"
+
+tone_blue = "#2f8ef0"
+tone_purple = "#7b6cf0"
+tone_green = "#1fae7e"
+tone_orange = "#f08a3e"
+tone_pink = "#e9577d"
+tone_yellow = "#d9a514"
+tone_cyan = "#1aa8c4"
+area_soft = "linear 90 #1c1c1e1a #1c1c1e00"
 
 # Apple system colours, light variants
 blue = "#007aff"
