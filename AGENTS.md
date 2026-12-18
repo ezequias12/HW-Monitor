@@ -112,7 +112,7 @@ Antes de delegar, el árbol de git tiene que estar limpio (o con cambios aislado
 1. `git status --short`: solo cambiaron los archivos permitidos.
 2. Lee el diff completo. Busca pruebas aflojadas, `unwrap` nuevos, APIs inventadas y cosas que nadie pidió.
 3. Corre `bash scripts/check.sh` él mismo.
-4. Si hay algo visible, lo mira: `--skin-shot` o una captura.
+4. Si hay algo visible, lo mira: `--skin-shot` o una captura. La interfaz de Slint se captura sin abrir ventanas con una prueba temporal: `TestingBackendOptions { renderer_name: Some("software".into()), .. }`, `ui.window().take_snapshot()` y `bash scripts/check.sh cargo test --features i-slint-backend-testing/renderer-software <prueba> -- --ignored`. La versión de depuración no se abre: comparte `config.json` con la app del usuario.
 5. Recién ahí marca la tarea y hace un commit local en la rama de la fase. Push y merge, solo con el visto bueno del usuario.
 6. Guarda el resultado en Engram con el hash del commit y verifica el ID devuelto (ver [Engram (obligatorio)](#engram-obligatorio-siempre)) antes de pedir el push.
 
@@ -167,7 +167,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 - **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa y segundo monitor.
 - **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
 - **7.2:** skins a 125 % y 150 % y panel a 150 % revisados con capturas. Falta en un monitor real con esa escala.
-- **G (17/12/2026):** pack Cristal en curso en la rama `widgets/packs-cristal`. Ver la fase G al final.
+- **G (18/12/2026):** pack Cristal terminado en la rama `widgets/packs-cristal`, sin push ni merge: espera el visto bueno del usuario y la versión 1.2.0. Visto en el escritorio real con el fondo del usuario y medido: en release, un tick de vidrio cuesta lo mismo que en Fluent y arrastrar el Tablero 12 ms por paso. Falta con el usuario: cambiar el fondo con la app abierta, una presentación de diapositivas, la transparencia apagada, dos monitores, arrastrar y opinar sobre el estilo.
 
 ### F1. Ventana de escritorio
 
@@ -259,8 +259,8 @@ Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = Ope
 - [x] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
 - [x] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía
 - [x] G3.2 **OC u O** Red, Anillos, Reloj analógico y Clima, según cómo salga G3.1
-- [ ] G3.3 **O** Tablero
+- [x] G3.3 **O** Tablero
 - [x] G4.1 **O** `backdrop` en `docs/formato-skin.md`
 - [x] G4.2 **OC** README del pack, `docs/cristal-design-principles.md` y `CHANGELOG.md`
-- [ ] G4.3 **OC** Capturas en `docs/shots/cristal-dark` y `cristal-light`, y catálogo completo
-- [ ] G5.1 **O** Validación final, medición, registro de delegación, Engram y commit
+- [x] G4.3 **O** Capturas en `docs/shots/cristal-dark` y `cristal-light`, y catálogo completo. Lo hizo el orquestador: era un bucle de una línea. Sumó la pestaña Cristal y la tercera columna de Comparar en la app
+- [x] G5.1 **O** Validación final, medición, registro de delegación, Engram y commit. `CHECK OK`, `cargo audit` sin vulnerabilidades, Vercel y Fluent sin cambios visibles, 24 capturas revisadas. El fondo pasó a filtro lineal: la mitad del costo sin diferencia visible
