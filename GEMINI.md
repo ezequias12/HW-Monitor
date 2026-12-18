@@ -152,6 +152,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Funciones puras con firmas, fórmulas y pruebas ya escritas (G1.2: geometría del fondo y matriz de saturación) | Bajo | Ninguna. Solo reformateó con `rustfmt` pruebas mías de más de 100 columnas. Unos 5 min | Delegable |
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | HTML y JavaScript de documentación con un encargo detallado punto por punto (G1.7: catálogo para tres packs) | Medio | Ninguna. Verificó con `node --check` y no tocó nada más. Unos 6 min | Delegable |
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español a partir del roadmap y los tokens, con estructura y viñetas pedidas (G4.2: README del pack, principios de diseño y `CHANGELOG.md`) | Medio | Mínima: una frase de más y un radio escrito a mano que pedí yo. Unos 7 min | Delegable |
+| 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML a partir de un diseño ya decidido: coordenadas, datos, tokens y condiciones en tablas, imitando skins guía (G3.1: Calendario, Batería, Disco y Espectro de Cristal) | Medio | Ninguna. Las renderizó, las miró y corrió `check.sh`; tarjeta idéntica a la guía. Unos 5 min | Delegable |
 
 ## Plan de implementación
 
@@ -254,10 +255,10 @@ Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = Ope
 - [x] G1.7 **OC** `docs/catalogo-packs.html` preparado para tres packs
 - [x] G2.1 **O** `tokens.toml` y `pack.toml`
 - [x] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
-- [ ] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía
+- [x] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía
 - [ ] G3.2 **OC u O** Red, Anillos, Reloj analógico y Clima, según cómo salga G3.1
 - [ ] G3.3 **O** Tablero
-- [ ] G4.1 **O** `backdrop` en `docs/formato-skin.md`
+- [x] G4.1 **O** `backdrop` en `docs/formato-skin.md`
 - [x] G4.2 **OC** README del pack, `docs/cristal-design-principles.md` y `CHANGELOG.md`
 - [ ] G4.3 **OC** Capturas en `docs/shots/cristal-dark` y `cristal-light`, y catálogo completo
 - [ ] G5.1 **O** Validación final, medición, registro de delegación, Engram y commit
