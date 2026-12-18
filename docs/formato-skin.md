@@ -50,7 +50,9 @@ accent = "#ff8a3d"
 title = { value = "CPU", label = "Título" }
 ```
 
-`$accent` se reemplaza dentro de cualquier texto de un elemento. `$$` escribe un `$`. El nombre lleva minúsculas, números y `_`, y empieza con una letra. Cada widget abierto puede cambiar sus valores desde la app, que muestra `label` (o el nombre).
+`$accent` se reemplaza dentro de cualquier texto de un elemento. `$$` escribe un `$`. El nombre lleva minúsculas, números y `_`, y empieza con una letra. Cada widget abierto puede cambiar sus valores desde la app, que muestra `label` (o el nombre). Si el valor es un color, la app muestra una muestra, colores para elegir y el código.
+
+En una skin con `tokens = true`, el valor de una variable puede nombrar un token del pack: `accent = { value = "$blue", label = "Color" }`. Así el color sigue el tema claro u oscuro hasta que el usuario elige otro, que queda fijo en los dos temas. Una variable puede tomar tokens, pero no otras variables.
 
 ## Elementos
 
@@ -182,6 +184,7 @@ El fondo de pantalla que queda detrás del widget, desenfocado y con más satura
 | `radius` | Redondeo de las esquinas | 0 |
 | `frost` | Cuánto se desenfoca, de 0 a 100, en la misma medida que `blur` | 24 |
 | `saturation` | Multiplica la saturación, de 0 a 3: 1 deja el color como está y 0 lo pasa a gris | 1 |
+| `refract` | Ancho del borde que curva el fondo como una lente, de 0 a 60. Las formas de atrás se doblan al llegar al borde, como en el vidrio líquido de Apple. Se nota con poco desenfoque | 0 |
 
 ```toml
 [[meter]]
@@ -195,7 +198,7 @@ saturation = 1.8
 
 Muestra el fondo de pantalla, no los íconos ni las ventanas que queden detrás. Respeta cómo está ubicado en cada monitor (centrar, mosaico, expandir, ajustar, rellenar o extender) y se actualiza solo cuando lo cambiás; para las presentaciones, una vez por minuto. Con la transparencia de Windows apagada, un fondo de color sólido o una imagen que no se puede leer, muestra el color de fondo de Windows. `--skin-shot` y la vista previa de la app usan un fondo de muestra con manchas de color, claro u oscuro según el tema de la skin.
 
-El fondo se desenfoca una sola vez por monitor y cada widget recorta su parte: moverlo o tener varios abiertos cuesta poco. Para que el texto se lea sobre cualquier fondo, poné encima un `box` con un relleno translúcido, y la sombra en un `box` opaco debajo: en el `backdrop` se volvería a calcular cada vez que el widget se mueve. La receta completa de una tarjeta está en [los principios del pack Cristal](cristal-design-principles.md#3-cómo-armar-una-tarjeta).
+El fondo se desenfoca una sola vez por monitor y cada widget recorta su parte: moverlo o tener varios abiertos cuesta poco. `refract` se calcula de nuevo en cada paso de un arrastre: en un widget mediano suma unos 3 ms por paso, y nada mientras está quieto. Para que el texto se lea sobre cualquier fondo, poné encima un `box` con un relleno translúcido, y la sombra en un `box` opaco debajo: en el `backdrop` se volvería a calcular cada vez que el widget se mueve. La receta completa de una tarjeta está en [los principios del pack Cristal](cristal-design-principles.md#3-cómo-armar-una-tarjeta).
 
 ## Colores
 

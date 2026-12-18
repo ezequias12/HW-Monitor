@@ -27,8 +27,8 @@ use windows::{
         },
         Graphics::{
             Direct2D::{
-                CLSID_D2D1ColorMatrix, CLSID_D2D1GaussianBlur, CLSID_D2D1Morphology,
-                CLSID_D2D1Shadow,
+                CLSID_D2D1ColorMatrix, CLSID_D2D1DisplacementMap, CLSID_D2D1GaussianBlur,
+                CLSID_D2D1Morphology, CLSID_D2D1Shadow,
                 Common::{
                     D2D_POINT_2U, D2D_RECT_F, D2D_RECT_U, D2D_SIZE_F, D2D_SIZE_U,
                     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_BORDER_MODE_HARD,
@@ -41,13 +41,15 @@ use windows::{
                 D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
                 D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
                 D2D1_BRUSH_PROPERTIES, D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_CAP_STYLE_FLAT,
-                D2D1_CAP_STYLE_ROUND, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
-                D2D1_COLOR_SPACE_SRGB, D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT,
-                D2D1_COLORMATRIX_PROP_COLOR_MATRIX, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-                D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
-                D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_WRAP,
-                D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAUSSIANBLUR_PROP_BORDER_MODE,
-                D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
+                D2D1_CAP_STYLE_ROUND, D2D1_CHANNEL_SELECTOR_G, D2D1_CHANNEL_SELECTOR_R,
+                D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
+                D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT, D2D1_COLORMATRIX_PROP_COLOR_MATRIX,
+                D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DISPLACEMENTMAP_PROP_SCALE,
+                D2D1_DISPLACEMENTMAP_PROP_X_CHANNEL_SELECT,
+                D2D1_DISPLACEMENTMAP_PROP_Y_CHANNEL_SELECT, D2D1_DRAW_TEXT_OPTIONS,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE,
+                D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_WRAP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+                D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
                 D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
                 D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, D2D1_LINE_JOIN_ROUND,
                 D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_MAP_OPTIONS_READ,
@@ -248,7 +250,7 @@ struct Item {
     layers: Vec<(ID2D1Image, Vector2)>,
     /// What a `Figure::Backdrop` is filled with. `None` if its background
     /// could not be made.
-    backdrop: Option<ID2D1BitmapBrush1>,
+    backdrop: Option<ID2D1Brush>,
 }
 
 /// The background of a monitor, already blurred and saturated, ready for any
@@ -672,12 +674,19 @@ impl Painter {
             Figure::Image { area, .. } | Figure::Cover { area, .. } => *area,
             Figure::Backdrop {
                 area,
+                radius,
                 frost,
                 saturation,
+                refract,
                 behind,
-                ..
             } => {
-                backdrop = self.cut(behind, key(frost * scale, *saturation), scale)?;
+                let flat = self.cut(behind, key(frost * scale, *saturation), scale)?;
+                backdrop = match flat {
+                    Some(flat) if *refract > 0. => {
+                        Some(self.bend(&flat, area, *radius, *refract, scale)?)
+                    }
+                    flat => flat.map(|flat| flat.cast()).transpose()?,
+                };
                 *area
             }
             Figure::Styled { figures, look } => {
@@ -1744,6 +1753,111 @@ impl Painter {
         Ok(())
     }
 
+    /// The flat glass with its edge bent like a lens `width` wide, in the same
+    /// place. Made in physical pixels, apart from the drawing: the effect then
+    /// sees whole bitmaps and no resolution changes.
+    fn bend(
+        &self,
+        flat: &ID2D1BitmapBrush1,
+        area: &Area,
+        radius: f32,
+        width: f32,
+        scale: f32,
+    ) -> Result<ID2D1Brush> {
+        let size = (
+            (area.w * scale).ceil().max(1.) as u32,
+            (area.h * scale).ceil().max(1.) as u32,
+        );
+        let (map, spread) = lens(size, radius * scale, width * scale);
+        // From the logical pixels of the widget to those of the bitmaps.
+        let corner = Matrix3x2 {
+            M11: scale,
+            M12: 0.,
+            M21: 0.,
+            M22: scale,
+            M31: -area.x * scale,
+            M32: -area.y * scale,
+        };
+        // SAFETY: `prepare` is called outside of any BeginDraw, and each one
+        // here is paired with its EndDraw. The map outlives the call that
+        // copies it, and has `size.0` pixels of 4 bytes in each row. The
+        // properties have the type and the size that the effect documents.
+        unsafe {
+            let plain = self.target(size)?;
+            self.context.SetTarget(&plain);
+            self.context.SetDpi(96., 96.);
+            self.context.BeginDraw();
+            self.context.SetTransform(&corner);
+            self.context.FillRectangle(&rect(area), flat);
+            self.context.SetTransform(&Matrix3x2::identity());
+            let ended = self.context.EndDraw(None, None);
+            self.context.SetTarget(None);
+            ended?;
+            let pixels = D2D_SIZE_U {
+                width: size.0,
+                height: size.1,
+            };
+            let map = self.context.CreateBitmap(
+                pixels,
+                Some(map.as_ptr().cast()),
+                size.0 * 4,
+                &BITMAP,
+            )?;
+            let effect = self.context.CreateEffect(&CLSID_D2D1DisplacementMap)?;
+            effect.SetInput(0, &plain.cast::<ID2D1Image>()?, true);
+            effect.SetInput(1, &map.cast::<ID2D1Image>()?, true);
+            let index = D2D1_DISPLACEMENTMAP_PROP_SCALE.0 as u32;
+            effect.SetValue(index, D2D1_PROPERTY_TYPE_FLOAT, &spread.to_ne_bytes())?;
+            for (index, channel) in [
+                (
+                    D2D1_DISPLACEMENTMAP_PROP_X_CHANNEL_SELECT,
+                    D2D1_CHANNEL_SELECTOR_R,
+                ),
+                (
+                    D2D1_DISPLACEMENTMAP_PROP_Y_CHANNEL_SELECT,
+                    D2D1_CHANNEL_SELECTOR_G,
+                ),
+            ] {
+                let channel = channel.0.to_ne_bytes();
+                effect.SetValue(index.0 as u32, D2D1_PROPERTY_TYPE_ENUM, &channel)?;
+            }
+            let bent = self.target(size)?;
+            self.context.SetTarget(&bent);
+            self.context.SetDpi(96., 96.);
+            self.context.BeginDraw();
+            self.context.DrawImage(
+                &effect.GetOutput()?,
+                None,
+                None,
+                D2D1_INTERPOLATION_MODE_LINEAR,
+                D2D1_COMPOSITE_MODE_SOURCE_OVER,
+            );
+            let ended = self.context.EndDraw(None, None);
+            self.context.SetTarget(None);
+            ended?;
+            let edges = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+                extendModeX: D2D1_EXTEND_MODE_CLAMP,
+                extendModeY: D2D1_EXTEND_MODE_CLAMP,
+                interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
+            };
+            let placed = D2D1_BRUSH_PROPERTIES {
+                opacity: 1.,
+                transform: Matrix3x2 {
+                    M11: 1. / scale,
+                    M12: 0.,
+                    M21: 0.,
+                    M22: 1. / scale,
+                    M31: area.x,
+                    M32: area.y,
+                },
+            };
+            let brush = self
+                .context
+                .CreateBitmapBrush(&bent, Some(&edges), Some(&placed))?;
+            brush.cast()
+        }
+    }
+
     /// A brush with the blurred background behind a widget, already placed.
     /// `None` if that background could not be made.
     fn cut(&self, behind: &Behind, key: Key, scale: f32) -> Result<Option<ID2D1BitmapBrush1>> {
@@ -1864,6 +1978,49 @@ fn add(parts: &mut Vec<Rect>, mut part: Rect) {
         part = union(&parts.swap_remove(i), &part);
     }
     parts.push(part);
+}
+
+/// How far the outer pixel of a lens edge reaches in, as a part of its width.
+const BEND: f32 = 1.0;
+
+/// The displacement map of a lens edge `width` wide around a rounded rectangle
+/// of `size` pixels, as rows of BGRA, and the scale that turns its colours back
+/// into pixels. Red moves across and green down. Each pixel of the edge shows
+/// the background from further in, more the closer it is to the rim, so the
+/// edge magnifies like the rounded side of a lens.
+fn lens(size: (u32, u32), radius: f32, width: f32) -> (Vec<u8>, f32) {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    let half = [w / 2., h / 2.];
+    let radius = radius.clamp(0., half[0].min(half[1]));
+    let reach = (width * BEND).max(0.5);
+    let scale = reach * 2.;
+    let mut map = Vec::with_capacity(size.0 as usize * size.1 as usize * 4);
+    for y in 0..size.1 {
+        for x in 0..size.0 {
+            let from = [x as f32 + 0.5 - half[0], y as f32 + 0.5 - half[1]];
+            // Distance past the straight part of each side, as in the usual
+            // distance to a rounded rectangle.
+            let q = [0, 1].map(|i| from[i].abs() - (half[i] - radius));
+            let corner = (q[0].max(0.).powi(2) + q[1].max(0.).powi(2)).sqrt();
+            let depth = radius - corner - q[0].max(q[1]).min(0.);
+            let out = if q[0] > 0. && q[1] > 0. {
+                [q[0] / corner, q[1] / corner]
+            } else if q[0] > q[1] {
+                [1., 0.]
+            } else {
+                [0., 1.]
+            };
+            let out = [out[0].copysign(from[0]), out[1].copysign(from[1])];
+            let left = 1. - (depth / width.max(f32::EPSILON)).clamp(0., 1.);
+            let moved = reach * left * left;
+            let [r, g] = [0, 1].map(|i| {
+                let colour = 0.5 - out[i] * moved / scale;
+                (colour * 255.).round().clamp(0., 255.) as u8
+            });
+            map.extend([128, g, r, 255]);
+        }
+    }
+    (map, scale)
 }
 
 fn floats(values: &[f32]) -> Vec<u8> {
@@ -2927,6 +3084,7 @@ mod tests {
             radius: 0.,
             frost,
             saturation: 1.,
+            refract: 0.,
             behind: Behind {
                 wall: wall.clone(),
                 origin,
@@ -2940,11 +3098,38 @@ mod tests {
             radius,
             frost: 4.,
             saturation,
+            refract: 0.,
             behind: Behind {
                 wall: wall.clone(),
                 origin,
             },
         }
+    }
+
+    #[test]
+    fn a_lens_bends_only_its_edge_and_towards_the_middle() {
+        let (map, scale) = lens((100, 60), 10., 12.);
+        assert_eq!(scale, 12. * BEND * 2.);
+        let at = |x: usize, y: usize| {
+            let i = (y * 100 + x) * 4;
+            [map[i], map[i + 1], map[i + 2], map[i + 3]]
+        };
+        // Blue is unused, and every pixel is opaque.
+        assert!(map.chunks(4).all(|p| p[0] == 128 && p[3] == 255));
+        // The middle and anything deeper than the edge stay where they are.
+        assert_eq!(at(50, 30), [128, 128, 128, 255]);
+        assert_eq!(at(20, 30), [128, 128, 128, 255]);
+        // The left side takes from the right, the top from below, and the
+        // right side from the left; more at the rim than further in.
+        let [_, g, r, _] = at(0, 30);
+        assert!(r > 150 && g == 128, "{r} {g}");
+        assert!(at(5, 30)[2] < r && at(5, 30)[2] > 128);
+        let [_, g, r, _] = at(50, 0);
+        assert!(g > 150 && r == 128, "{r} {g}");
+        assert!(at(99, 30)[2] < 106);
+        // Corners take along their diagonal.
+        let [_, g, r, _] = at(1, 1);
+        assert!(r > 140 && g > 140, "{r} {g}");
     }
 
     fn near(a: [u8; 4], b: [u8; 4]) -> bool {

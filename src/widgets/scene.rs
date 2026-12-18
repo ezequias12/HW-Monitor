@@ -192,6 +192,8 @@ pub enum Figure {
         /// How far the blur spreads, in logical pixels.
         frost: f32,
         saturation: f32,
+        /// How wide the edge that bends the background is, in logical pixels.
+        refract: f32,
         behind: Behind,
     },
     /// Others, with something done to them as a whole.
@@ -474,11 +476,13 @@ fn shape(
             radius,
             frost,
             saturation,
+            refract,
         } => figures.extend(behind.map(|behind| Figure::Backdrop {
             area,
             radius: *radius,
             frost: *frost,
             saturation: *saturation,
+            refract: *refract,
             behind: behind.clone(),
         })),
     }
@@ -807,6 +811,7 @@ mod tests {
             radius: 28.,
             frost: 30.,
             saturation: 1.8,
+            refract: 12.,
         };
         // Without knowing what is behind there is nothing to draw.
         assert!(show(&State::new(), glass.clone()).is_empty());
@@ -828,6 +833,7 @@ mod tests {
             radius: 28.,
             frost: 30.,
             saturation: 1.8,
+            refract: 12.,
             behind: behind.clone(),
         };
         assert_eq!(figures[0], backdrop);

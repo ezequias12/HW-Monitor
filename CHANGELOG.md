@@ -11,6 +11,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - Datos `battery.*` (porcentaje, estado, autonomía) disponibles para skins.
 - Nuevo pack **Cristal** (`skins/cristal/`, 12 widgets en 8 categorías): vidrio al estilo de los conceptos de Windows 12 y de Liquid Glass de Apple, con el fondo de pantalla desenfocado detrás de cada widget, cápsulas, radios concéntricos, colores de sistema de Apple y modo claro, oscuro o automático.
 - Elemento nuevo `backdrop` para skins: dibuja el fondo de pantalla que queda detrás del widget, desenfocado (`frost`) y más saturado (`saturation`), como Mica. Respeta cómo está ubicado el fondo en cada monitor (centrar, mosaico, expandir, ajustar, rellenar o extender) y se actualiza al cambiarlo. Con la transparencia de Windows apagada usa el color de fondo.
+- `backdrop` suma `refract`: el borde del vidrio curva el fondo como una lente, como el vidrio líquido de Apple.
+- El valor de una variable puede nombrar un token del pack (`$blue`): el color sigue el tema claro u oscuro hasta que lo cambiás desde la app.
 - El catálogo visual `docs/catalogo-packs.html` y la vista **Comparar** de **Configuración → Widgets** muestran los tres packs lado a lado. La pantalla suma la pestaña **Cristal**, y Cristal aparece detrás de Fluent en la lista y en la bandeja.
 
 ## [1.1.0] - 2026-12-16

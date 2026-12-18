@@ -287,6 +287,9 @@ pub enum Shape {
         frost: f32,
         /// 1 leaves the colours as they are.
         saturation: f32,
+        /// How wide the edge that bends the background like a lens is, in
+        /// logical pixels. 0 leaves flat glass.
+        refract: f32,
     },
 }
 
@@ -717,6 +720,33 @@ fn variables(table: Field, replaced: &BTreeMap<String, String>) -> Checked<Vec<V
             })
         })
         .collect()
+}
+
+/// Puts the pack tokens that variables name, as `$blue`, in their place: a
+/// colour that the user may change can then follow the theme until changed.
+/// Only tokens: a variable never takes another variable.
+fn with_tokens(vars: &mut [Var], tokens: &BTreeMap<String, String>) -> Result<(), String> {
+    for var in vars {
+        for text in [&mut var.default, &mut var.value] {
+            let mut out = String::new();
+            for piece in pieces(text) {
+                match piece {
+                    Piece::Text(plain) => out.push_str(plain),
+                    Piece::Name(name) => match tokens.get(name) {
+                        Some(token) => out.push_str(token),
+                        None => {
+                            return Err(format!(
+                                "la variable `{}` usa `${name}`, que no es un token del pack",
+                                var.name
+                            ));
+                        }
+                    },
+                }
+            }
+            *text = out;
+        }
+    }
+    Ok(())
 }
 
 // Fields
@@ -1152,7 +1182,7 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
     let use_tokens = head.flag("tokens")?;
     head.finish()?;
 
-    let vars = match root.get("vars") {
+    let mut vars = match root.get("vars") {
         Some(table) => variables(table, replaced)?,
         None => Vec::new(),
     };
@@ -1164,6 +1194,7 @@ fn document(dir: &Path, text: &str, replaced: &BTreeMap<String, String>) -> Chec
             .or_else(|| replaced.get("theme").map(String::as_str))
             .unwrap_or("auto");
         let (map, themed, light) = load_tokens(dir, mode).map_err(|why| Fault { at: None, why })?;
+        with_tokens(&mut vars, &map).map_err(|why| Fault { at: None, why })?;
         (Some(map), themed, light)
     } else {
         (None, false, false)
@@ -1448,6 +1479,7 @@ fn backdrop(fields: &mut Fields) -> Checked<Shape> {
         radius: fields.number_or("radius", LENGTH, 0.)?,
         frost: fields.number_or("frost", (0., 100.), 24.)?,
         saturation: fields.number_or("saturation", (0., 3.), 1.)?,
+        refract: fields.number_or("refract", (0., 60.), 0.)?,
     })
 }
 
@@ -2386,13 +2418,15 @@ max = "$total""#
             radius: 0.,
             frost: 24.,
             saturation: 1.,
+            refract: 0.,
         };
         assert_eq!(shape("backdrop", ""), usual);
-        let keys = "radius = 28\nfrost = 0\nsaturation = 1.8";
+        let keys = "radius = 28\nfrost = 0\nsaturation = 1.8\nrefract = 16";
         let glass = Shape::Backdrop {
             radius: 28.,
             frost: 0.,
             saturation: 1.8,
+            refract: 16.,
         };
         assert_eq!(shape("backdrop", keys), glass);
         let skin = only(Path::new("no-such-folder"), "backdrop", "").unwrap();
@@ -2752,5 +2786,53 @@ max = "$total""#
         )
         .unwrap_err();
         assert!(bad.contains("theme"), "{bad}");
+    }
+
+    #[test]
+    fn variables_may_take_a_token_and_follow_the_theme_until_changed() {
+        let root = tempfile::tempdir().unwrap();
+        let pack = root.path().join("cristal");
+        let skin_dir = pack.join("sistema");
+        fs::create_dir_all(&skin_dir).unwrap();
+        fs::write(
+            pack.join(TOKENS_FILE),
+            "[themes.dark]\nblue = \"#0a84ff\"\n[themes.light]\nblue = \"#007aff\"\n",
+        )
+        .unwrap();
+        let file = |accent: &str| {
+            let text = format!(
+                "[skin]\nformat = 1\nname = \"Sistema\"\ntokens = true\nsize = [100, 100]\n\
+                 [vars]\ntheme = \"dark\"\naccent = {{ value = \"{accent}\", label = \"Color\" }}\n\
+                 [[meter]]\ntype = \"box\"\nsize = [100, 100]\nfill = \"$accent\"\n"
+            );
+            fs::write(skin_dir.join(FILE), text).unwrap();
+        };
+        let fill = |skin: &Skin| match &skin.meters[0].shape {
+            Shape::Box {
+                fill: Some(Ink::Fixed(color)),
+                ..
+            } => *color,
+            other => panic!("{other:?}"),
+        };
+        file("$blue");
+        let dark = Skin::load(&skin_dir, &BTreeMap::new()).unwrap();
+        assert_eq!(dark.vars[1].default, "#0a84ff");
+        assert_eq!(dark.vars[1].value, "#0a84ff");
+        assert_eq!(fill(&dark), Rgba([0x0a, 0x84, 0xff, 0xff]));
+        let light = BTreeMap::from([("theme".into(), "light".into())]);
+        let light = Skin::load(&skin_dir, &light).unwrap();
+        assert_eq!(light.vars[1].default, "#007aff");
+        assert_eq!(fill(&light), Rgba([0x00, 0x7a, 0xff, 0xff]));
+        // A colour chosen by the user stays in both themes.
+        let chosen = BTreeMap::from([
+            ("theme".into(), "light".into()),
+            ("accent".into(), "#ff8800".into()),
+        ]);
+        let chosen = Skin::load(&skin_dir, &chosen).unwrap();
+        assert_eq!(chosen.vars[1].default, "#007aff");
+        assert_eq!(fill(&chosen), Rgba([0xff, 0x88, 0x00, 0xff]));
+        file("$nope");
+        let bad = Skin::load(&skin_dir, &BTreeMap::new()).unwrap_err();
+        assert!(bad.contains("accent") && bad.contains("$nope"), "{bad}");
     }
 }
