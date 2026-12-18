@@ -3,6 +3,7 @@
 Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escritorio** al estilo Rainmeter.
 
 - `docs/ROADMAP-widgets.md`: qué se construye. Arquitectura, formato de skin, criterios de aceptación y riesgos.
+- `docs/ROADMAP-cristal.md`: el pack Cristal (vidrio estilo Windows 12 + Liquid Glass) y el elemento `backdrop`.
 - Este archivo: quién hace cada cosa, en qué orden y cómo se valida.
 
 ## Al iniciar una sesión
@@ -138,6 +139,17 @@ Solo lo que cambia una decisión futura: fallos, límites encontrados y consumo 
 |---|---|---|---|---|
 | 16/12/2026 | F1 a F5 y 7.3 | Los tres | Sin fallos. Tokens por encargo: haiku 28 a 58 mil, low 28 a 37 mil, medium 49 a 186 mil | Falta el dato de `/usage` |
 
+### Aprendizaje por tipo de tarea
+
+Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda sobre la asignación inicial de cualquier plan.
+
+- **Delegable:** volvió con `CHECK OK`, sin tocar archivos de más y con arreglos menores (menos de un tercio).
+- **No delegable a ese modelo:** una tarea de esfuerzo alto que volvió con correcciones grandes (más de un tercio rehecho, o el orquestador terminó reescribiendo la lógica o el diseño). No se le vuelve a dar: la hace el orquestador o un modelo de más capacidad.
+- Antes de delegar, buscar el tipo de tarea acá. Cada fila nueva va también a Engram, tema `config/delegation-learning`.
+
+| Fecha | Modelo | Tipo de tarea | Esfuerzo | Corrección | Veredicto |
+|---|---|---|---|---|---|
+
 ## Plan de implementación
 
 El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = `opus-low`, **H** = `haiku-xhigh`. Cada fase va en su rama, `widgets/f1` a `widgets/f7`. La asignación es un punto de partida: la corrige el registro.
@@ -149,6 +161,7 @@ El orden es el de la lista. **O** = orquestador, **M** = `opus-medium`, **L** = 
 - **Con el usuario:** 1.7 (dio por buenos los widgets en general, sin detallar Explorador ni suspensión), pantalla completa y segundo monitor.
 - **7.1:** 400 aperturas y cierres de los 9 widgets y 70 min quietos (16/12/2026): memoria estable en 51 MB, 21 objetos GDI. Falta la de 24 h.
 - **7.2:** skins a 125 % y 150 % y panel a 150 % revisados con capturas. Falta en un monitor real con esa escala.
+- **G (17/12/2026):** pack Cristal en curso en la rama `widgets/packs-cristal`. Ver la fase G al final.
 
 ### F1. Ventana de escritorio
 
@@ -223,3 +236,25 @@ Se repite por cada skin que pase el usuario.
 - [ ] 7.2 **O** Escalas de 125 % y 150 %, dos monitores
 - [x] 7.3 **H** README y guía de skins
 - [x] 7.4 **O** Licencia MIT y versión publicada. v1.1.0 agregó instalador, ARM64 y actualizaciones
+
+### G. Pack Cristal (estilo Windows 12 + Liquid Glass)
+
+Rama `widgets/packs-cristal`; roadmap en `docs/ROADMAP-cristal.md`. **OC** = OpenCode, Muse Ember 1.1 Free `#max`, como worker de Orca en `--worktree current`. Por pedido del usuario (17/12/2026), esta fase delega en OC en lugar de los subagentes de `.claude/agents/`. Mientras corre un worker, el orquestador no toca archivos que compilen ni skins: solo documentos o una carpeta aparte.
+
+- [x] G0.1 **O** Investigación, `docs/ROADMAP-cristal.md` y este plan
+- [ ] G1.1 **O** Contrato de `backdrop`: tipos, firmas y casos de prueba
+- [ ] G1.2 **OC** `wallpaper.rs` puro: dónde va el fondo según el modo y matriz de saturación, con pruebas
+- [ ] G1.3 **O** `wallpaper.rs`: leer el fondo de cada monitor con `IDesktopWallpaper`
+- [ ] G1.4 **O** `skin.rs` y `scene.rs`: elemento `backdrop`
+- [ ] G1.5 **O** `paint.rs`: componer, desenfocar, saturar y recortar
+- [ ] G1.6 **O** `mod.rs`, `window.rs` y `shot.rs`: posición, arrastre, cambio de fondo y fondo de muestra
+- [ ] G1.7 **OC** `docs/catalogo-packs.html` preparado para tres packs
+- [ ] G2.1 **O** `tokens.toml` y `pack.toml`
+- [ ] G2.2 **O** Skins guía: Reloj, Sistema y Reproductor
+- [ ] G3.1 **OC** Calendario, Batería, Disco y Espectro, imitando las skins guía
+- [ ] G3.2 **OC u O** Red, Anillos, Reloj analógico y Clima, según cómo salga G3.1
+- [ ] G3.3 **O** Tablero
+- [ ] G4.1 **O** `backdrop` en `docs/formato-skin.md`
+- [ ] G4.2 **OC** README del pack, `docs/cristal-design-principles.md` y `CHANGELOG.md`
+- [ ] G4.3 **OC** Capturas en `docs/shots/cristal-dark` y `cristal-light`, y catálogo completo
+- [ ] G5.1 **O** Validación final, medición, registro de delegación, Engram y commit
