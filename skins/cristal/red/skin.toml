@@ -10,6 +10,8 @@ size = [344, 196]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_down = { value = "$tone_cyan", label = "Color de la bajada" }
+color_up = { value = "$tone_purple", label = "Color de la subida" }
 
 # ---- Glass card
 
@@ -30,6 +32,7 @@ size = [308, 156]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -70,7 +73,10 @@ text = "Bajada"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$cyan"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -80,14 +86,17 @@ font = "$font_display"
 font_size = "$text_title3"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "line"
 at = [150, 45]
 size = [154, 38]
 source = "net.down"
-color = "$cyan"
-fill = "$area_blue"
+color = "$color_down"
+fill = "$area_soft"
 width = "$stroke_curve"
 
 # ---- Upload
@@ -99,7 +108,10 @@ text = "Subida"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$purple"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -109,12 +121,15 @@ font = "$font_display"
 font_size = "$text_title3"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "line"
 at = [150, 111]
 size = [154, 38]
 source = "net.up"
-color = "$purple"
-fill = "$area_purple"
+color = "$color_up"
+fill = "$area_soft"
 width = "$stroke_curve"

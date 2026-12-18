@@ -10,6 +10,7 @@ size = [304, 168]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_level = { value = "$tone_green", label = "Color de la carga" }
 
 # ---- Glass card
 
@@ -30,6 +31,7 @@ size = [268, 128]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -70,14 +72,17 @@ text = "Batería"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$green"
+color = "$text_secondary"
 show = "battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "shape"
 at = [90, 31]
 path = "M6 0 L0 9 H5 L4 15 L10 6 H5 Z"
-fill = "$yellow"
+fill = "$tone_yellow"
 show = "battery.present && battery.charging"
 
 [[meter]]
@@ -87,8 +92,11 @@ text = "Energía"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$green"
+color = "$text_secondary"
 show = "!battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Status
 
@@ -101,6 +109,9 @@ font_size = "$text_subhead"
 weight = "$weight_semibold"
 align = "right"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Charge
 
@@ -113,6 +124,9 @@ font_size = "$text_large"
 weight = "$weight_semibold"
 color = "$text"
 show = "battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -124,6 +138,9 @@ weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
 show = "battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Capsule
 
@@ -133,7 +150,7 @@ at = [40, 104]
 size = [214, 14]
 source = "battery.percent"
 radius = "$radius_pill"
-color = "$grad_green"
+color = "$color_level"
 back = "$track"
 smooth = true
 show = "battery.present && battery.percent > 20"
@@ -168,6 +185,9 @@ font_size = "$text_large"
 weight = "$weight_semibold"
 color = "$text"
 show = "!battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -178,6 +198,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text_secondary"
 show = "!battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -189,3 +212,6 @@ weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
 show = "!battery.present"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]

@@ -10,6 +10,7 @@ size = [392, 172]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_progress = { value = "$text", label = "Color de la barra" }
 
 # ---- Glass card
 
@@ -30,6 +31,7 @@ size = [356, 132]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -96,6 +98,9 @@ font_size = "$text_headline"
 weight = "$weight_semibold"
 color = "$text"
 show = "music.active"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -106,6 +111,9 @@ font = "$font_text"
 font_size = "$text_subhead"
 color = "$text_secondary"
 show = "music.active"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -117,6 +125,9 @@ font_size = "$text_callout"
 weight = "$weight_medium"
 color = "$text_secondary"
 show = "!music.active"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "bar"
@@ -124,7 +135,7 @@ at = [152, 80]
 size = [206, 4]
 source = "music.progress"
 radius = "$radius_pill"
-color = "$text"
+color = "$color_progress"
 back = "$track"
 
 # ---- Times on both sides of the controls
@@ -138,6 +149,9 @@ font_size = "$text_caption"
 weight = "$weight_medium"
 color = "$text_tertiary"
 show = "music.length > 0"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -149,6 +163,9 @@ weight = "$weight_medium"
 align = "right"
 color = "$text_tertiary"
 show = "music.length > 0"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Controls
 

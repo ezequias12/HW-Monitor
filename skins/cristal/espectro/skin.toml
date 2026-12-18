@@ -10,6 +10,8 @@ size = [416, 156]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_low = { value = "$tone_cyan", label = "Color de los graves" }
+color_high = { value = "$tone_pink", label = "Color de los agudos" }
 
 # ---- Glass card
 
@@ -30,6 +32,7 @@ size = [380, 116]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -70,7 +73,10 @@ text = "Sonido"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$purple"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -81,6 +87,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Bars
 
@@ -91,4 +100,4 @@ size = [336, 60]
 bars = 40
 gap = "$gap_spectrum"
 radius = "$radius_pill"
-color = "$grad_spectrum"
+color = "linear 0 $color_low $color_high"

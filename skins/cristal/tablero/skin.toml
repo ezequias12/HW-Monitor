@@ -10,6 +10,13 @@ size = [456, 540]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_cpu = { value = "$tone_blue", label = "Color del procesador" }
+color_gpu = { value = "$tone_purple", label = "Color de la gráfica" }
+color_ram = { value = "$tone_green", label = "Color de la memoria" }
+color_down = { value = "$tone_cyan", label = "Color de la bajada" }
+color_up = { value = "$tone_purple", label = "Color de la subida" }
+color_read = { value = "$tone_blue", label = "Color de la lectura" }
+color_write = { value = "$tone_orange", label = "Color de la escritura" }
 
 # ---- Glass card
 
@@ -30,6 +37,7 @@ size = [420, 500]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -71,6 +79,9 @@ font = "$font_display"
 font_size = "$text_large"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -81,6 +92,9 @@ font_size = "$text_subhead"
 weight = "$weight_semibold"
 align = "right"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -91,6 +105,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Processor
 
@@ -108,7 +125,10 @@ text = "CPU"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$blue"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -119,6 +139,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "level:cpu.temp $text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -129,6 +152,9 @@ font = "$font_text"
 font_size = "$text_caption"
 weight = "$weight_medium"
 color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -138,6 +164,9 @@ font = "$font_display"
 font_size = "$text_title1"
 weight = "$weight_semibold"
 color = "level:cpu.load $text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -148,6 +177,9 @@ font_size = "$text_caption"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -158,14 +190,17 @@ font_size = "$text_caption"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "line"
 at = [32, 168]
 size = [190, 42]
 source = "cpu.load"
-color = "level:cpu.load $blue"
-fill = "$area_blue"
+color = "level:cpu.load $color_cpu"
+fill = "$area_soft"
 width = "$stroke_curve"
 clip = [32, 80, 190, 130]
 clip_radius = "$radius_inner"
@@ -186,7 +221,10 @@ text = "GPU"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$purple"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -197,6 +235,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "level:dgpu.temp $text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -207,6 +248,9 @@ font = "$font_text"
 font_size = "$text_caption"
 weight = "$weight_medium"
 color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -216,6 +260,9 @@ font = "$font_display"
 font_size = "$text_title1"
 weight = "$weight_semibold"
 color = "level:dgpu.load $text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -226,6 +273,9 @@ font_size = "$text_caption"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -236,14 +286,17 @@ font_size = "$text_caption"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "line"
 at = [234, 168]
 size = [190, 42]
 source = "dgpu.load"
-color = "level:dgpu.load $purple"
-fill = "$area_purple"
+color = "level:dgpu.load $color_gpu"
+fill = "$area_soft"
 width = "$stroke_curve"
 clip = [234, 80, 190, 130]
 clip_radius = "$radius_inner"
@@ -264,7 +317,10 @@ text = "RAM"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$green"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -275,6 +331,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -285,6 +344,9 @@ font = "$font_display"
 font_size = "$text_title3"
 weight = "$weight_semibold"
 color = "level:memory.ram $text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "bar"
@@ -292,7 +354,7 @@ at = [46, 284]
 size = [162, "$bar_height"]
 source = "memory.ram"
 radius = "$radius_pill"
-color = "level:memory.ram $green"
+color = "level:memory.ram $color_ram"
 back = "$track"
 smooth = true
 
@@ -312,7 +374,10 @@ text = "VRAM"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$purple"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -323,6 +388,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -333,6 +401,9 @@ font = "$font_display"
 font_size = "$text_title3"
 weight = "$weight_semibold"
 color = "level:dgpu.memory $text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "bar"
@@ -340,7 +411,7 @@ at = [248, 284]
 size = [162, "$bar_height"]
 source = "dgpu.memory"
 radius = "$radius_pill"
-color = "level:dgpu.memory $purple"
+color = "level:dgpu.memory $color_gpu"
 back = "$track"
 smooth = true
 
@@ -361,6 +432,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -371,6 +445,9 @@ font = "$font_text"
 font_size = "$text_subhead"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "histogram"
@@ -380,7 +457,7 @@ source = "net.down"
 bars = 12
 gap = "$gap_columns"
 radius = "$radius_tiny"
-color = "$grad_blue"
+color = "$color_down"
 
 [[meter]]
 type = "text"
@@ -390,6 +467,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -400,6 +480,9 @@ font = "$font_text"
 font_size = "$text_subhead"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "histogram"
@@ -409,7 +492,7 @@ source = "net.up"
 bars = 12
 gap = "$gap_columns"
 radius = "$radius_tiny"
-color = "$grad_indigo"
+color = "$color_up"
 
 # ---- Disk
 
@@ -428,6 +511,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -438,6 +524,9 @@ font = "$font_text"
 font_size = "$text_subhead"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "histogram"
@@ -447,7 +536,7 @@ source = "disk.read"
 bars = 12
 gap = "$gap_columns"
 radius = "$radius_tiny"
-color = "$grad_green"
+color = "$color_read"
 
 [[meter]]
 type = "text"
@@ -457,6 +546,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -467,6 +559,9 @@ font = "$font_text"
 font_size = "$text_subhead"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "histogram"
@@ -476,7 +571,7 @@ source = "disk.write"
 bars = 12
 gap = "$gap_columns"
 radius = "$radius_tiny"
-color = "$grad_orange"
+color = "$color_write"
 
 # ---- Top by processor
 
@@ -494,7 +589,10 @@ text = "Más CPU"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$blue"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -505,6 +603,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -515,6 +616,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -525,6 +629,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -535,6 +642,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -545,6 +655,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -555,6 +668,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Top by memory
 
@@ -572,7 +688,10 @@ text = "Más RAM"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$green"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -583,6 +702,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -593,6 +715,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -603,6 +728,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -613,6 +741,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -623,6 +754,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_medium"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -633,3 +767,6 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]

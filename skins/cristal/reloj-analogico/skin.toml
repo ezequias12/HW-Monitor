@@ -10,6 +10,7 @@ size = [244, 248]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_second = { value = "$tone_orange", label = "Color del segundero" }
 
 # ---- Glass card
 
@@ -30,6 +31,7 @@ size = [208, 208]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -95,6 +97,9 @@ font_size = "$text_caption"
 weight = "$weight_semibold"
 align = "center"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Hands
 
@@ -134,7 +139,7 @@ source = "time.second"
 length = 84
 tail = 18
 width = "$stroke_second"
-color = "$hand_second"
+color = "$color_second"
 round = true
 
 # ---- Pin
@@ -144,7 +149,7 @@ type = "box"
 at = [117, 111]
 size = [10, 10]
 radius = "$radius_pill"
-fill = "$hand_second"
+fill = "$color_second"
 
 [[meter]]
 type = "box"

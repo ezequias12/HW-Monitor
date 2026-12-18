@@ -10,6 +10,7 @@ size = [320, 176]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_day = { value = "$tone_blue", label = "Color del avance del día" }
 
 # ---- Glass card
 
@@ -30,6 +31,7 @@ size = [284, 136]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -72,6 +74,9 @@ font = "$font_text"
 font_size = "$text_subhead"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -81,6 +86,9 @@ font = "$font_display"
 font_size = "$text_hero"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Seconds in a capsule
 
@@ -100,6 +108,9 @@ font_size = "$text_callout"
 weight = "$weight_semibold"
 align = "center"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- How much of the day has gone by
 
@@ -109,5 +120,5 @@ at = [40, 128]
 size = [240, 4]
 source = "time.hour"
 radius = "$radius_pill"
-color = "$grad_blue"
+color = "$color_day"
 back = "$track"

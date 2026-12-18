@@ -155,6 +155,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 17/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español a partir del roadmap y los tokens, con estructura y viñetas pedidas (G4.2: README del pack, principios de diseño y `CHANGELOG.md`) | Medio | Mínima: una frase de más y un radio escrito a mano que pedí yo. Unos 7 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML a partir de un diseño ya decidido: coordenadas, datos, tokens y condiciones en tablas, imitando skins guía (G3.1: Calendario, Batería, Disco y Espectro de Cristal) | Medio | Ninguna. Las renderizó, las miró y corrió `check.sh`; tarjeta idéntica a la guía. Unos 5 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML con trazados de íconos y marcas de reloj ya calculados, estados con y sin datos y condiciones `show` (G3.2: Red, Anillos, Reloj analógico y Clima de Cristal) | Medio | Ninguna en lo suyo: los 15 trazados y las condiciones salieron exactos. Corregí seis altos que estaban mal en mi encargo, y eso no cuenta contra el modelo. Unos 3 min | Delegable |
+| 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Cambios mecánicos en 10 skins TOML a partir de una tabla de reemplazos (H2.2: lente, sombra en 117 textos, rótulos y 19 variables de color del vidrio líquido) | Medio | Ninguna. El diff tenía solo líneas permitidas (comprobado con un script), `CHECK OK` y sin tocar el diseño | Delegable |
 
 ## Plan de implementación
 
@@ -272,6 +273,6 @@ Rama `widgets/cristal-liquido`, sale de `widgets/packs-cristal`. El usuario vio 
 - [x] H1.1 **O** `refract` en `backdrop` (lente con mapa de desplazamiento en píxeles físicos) y variables que toman un token del pack (`$blue`), para que un color editable siga el tema. `f41ad9d`. Arrastrar el Sistema: 4,9 → 7,6 ms por paso a escala 1
 - [x] H1.2 **O** `tokens.toml`: vidrio líquido (desenfoque 8, lente 24, velo 25 %) y paleta suave `tone_*`
 - [x] H2.1 **O** Sistema y Anillos rediseñados, con colores por variable: guías del resto
-- [ ] H2.2 **OC** Las otras skins: lente, rótulos blancos y variables de color, según una tabla
+- [x] H2.2 **OC** Las otras skins: lente, rótulos blancos y variables de color, según una tabla
 - [ ] H3.1 **OC** README del pack, principios de diseño y catálogo
 - [ ] H3.2 **O** Capturas, validación, medición, registro, Engram y commit

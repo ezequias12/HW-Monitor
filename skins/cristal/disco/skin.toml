@@ -10,6 +10,8 @@ size = [336, 216]
 
 [vars]
 theme = { value = "auto", label = "Tema (auto / dark / light)" }
+color_read = { value = "$tone_blue", label = "Color de la lectura" }
+color_write = { value = "$tone_orange", label = "Color de la escritura" }
 
 # ---- Glass card
 
@@ -30,6 +32,7 @@ size = [300, 176]
 radius = "$radius_card"
 frost = "$glass_frost"
 saturation = "$glass_saturation"
+refract = "$glass_refract"
 
 [[meter]]
 type = "box"
@@ -70,7 +73,10 @@ text = "Discos"
 font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
-color = "$orange"
+color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -81,6 +87,9 @@ font_size = "$text_footnote"
 weight = "$weight_medium"
 align = "right"
 color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- First drive
 
@@ -99,6 +108,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -108,6 +120,9 @@ font = "$font_display"
 font_size = "$text_headline"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Second drive
 
@@ -126,6 +141,9 @@ font = "$font_text"
 font_size = "$text_footnote"
 weight = "$weight_semibold"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -135,6 +153,9 @@ font = "$font_display"
 font_size = "$text_headline"
 weight = "$weight_semibold"
 color = "$text"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 # ---- Reading
 
@@ -146,6 +167,9 @@ font = "$font_text"
 font_size = "$text_caption"
 weight = "$weight_medium"
 color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -156,6 +180,9 @@ font_size = "$text_caption"
 weight = "$weight_semibold"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "histogram"
@@ -165,7 +192,7 @@ source = "disk.read"
 bars = 20
 gap = "$gap_columns"
 radius = "$radius_tiny"
-color = "$grad_blue"
+color = "$color_read"
 
 # ---- Writing
 
@@ -177,6 +204,9 @@ font = "$font_text"
 font_size = "$text_caption"
 weight = "$weight_medium"
 color = "$text_tertiary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "text"
@@ -187,6 +217,9 @@ font_size = "$text_caption"
 weight = "$weight_semibold"
 align = "right"
 color = "$text_secondary"
+shadow = "$text_shade"
+shadow_blur = "$text_shade_blur"
+shadow_at = [0, 1]
 
 [[meter]]
 type = "histogram"
@@ -196,4 +229,4 @@ source = "disk.write"
 bars = 20
 gap = "$gap_columns"
 radius = "$radius_tiny"
-color = "$grad_orange"
+color = "$color_write"
