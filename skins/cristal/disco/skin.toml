@@ -1,0 +1,199 @@
+[skin]
+format = 1
+name = "Disco"
+author = "ezequias12"
+license = "MIT"
+category = "Almacenamiento"
+description = "Espacio libre de dos unidades y la lectura y escritura del último minuto"
+tokens = true
+size = [336, 228]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Glass card
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 176]
+radius = "$radius_card"
+fill = "$glass_base"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "backdrop"
+at = [18, 12]
+size = [300, 176]
+radius = "$radius_card"
+frost = "$glass_frost"
+saturation = "$glass_saturation"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 176]
+radius = "$radius_card"
+fill = "$glass_tint"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 176]
+radius = "$radius_card"
+fill = "$glass_sheen"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 176]
+radius = "$radius_card"
+border = "$glass_edge"
+border_width = "$edge_width"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [300, 176]
+radius = "$radius_card"
+border = "$glass_rim"
+border_width = "$rim_width"
+
+# ---- Title
+
+[[meter]]
+type = "text"
+at = [40, 30]
+text = "Discos"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$orange"
+
+[[meter]]
+type = "text"
+at = [296, 30]
+text = "Espacio libre"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "right"
+color = "$text_tertiary"
+
+# ---- First drive
+
+[[meter]]
+type = "box"
+at = [36, 52]
+size = [126, 52]
+radius = "$radius_small"
+fill = "$plate"
+
+[[meter]]
+type = "text"
+at = [50, 60]
+text = "{disk.free:left1}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [50, 76]
+text = "{disk.free:right1}"
+font = "$font_display"
+font_size = "$text_headline"
+weight = "$weight_semibold"
+color = "$text"
+
+# ---- Second drive
+
+[[meter]]
+type = "box"
+at = [170, 52]
+size = [126, 52]
+radius = "$radius_small"
+fill = "$plate"
+
+[[meter]]
+type = "text"
+at = [184, 60]
+text = "{disk.free:left2}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$text_secondary"
+
+[[meter]]
+type = "text"
+at = [184, 76]
+text = "{disk.free:right2}"
+font = "$font_display"
+font_size = "$text_headline"
+weight = "$weight_semibold"
+color = "$text"
+
+# ---- Reading
+
+[[meter]]
+type = "text"
+at = [40, 118]
+text = "Lectura"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_medium"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [162, 118]
+text = "{disk.read}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_semibold"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "histogram"
+at = [36, 136]
+size = [126, 36]
+source = "disk.read"
+bars = 20
+gap = "$gap_columns"
+radius = "$radius_tiny"
+color = "$grad_blue"
+
+# ---- Writing
+
+[[meter]]
+type = "text"
+at = [174, 118]
+text = "Escritura"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_medium"
+color = "$text_tertiary"
+
+[[meter]]
+type = "text"
+at = [296, 118]
+text = "{disk.write}"
+font = "$font_text"
+font_size = "$text_caption"
+weight = "$weight_semibold"
+align = "right"
+color = "$text_secondary"
+
+[[meter]]
+type = "histogram"
+at = [170, 136]
+size = [126, 36]
+source = "disk.write"
+bars = 20
+gap = "$gap_columns"
+radius = "$radius_tiny"
+color = "$grad_orange"

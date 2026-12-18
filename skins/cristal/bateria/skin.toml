@@ -1,0 +1,191 @@
+[skin]
+format = 1
+name = "Batería"
+author = "ezequias12"
+license = "MIT"
+category = "Batería"
+description = "Carga y autonomía en una cápsula, o el consumo en una PC de escritorio"
+tokens = true
+size = [304, 168]
+
+[vars]
+theme = { value = "auto", label = "Tema (auto / dark / light)" }
+
+# ---- Glass card
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [268, 128]
+radius = "$radius_card"
+fill = "$glass_base"
+shadow = "$shadow"
+shadow_blur = "$shadow_blur"
+shadow_at = ["$shadow_x", "$shadow_y"]
+
+[[meter]]
+type = "backdrop"
+at = [18, 12]
+size = [268, 128]
+radius = "$radius_card"
+frost = "$glass_frost"
+saturation = "$glass_saturation"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [268, 128]
+radius = "$radius_card"
+fill = "$glass_tint"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [268, 128]
+radius = "$radius_card"
+fill = "$glass_sheen"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [268, 128]
+radius = "$radius_card"
+border = "$glass_edge"
+border_width = "$edge_width"
+
+[[meter]]
+type = "box"
+at = [18, 12]
+size = [268, 128]
+radius = "$radius_card"
+border = "$glass_rim"
+border_width = "$rim_width"
+
+# ---- Title
+
+[[meter]]
+type = "text"
+at = [40, 30]
+text = "Batería"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$green"
+show = "battery.present"
+
+[[meter]]
+type = "shape"
+at = [90, 31]
+path = "M6 0 L0 9 H5 L4 15 L10 6 H5 Z"
+fill = "$yellow"
+show = "battery.present && battery.charging"
+
+[[meter]]
+type = "text"
+at = [40, 30]
+text = "Energía"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_semibold"
+color = "$green"
+show = "!battery.present"
+
+# ---- Status
+
+[[meter]]
+type = "text"
+at = [264, 32]
+text = "{battery.status}"
+font = "$font_text"
+font_size = "$text_subhead"
+weight = "$weight_semibold"
+align = "right"
+color = "$text"
+
+# ---- Charge
+
+[[meter]]
+type = "text"
+at = [38, 44]
+text = "{battery.percent}"
+font = "$font_display"
+font_size = "$text_large"
+weight = "$weight_semibold"
+color = "$text"
+show = "battery.present"
+
+[[meter]]
+type = "text"
+at = [264, 52]
+text = "{battery.remaining}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "right"
+color = "$text_secondary"
+show = "battery.present"
+
+# ---- Capsule
+
+[[meter]]
+type = "bar"
+at = [40, 104]
+size = [214, 14]
+source = "battery.percent"
+radius = "$radius_pill"
+color = "$grad_green"
+back = "$track"
+smooth = true
+show = "battery.present && battery.percent > 20"
+
+[[meter]]
+type = "bar"
+at = [40, 104]
+size = [214, 14]
+source = "battery.percent"
+radius = "$radius_pill"
+color = "$red"
+back = "$track"
+smooth = true
+show = "battery.present && battery.percent <= 20"
+
+[[meter]]
+type = "box"
+at = [258, 107]
+size = [4, 8]
+radius = "$radius_tiny"
+fill = "$track"
+show = "battery.present"
+
+# ---- Power
+
+[[meter]]
+type = "text"
+at = [38, 44]
+text = "{cpu.power}"
+font = "$font_display"
+font_size = "$text_large"
+weight = "$weight_semibold"
+color = "$text"
+show = "!battery.present"
+
+[[meter]]
+type = "text"
+at = [40, 92]
+text = "Procesador"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+color = "$text_secondary"
+show = "!battery.present"
+
+[[meter]]
+type = "text"
+at = [264, 52]
+text = "Gráfica {dgpu.power}"
+font = "$font_text"
+font_size = "$text_footnote"
+weight = "$weight_medium"
+align = "right"
+color = "$text_secondary"
+show = "!battery.present"
