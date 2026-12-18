@@ -1,6 +1,6 @@
 # Formato de skin
 
-Una skin es una carpeta dentro de `skins/` (o dentro de un pack como `skins/vercel/` o `skins/fluent/`) con un archivo `skin.toml` y, si hacen falta, imágenes y fuentes. Al guardar el archivo, los widgets abiertos se actualizan solos.
+Una skin es una carpeta dentro de `skins/` (o dentro de un pack como `skins/vercel/`, `skins/fluent/` o `skins/cristal/`) con un archivo `skin.toml` y, si hacen falta, imágenes y fuentes. Al guardar el archivo, los widgets abiertos se actualizan solos.
 
 ```
 skins/fluent/
@@ -172,6 +172,30 @@ fill = "#ff8a3d"
 ```
 
 `path` obligatorio: un camino SVG (el atributo `d`), ubicado desde `at`, de hasta 20 000 caracteres, 5000 tramos y coordenadas de -100000 a 100000. `fill`, `color` (el trazo) y `width` (1). Hace falta `fill` o `color`. `size` es opcional y no cambia el tamaño del dibujo: es lo que abarca un degradado y lo que recibe los clics. Si falta, el degradado abarca el camino.
+
+### `backdrop`
+
+El fondo de pantalla que queda detrás del widget, desenfocado y con más saturación: un vidrio, como Mica en Windows 11. `size` obligatorio.
+
+| Clave | Valor | Si falta |
+|---|---|---|
+| `radius` | Redondeo de las esquinas | 0 |
+| `frost` | Cuánto se desenfoca, de 0 a 100, en la misma medida que `blur` | 24 |
+| `saturation` | Multiplica la saturación, de 0 a 3: 1 deja el color como está y 0 lo pasa a gris | 1 |
+
+```toml
+[[meter]]
+type = "backdrop"
+at = [18, 12]
+size = [284, 136]
+radius = 28
+frost = 34
+saturation = 1.8
+```
+
+Muestra el fondo de pantalla, no los íconos ni las ventanas que queden detrás. Respeta cómo está ubicado en cada monitor (centrar, mosaico, expandir, ajustar, rellenar o extender) y se actualiza solo cuando lo cambiás; para las presentaciones, una vez por minuto. Con la transparencia de Windows apagada, un fondo de color sólido o una imagen que no se puede leer, muestra el color de fondo de Windows. `--skin-shot` y la vista previa de la app usan un fondo de muestra con manchas de color, claro u oscuro según el tema de la skin.
+
+El fondo se desenfoca una sola vez por monitor y cada widget recorta su parte: moverlo o tener varios abiertos cuesta poco. Para que el texto se lea sobre cualquier fondo, poné encima un `box` con un relleno translúcido, y la sombra en un `box` opaco debajo: en el `backdrop` se volvería a calcular cada vez que el widget se mueve. La receta completa de una tarjeta está en [los principios del pack Cristal](cristal-design-principles.md#3-cómo-armar-una-tarjeta).
 
 ## Colores
 
