@@ -13,6 +13,7 @@ use crate::{
     sources::{
         Live,
         music::{Cover, Music},
+        recycle::Recycle,
         spectrum::Spectrum,
         weather::{Day, Report, Weather},
     },
@@ -154,6 +155,7 @@ const POWER: Power = Power {
 fn live() -> Live {
     let mut spectrum = Spectrum {
         loudness: 0.62,
+        volume: Some(0.28),
         ..Spectrum::default()
     };
     for (i, band) in spectrum.bands.iter_mut().enumerate() {
@@ -200,6 +202,10 @@ fn live() -> Live {
                 time: "10:00".into(),
             }),
             problem: String::new(),
+        },
+        recycle: Recycle {
+            items: Some(35),
+            bytes: Some(490_600_000),
         },
     }
 }

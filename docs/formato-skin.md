@@ -224,7 +224,7 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `battery.percent`, `battery.status`, `battery.remaining` | `82 %`, `En batería`, `4 h 15 min` (`Corriente alterna` en PC de escritorio) |
 | `battery.present`, `battery.charging`, `battery.plugged` | `1` o `0`: si hay batería instalada, cargando o enchufada |
 
-Música, sonido y clima. Cada fuente funciona solo mientras hay un widget abierto que la usa.
+Música, sonido, clima y papelera. Cada fuente funciona solo mientras hay un widget abierto que la usa.
 
 | Dato | Ejemplo |
 |---|---|
@@ -232,6 +232,8 @@ Música, sonido y clima. Cada fuente funciona solo mientras hay un widget abiert
 | `music.position`, `music.length`, `music.progress` | `1:23`, `3:47`, `37 %`. Faltan si el reproductor no los informa |
 | `music.active`, `music.playing` | 1 o 0: hay algo para mostrar, y además está sonando |
 | `audio.level` | `62 %`, el volumen de lo que suena |
+| `audio.volume`, `audio.muted` | `28 %`, el volumen general de Windows, y 1 o 0 si está silenciado. Se conocen aunque no suene nada |
+| `recycle.items`, `recycle.size` | `35` y `467,9 MB`: lo que hay en la papelera de todas las unidades. En un cálculo, el tamaño va en bytes |
 | `weather.city`, `weather.time` | `Córdoba`, y la hora del dato: `14:30` |
 | `weather.temp`, `weather.feels`, `weather.humidity`, `weather.wind` | `24 °C`, `25 °C`, `58 %`, `14 km/h` |
 | `weather.text`, `weather.code`, `weather.day` | `algo nublado`, su [código WMO](https://open-meteo.com/en/docs) y 1 de día o 0 de noche |

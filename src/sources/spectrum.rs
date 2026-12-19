@@ -11,6 +11,10 @@ pub struct Spectrum {
     pub bands: [f32; BANDS],
     /// From 0 to 1.
     pub loudness: f32,
+    /// Volume of the device, from 0 to 1. Known even while nothing sounds,
+    /// unknown without a device.
+    pub volume: Option<f32>,
+    pub muted: bool,
 }
 
 impl Default for Spectrum {
@@ -18,6 +22,8 @@ impl Default for Spectrum {
         Self {
             bands: [0.; BANDS],
             loudness: 0.,
+            volume: None,
+            muted: false,
         }
     }
 }
@@ -128,6 +134,7 @@ impl Analyzer {
             }),
             // The same scale: the loudest tone is 1.
             loudness: scale(recent.sum::<f32>() * 2. / RECENT as f32, LOUD_RANGE),
+            ..Spectrum::default()
         }
     }
 }

@@ -12,9 +12,9 @@ use windows::{
     Win32::{
         Media::Audio::{
             AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
-            Endpoints::IAudioMeterInformation, IAudioCaptureClient, IAudioClient, IMMDevice,
-            IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, eConsole,
-            eRender,
+            Endpoints::{IAudioEndpointVolume, IAudioMeterInformation},
+            IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator,
+            WAVEFORMATEX, WAVEFORMATEXTENSIBLE, eConsole, eRender,
         },
         System::Com::{
             CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -64,11 +64,20 @@ fn listen(outlet: &Outlet<Spectrum>) -> Result<bool> {
         let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
         let id = name(&device)?;
         let meter: IAudioMeterInformation = device.Activate(CLSCTX_ALL, None)?;
+        let control: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+        let mut volume = Volume::read(&control);
+        outlet.publish(volume.on(Spectrum::default()));
         loop {
-            // Waiting for something to sound.
+            // Waiting for something to sound. Muted or at zero, the meter stays
+            // at zero too, so the volume is followed here.
             while meter.GetPeakValue()? <= 0. {
                 if !outlet.wait(LOOK) {
                     return Ok(false);
+                }
+                let now = Volume::read(&control);
+                if now != volume {
+                    volume = now;
+                    outlet.publish(volume.on(Spectrum::default()));
                 }
                 if name(&devices.GetDefaultAudioEndpoint(eRender, eConsole)?)? != id {
                     return Ok(true);
@@ -87,7 +96,8 @@ fn listen(outlet: &Outlet<Spectrum>) -> Result<bool> {
                 if sound {
                     heard = now;
                 }
-                outlet.publish(analyzer.frame(now - last, sound));
+                volume = Volume::read(&control);
+                outlet.publish(volume.on(analyzer.frame(now - last, sound)));
                 last = now;
                 if checked.elapsed() > CHECK {
                     checked = now;
@@ -96,7 +106,34 @@ fn listen(outlet: &Outlet<Spectrum>) -> Result<bool> {
                     }
                 }
             }
-            outlet.publish(Spectrum::default());
+            outlet.publish(volume.on(Spectrum::default()));
+        }
+    }
+}
+
+/// What Windows keeps apart from the sound itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Volume {
+    level: Option<f32>,
+    muted: bool,
+}
+
+impl Volume {
+    fn read(control: &IAudioEndpointVolume) -> Self {
+        // SAFETY: plain calls to an object that is alive.
+        unsafe {
+            Self {
+                level: control.GetMasterVolumeLevelScalar().ok(),
+                muted: control.GetMute().is_ok_and(|muted| muted.as_bool()),
+            }
+        }
+    }
+
+    fn on(self, spectrum: Spectrum) -> Spectrum {
+        Spectrum {
+            volume: self.level,
+            muted: self.muted,
+            ..spectrum
         }
     }
 }
