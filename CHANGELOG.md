@@ -4,6 +4,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 
 ## [Sin publicar]
 
+## [1.2.0] - 2026-12-19
+
 - Reorganizada la librería de widgets en packs: los nueve widgets originales pasan a `skins/vercel/` sin cambios visuales y con compatibilidad automática para configuraciones previas.
 - Nuevo pack **Fluent** (`skins/fluent/`, 12 widgets en 8 categorías) inspirado en Windows 11 Fluent Design 2 y Apple macOS Sonoma, con design tokens compartidos (`tokens.toml`), modo claro/oscuro/automático (`theme`) y nuevas categorías **Calendario**, **Almacenamiento (Disco)** y **Batería**.
 - Adaptaciones de skins MIT de Rainmeter (`marcopixel/SysDash` y `HelloWorld017/Fluent`) con atribución explícita y guía de traducción en `docs/adaptar-skins.md`.
@@ -62,5 +64,6 @@ Primera versión publicada, línea base del proyecto.
 
 - `instalar.bat` agrega HW Monitor al menú Inicio.
 
+[1.2.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.0.0

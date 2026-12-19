@@ -337,4 +337,4 @@ Rama `widgets/pedidos`, sale de `widgets/f6-adaptar`. Plan, contratos y bitácor
 - [x] J3 **HX** Ventana de opciones rápidas desde el clic derecho. `4b94ada`, con dos arreglos del orquestador en la altura
 - [x] J4 **O** Gastar lo mínimo con el escritorio tapado. `c85702b`; falta probarlo con el usuario en un juego o video a pantalla completa
 - [x] J5 **O** y **HX** Pack oscuro **Grafito**: diseño y skins guía del orquestador, Clima, Red y README de Helium. Al ver la maqueta, el usuario sacó Red de la disposición y pidió un Sistema más técnico: lo rehizo el orquestador (CPU y GPU con tabla de datos). `55a6d11`
-- [ ] J6 **O** Validación, pack al repo, disposición, documentos, Engram y compilación. Hechos el pack en `skins/grafito`, los documentos y la disposición "Grafito"; falta el visto bueno del usuario en el escritorio real y el dato de `/usage`
+- [x] J6 **O** Validación, pack al repo, disposición, documentos, Engram y compilación. El usuario dio el visto bueno y salió **v1.2.0** (19/12/2026), con G, H, I y J. Falta el dato de `/usage` y la prueba a pantalla completa
