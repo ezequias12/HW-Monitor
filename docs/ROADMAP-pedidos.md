@@ -15,7 +15,7 @@ Rama `widgets/pedidos`, sale de `widgets/f6-adaptar` para que la app compilada c
 
 **1. Cerrar la disposición.** `Settings::close_layout()` guarda los widgets abiertos en la disposición en uso, los cierra todos y deja ninguna en uso; elegirla de nuevo los abre como estaban. Sin disposición en uso, cierra todos. Se llega desde la bandeja ("Cerrar todos" o "Cerrar la disposición"), un botón "Cerrar todos" en **Abiertos** y "Cerrar" al lado de "Eliminar" en **Disposiciones**.
 
-**2. El salto.** Causa comprobada en el código de Slint 1.19: cuando un elemento recibe el foco, `publish_focus_item` llama a `try_scroll_into_visible` y el `Flickable` se desplaza hasta él. Después de cerrar, `rest.focus()` le da el foco a un `FocusScope` que está en y = 0, así que la vista sube hasta arriba. Arreglo: ese `FocusScope` acompaña a la parte visible.
+**2. El salto.** En Slint 1.19, cuando un elemento recibe el foco, `publish_focus_item` llama a `try_scroll_into_visible` y el `Flickable` se desplaza hasta él. Después de cerrar, `rest.focus()` le da el foco a un `FocusScope` sin `x` ni `y`, y Slint centra esos elementos: quedaba en la mitad del contenido. Con las 144 skins de la fase I, la mitad cae en medio de la grilla de skins, muy arriba de **Abiertos**, y la vista subía hasta ahí. Arreglo: ese `FocusScope` acompaña a la parte visible (`visible-top` de `ScrollPane`). La prueba `closing_a_widget_keeps_the_view_where_it_was` falla sin el arreglo.
 
 **3. Tamaño por pack.** `[pack] scale = 75` en `pack.toml`: por ciento, de 50 a 300, para los widgets nuevos de ese pack (al abrirlos y al buscarles lugar). Los ya abiertos no cambian, porque su tamaño lo eligió el usuario. EveryThing UI lo pone en 75.
 
@@ -46,3 +46,5 @@ Mientras Helium compila (J1 y J3), el orquestador no toca archivos que compilan:
 | Lote | Resultado |
 |---|---|
 | J0 | Plan y contratos |
+| J1 | Helium xhigh, unos 10 min: `CHECK OK` (225 pruebas), diff limpio y dentro del contrato. Solo moví sus viñetas del CHANGELOG a la lista existente. `7242e88` |
+| J2 | Orquestador. La primera teoría (el `FocusScope` en y = 0) era incompleta: la prueba no fallaba. Estaba centrado en el contenido; con 40 skins de más la prueba falla sin el arreglo y pasa con él |

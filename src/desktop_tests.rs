@@ -244,6 +244,55 @@ fn fields_store_their_text_before_the_next_click_acts() {
 }
 
 #[test]
+fn closing_a_widget_keeps_the_view_where_it_was() {
+    use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+    use slint::{
+        LogicalPosition,
+        platform::{PointerEventButton, WindowEvent},
+    };
+    let (dir, ui, _rx) = init();
+    add_skin(&dir, "mio");
+    // A long list of skins, as after adapting whole packs: the middle of the
+    // section falls far above the open widgets.
+    for i in 0..40 {
+        add_skin(&dir, &format!("otra{i}"));
+    }
+    ui.window().set_size(PhysicalSize::new(900, 700));
+    on_ui(|app| app.action("widgets"));
+    for _ in 0..6 {
+        ui.invoke_skin("open".into(), "mio".into());
+    }
+    let find = |label: &str| {
+        // Long enough for a smooth scroll to end.
+        mock_elapsed_time(Duration::from_millis(1000));
+        let mut found = ElementHandle::find_by_accessible_label(&ui, label);
+        found.next().unwrap_or_else(|| panic!("{label}"))
+    };
+    // Down to the open widgets, at the end.
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(450., 400.),
+        delta_x: 0.,
+        delta_y: -50000.,
+    });
+    let scrolled = find("Mío 1: cerrar").absolute_position().y;
+    find("Mío 6: cerrar").mock_single_click(PointerEventButton::Left);
+    // The close waits for a timer, and then the view would glide.
+    mock_elapsed_time(Duration::from_millis(1000));
+    // One row less can pull the view up by that row, and no more. Out of sight,
+    // the row is not found at all.
+    mock_elapsed_time(Duration::from_millis(1000));
+    let after = ElementHandle::find_by_accessible_label(&ui, "Mío 1: cerrar")
+        .next()
+        .map(|row| row.absolute_position().y);
+    assert!(
+        after.is_some_and(|y| y < scrolled + 150.),
+        "{scrolled} {after:?}"
+    );
+    on_ui(|app| assert_eq!(app.settings.widgets.len(), 5));
+    APP.set(None);
+}
+
+#[test]
 fn missing_intel_gpu_is_announced() {
     let (_dir, ui, _rx) = init();
     assert!(ui.get_warning().is_empty());

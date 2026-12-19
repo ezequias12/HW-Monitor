@@ -338,7 +338,13 @@ export component WidgetSettings inherits ScrollPane {
             }
         }
     }
-    rest := FocusScope { width: 0; height: 0; focus-on-click: false; focus-on-tab-navigation: false; }
+    // Slint scrolls to whatever takes the focus, so this one stays in sight.
+    // Without a `y` it sat in the middle of the content, and with many skins
+    // closing a widget sent the view up there.
+    rest := FocusScope {
+        y: root.visible-top; width: 0; height: 0;
+        focus-on-click: false; focus-on-tab-navigation: false;
+    }
 
     list := VerticalLayout {
         x: root.pad; y: 0; width: root.frame; height: self.preferred-height; spacing: 12px;

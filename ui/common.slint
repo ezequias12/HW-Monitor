@@ -180,6 +180,8 @@ export component Sparkline inherits Rectangle {
 export component ScrollPane inherits Rectangle {
     in property <length> content-height;
     private property <length> overflow: max(0px, content-height - self.height);
+    // Where the visible part starts, in the coordinates of the children.
+    out property <length> visible-top: -view.content-y;
     public function scroll-to(y: length) {
         view.content-y = -clamp(y, 0px, root.overflow);
     }
