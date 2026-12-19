@@ -114,6 +114,7 @@ metrics! {
     DiskRead "disk.read" "Lectura" Disk BytesPerSecond false;
     DiskWrite "disk.write" "Escritura" Disk BytesPerSecond false;
     DiskFree "disk.free" "Espacio libre" Disk Text false;
+    DiskUsed "disk.used" "Disco del sistema" Disk Bytes false;
 
     NetDown "net.down" "Bajada" Network BytesPerSecond false;
     NetUp "net.up" "Subida" Network BytesPerSecond false;

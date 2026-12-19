@@ -232,6 +232,7 @@ fn sample() -> State {
             Metric::IgpuMemory => used(0.4, 8.),
             Metric::Ram => used(9.3, 15.9),
             Metric::Commit => used(13.2, 24.),
+            Metric::DiskUsed => used(356., 476.),
             Metric::DgpuLimit => Reading::Text("Ninguno".into()),
             Metric::DiskFree => Reading::Text("C:\t120 GB\nD:\t248 GB".into()),
             Metric::TopCpu => Reading::Text("chrome\t12 %\ncode\t5 %\nexplorer\t1 %".into()),

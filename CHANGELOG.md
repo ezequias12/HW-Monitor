@@ -18,6 +18,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - `text` suma `valign` (`top`, `center`, `bottom`): el texto puede centrarse o apoyarse en su posición vertical, como el `StringAlign=CenterCenter` de Rainmeter.
 - Formato de dato `pad`: un número de una cifra lleva un cero adelante (`{time.hour12:pad}` da `09`).
 - Datos `time.weekday_number` (lunes es 1), `time.yday` (día del año) y `time.year_days`, para barras de progreso del año y calendarios.
+- Métrica `disk.used`: espacio usado del disco donde está Windows. En skins vale el porcentaje, y también se puede mostrar en el panel y la bandeja.
 
 ## [1.1.0] - 2026-12-16
 

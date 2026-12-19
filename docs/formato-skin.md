@@ -215,6 +215,7 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | Dato | Ejemplo |
 |---|---|
 | Métricas: `cpu.load`, `dgpu.temp`, `memory.ram`, `net.down`... Son las claves de `config.example.json` | `12 %`, `8,0 / 16,0 GB` |
+| `disk.used`: el disco donde está Windows. En un cálculo o en `ring` vale el porcentaje usado, como `memory.ram` | `356,0 / 476,0 GB` |
 | `cpu.name`, `dgpu.name`, `igpu.name` | `Intel Core i3-10100` |
 | `time.hour`, `time.hour12`, `time.minute`, `time.second`, `time.ampm` | `09`, `9`, `05`, `30`, `AM` |
 | `time.weekday`, `time.weekday_short` | `martes`, `mar` |

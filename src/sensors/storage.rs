@@ -1,6 +1,6 @@
 use super::{Provider, Sample, pdh};
 use crate::metrics::{
-    Metric::{DiskFree, DiskRead, DiskWrite},
+    Metric::{DiskFree, DiskRead, DiskUsed, DiskWrite},
     Reading,
 };
 use std::ptr;
@@ -26,6 +26,18 @@ impl Storage {
     }
 }
 
+/// Free and total bytes of a fixed drive, from its root such as `C:\\`.
+fn space(root: &str) -> Option<(u64, u64)> {
+    let root: Vec<u16> = root.encode_utf16().chain([0]).collect();
+    let (mut free, mut total) = (0, 0);
+    // SAFETY: the root path is NUL terminated and the outputs are valid.
+    let ok = unsafe {
+        GetDriveTypeW(root.as_ptr()) == FIXED
+            && GetDiskFreeSpaceExW(root.as_ptr(), &mut free, &mut total, ptr::null_mut()) != 0
+    };
+    ok.then_some((free, total))
+}
+
 fn free_space() -> Vec<String> {
     // SAFETY: no arguments. Zero means failure and yields no drives.
     let mask = unsafe { GetLogicalDrives() };
@@ -33,15 +45,7 @@ fn free_space() -> Vec<String> {
         .filter(|i| mask & 1 << i != 0)
         .filter_map(|i| {
             let letter = (b'A' + i) as char;
-            let root: Vec<u16> = format!("{letter}:\\").encode_utf16().chain([0]).collect();
-            let (mut free, mut total) = (0, 0);
-            // SAFETY: the root path is NUL terminated and the outputs are valid.
-            let ok = unsafe {
-                GetDriveTypeW(root.as_ptr()) == FIXED
-                    && GetDiskFreeSpaceExW(root.as_ptr(), &mut free, &mut total, ptr::null_mut())
-                        != 0
-            };
-            ok.then(|| {
+            space(&format!("{letter}:\\")).map(|(free, total)| {
                 format!(
                     "{letter}: {:.0} / {:.0} GB",
                     free as f64 / GIB,
@@ -50,6 +54,18 @@ fn free_space() -> Vec<String> {
             })
         })
         .collect()
+}
+
+/// The drive Windows runs from, which is what skins mean by "the disk".
+fn system_drive() -> Reading {
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    match space(&format!("{drive}\\")) {
+        Some((free, total)) => Reading::Used {
+            used: total.saturating_sub(free) as f64,
+            total: total as f64,
+        },
+        None => Reading::missing(format!("Windows no informó el espacio de {drive}")),
+    }
 }
 
 impl Provider for Storage {
@@ -64,6 +80,9 @@ impl Provider for Storage {
                     Reading::Text(drives.join("\n"))
                 },
             );
+        }
+        if out.wants(DiskUsed) {
+            out.set(DiskUsed, system_drive());
         }
         if !out.wants_any(&[DiskRead, DiskWrite]) {
             self.0 = None;

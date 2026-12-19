@@ -59,6 +59,10 @@
       "panel": false,
       "tray": false
     },
+    "disk.used": {
+      "panel": false,
+      "tray": false
+    },
     "disk.write": {
       "panel": false,
       "tray": false
