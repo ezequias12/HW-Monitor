@@ -230,6 +230,10 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 
 ## 10. Cambios al plan
 
+### block-hud descartado (19/12/2026)
+
+- El usuario vio la captura (un HUD con el arte de Minecraft: corazones, comida, Herobrine) y prefirió no traerlo. B0 a B2 quedan fuera del plan; las cuatro skins de mascotas de EveryThing-UI siguen siendo las únicas que piden animación por cuadros.
+
 ### Huffdee (19/12/2026)
 
 - **Las pantallas de gabinete no se generan con un script.** El plan suponía una base y 16 resoluciones escaladas. Comparando los `.ini`, son cuatro diseños distintos: barra ancha (960 × 240), barra media (800 × 360), gabinete alto (330 × 1320, con una variante de tarjetas más completa en Corsair) y gabinete medio (360 × 800). Las otras resoluciones repiten uno de esos diseños con otra proporción. Se adaptan los cuatro diseños en Box y Cards (9 skins, lotes H4a y H4b) y el tamaño se ajusta con la escala del widget.

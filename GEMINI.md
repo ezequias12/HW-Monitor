@@ -320,5 +320,5 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - [x] I4 Slate: S0 a S4, 20 skins; AIModels queda afuera porque sus datos vienen de internet. S2b y S4 por el orquestador
 - [x] I5 Huffdee: H0 a H4, 22 skins. El bloque FPS pasa a red o disco; las 16 resoluciones de pantallas de gabinete son 4 diseños, en panel y tarjetas
 - [x] I6 Motor: M2 y M3 (presentación de fotos, 632aec2), y las skins que esperaban (C1, C2, N3)
-- [ ] I7 block-hud: B0 a B2. En pausa: copia el arte de Minecraft (corazones, comida, Herobrine); se le pregunta al usuario antes de adaptarlo
+- [x] I7 block-hud: descartado por el usuario (19/12/2026). Copia el arte de Minecraft y no le interesa
 - [ ] I8 **O** Cierre: revisión final, guía, Engram, `CHANGELOG.md` y compilación
