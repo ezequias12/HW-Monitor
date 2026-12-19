@@ -85,6 +85,7 @@ En este repositorio se combina el rigor de validación de HW Monitor con la orqu
 | Orca `opencode` | Muse Ember 1.1 Free (`#max`) | Max | 41 | Opción gratuita preferente cuando alcanza |
 | Orca `opencode` | DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free#max`) | Max | — | Gratuita. En la fase I compite con Muse Ember en lotes iguales |
 | Orca `antigravity` | Gemini Helium medium (`--model gemini-helium-medium`) | Medium | — | Respaldo de la fase I si las dos gratuitas se quedan sin cuota |
+| Orca `antigravity` | Gemini Helium xhigh (`--model gemini-helium-xhigh`) | XHigh | — | Ayudante de la fase J, por pedido del usuario: mitad del trabajo |
 
 Fuentes: Artificial Analysis Intelligence Index v5.0.2 (`Opus` / `Haiku`, 15/12/2026) y referencia global (12/12/2026). Para Haiku xhigh recordar que, aunque cuesta menos por token que Opus, con >100k tokens de contexto su precio se multiplica por 5 y tarda más; conviene solo con pocas lecturas.
 
@@ -322,3 +323,15 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - [x] I6 Motor: M2 y M3 (presentación de fotos, 632aec2), y las skins que esperaban (C1, C2, N3)
 - [x] I7 block-hud: descartado por el usuario (19/12/2026). Copia el arte de Minecraft y no le interesa
 - [ ] I8 **O** Cierre: revisión final, guía, Engram, `CHANGELOG.md` y compilación
+
+### J. Pedidos del 19/12 y pack oscuro
+
+Rama `widgets/pedidos`, sale de `widgets/f6-adaptar`. Plan, contratos y bitácora en `docs/ROADMAP-pedidos.md`. El usuario pidió (19/12/2026) orquestar con Opus 5.5 xhigh y repartir mitad y mitad con Antigravity Gemini Helium xhigh, un worker a la vez. **HX** = Helium xhigh.
+
+- [x] J0 **O** Plan y contratos
+- [ ] J1 **HX** Cerrar la disposición completa y tamaño por pack (`[pack] scale`; EveryThing UI al 75 %)
+- [ ] J2 **O** El salto hacia arriba al cerrar un widget desde Configuración
+- [ ] J3 **HX** Ventana de opciones rápidas desde el clic derecho
+- [ ] J4 **O** Gastar lo mínimo con el escritorio tapado
+- [ ] J5 **O** y **HX** Pack oscuro: diseño y skins guía del orquestador, el resto de Helium
+- [ ] J6 **O** Validación, pack al repo, disposición, documentos, Engram y compilación

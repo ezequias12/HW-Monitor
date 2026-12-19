@@ -1,0 +1,48 @@
+# Pedidos del 19/12/2026 y pack oscuro
+
+Rama `widgets/pedidos`, sale de `widgets/f6-adaptar` para que la app compilada conserve todo lo anterior.
+
+## Pedidos
+
+1. Cerrar una disposición completa.
+2. Al cerrar un widget desde Configuración → Widgets, la sección salta hacia arriba.
+3. Los widgets de EveryThing UI tienen que abrirse al 75 %: al 100 % son enormes.
+4. Gastar lo mínimo mientras no se ve el escritorio, por ejemplo con un programa en pantalla completa.
+5. Opciones del widget (colores y demás) desde su clic derecho, sin ir a Configuración.
+6. Un pack "dark windows" sobrio que combine con el fondo del usuario (abstracto y negro, en sus dos PC): reloj con fecha, música, sistema básico y quizás algo más. Al terminar, dejar armada la disposición que mejor quede.
+
+## Decisiones y contratos
+
+**1. Cerrar la disposición.** `Settings::close_layout()` guarda los widgets abiertos en la disposición en uso, los cierra todos y deja ninguna en uso; elegirla de nuevo los abre como estaban. Sin disposición en uso, cierra todos. Se llega desde la bandeja ("Cerrar todos" o "Cerrar la disposición"), un botón "Cerrar todos" en **Abiertos** y "Cerrar" al lado de "Eliminar" en **Disposiciones**.
+
+**2. El salto.** Causa comprobada en el código de Slint 1.19: cuando un elemento recibe el foco, `publish_focus_item` llama a `try_scroll_into_visible` y el `Flickable` se desplaza hasta él. Después de cerrar, `rest.focus()` le da el foco a un `FocusScope` que está en y = 0, así que la vista sube hasta arriba. Arreglo: ese `FocusScope` acompaña a la parte visible.
+
+**3. Tamaño por pack.** `[pack] scale = 75` en `pack.toml`: por ciento, de 50 a 300, para los widgets nuevos de ese pack (al abrirlos y al buscarles lugar). Los ya abiertos no cambian, porque su tamaño lo eligió el usuario. EveryThing UI lo pone en 75.
+
+**4. Escritorio tapado.** Un widget está oculto si la ventana activa cubre su monitor en pantalla completa (cualquier capa) o maximizada (todas las capas menos "Siempre encima"). Un widget oculto no se pinta y no pide métricas, música ni audio; cuando todos están ocultos solo queda un chequeo por segundo, que es barato. Al volver se pinta enseguida. Riesgos: dos monitores (cada uno por separado) y juegos en pantalla completa exclusiva (`SHQueryUserNotificationState`). Lo hace el orquestador: es Win32 nuevo.
+
+**5. Opciones rápidas.** "Opciones" del clic derecho abre una ventana chica al lado del widget, sin botón en la barra de tareas: tamaño, opacidad, capa, bloqueo y las variables de la skin, con los colores de muestra. "Más opciones" abre Configuración → Widgets. Se cierra con ×, Esc, al perder el foco, al abrir las de otro widget o si el widget se cierra. Reutiliza el bloque de opciones de `OpenWidget` (`ui/widgets.slint`), sacado a un componente propio.
+
+**6. Pack.** Diseño del orquestador (las skins nunca se delegan en el diseño): investigación, `tokens.toml`, `pack.toml` y dos skins guía. El resto sale de las guías con una ficha por skin.
+
+## Orquestación
+
+Pedido del usuario (19/12/2026): orquesta Opus 5.5 xhigh y ayuda Antigravity Gemini Helium xhigh (`--agent antigravity --model gemini-helium-xhigh`), con el trabajo repartido mitad y mitad y el orquestador validando todo. Un solo worker a la vez, en el árbol actual.
+
+| Lote | Quién | Qué | Mientras tanto |
+|---|---|---|---|
+| J0 | O | Este plan y los contratos | — |
+| J1 | Helium | Cerrar la disposición y tamaño por pack | O investiga y diseña el pack en una carpeta aparte |
+| J2 | O | Salto del scroll | Antes de lanzar J3 |
+| J3 | Helium | Ventana de opciones rápidas | O hace las skins guía del pack |
+| J4 | O | Ahorro con el escritorio tapado | Helium hace J5 |
+| J5 | Helium | Resto de skins del pack, desde las guías | — |
+| J6 | O | Validación, pack al repo, disposición, documentos y compilación | — |
+
+Mientras Helium compila (J1 y J3), el orquestador no toca archivos que compilan: diseña en `skins/local/` (fuera de git y fuera de la prueba de skins del repo) y renderiza con una copia del ejecutable. En J5 el worker no usa cargo, solo `--skin-check` y `--skin-shot` con su propia copia, así el orquestador puede compilar J4 al mismo tiempo. El pack se mueve a `skins/` en J6.
+
+## Bitácora
+
+| Lote | Resultado |
+|---|---|
+| J0 | Plan y contratos |
