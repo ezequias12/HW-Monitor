@@ -509,11 +509,38 @@ impl Widgets {
             self.covered = stack::covered(&self.monitors);
         }
         let mut old: Vec<_> = self.open.drain(..).map(Some).collect();
+        // Keep windows whose configuration did not change (even when another
+        // widget of the same skin above them is added or closed) so their ids
+        // stay with them.
+        let mut kept: Vec<Option<Open>> = (0..configs.len()).map(|_| None).collect();
         for (i, config) in configs.iter().enumerate() {
-            let kept = old
+            if let Some(slot) = old
                 .get_mut(i)
-                .and_then(|slot| slot.take_if(|o| o.config.skin == config.skin));
-            let open = match kept {
+                .and_then(|slot| slot.take_if(|o| o.config == *config))
+            {
+                kept[i] = Some(slot);
+            }
+        }
+        for (i, config) in configs.iter().enumerate() {
+            if kept[i].is_none()
+                && let Some(slot) = old
+                    .iter_mut()
+                    .find_map(|slot| slot.take_if(|o| o.config == *config))
+            {
+                kept[i] = Some(slot);
+            }
+        }
+        for (i, config) in configs.iter().enumerate() {
+            if kept[i].is_none()
+                && let Some(slot) = old
+                    .get_mut(i)
+                    .and_then(|slot| slot.take_if(|o| o.config.skin == config.skin))
+            {
+                kept[i] = Some(slot);
+            }
+        }
+        for (config, slot) in configs.iter().zip(kept) {
+            let open = match slot {
                 Some(mut open) => {
                     let recolored = open.config.vars != config.vars;
                     open.config = config.clone();
@@ -788,6 +815,14 @@ impl Widgets {
             }
         }
         events
+    }
+
+    /// Where a widget is, the work area of its monitor and that monitor's
+    /// physical pixels per logical one. `None` if it is not open.
+    pub fn area(&self, id: window::Id) -> Option<(Rect, Rect, f32)> {
+        let open = self.open.iter().find(|o| o.window.id() == id)?;
+        let monitor = self.monitors.iter().find(|m| m.name == open.monitor)?;
+        Some((open.area, monitor.work, monitor.scale))
     }
 
     #[cfg(test)]

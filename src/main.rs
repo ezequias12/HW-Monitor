@@ -9,6 +9,7 @@ mod icon;
 mod instance;
 mod metrics;
 mod popup;
+mod quick;
 mod sensors;
 mod settings;
 mod shell;

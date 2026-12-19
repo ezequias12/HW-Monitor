@@ -160,6 +160,84 @@ component Variable inherits VerticalLayout {
     }
 }
 
+// The options of one open widget: in its row of "Abiertos" and in the quick
+// options window.
+export component WidgetOptions inherits Rectangle {
+    in property <WidgetView> item;
+    in property <string> who;
+    in property <bool> wide;
+    // "Restablecer" is there even with nothing to restore: in a window sized to
+    // its content, a row that appears later would fall out of sight, because
+    // the height does not follow it.
+    in property <bool> keep-restore;
+    callback option(string, int);
+    callback variable(string, string);
+    // Like the previous two, for what must wait until a field that loses the
+    // focus has stored its text.
+    callback option-later(string);
+    callback variable-later(string, string);
+    preferred-height: body.preferred-height;
+    Rectangle { x: 1px; width: parent.width - 2px; background: Theme.raised; }
+    body := VerticalLayout {
+        Row {
+            title: "Capa";
+            if root.wide: Layers {
+                x: parent.width - self.width - 12px; layer: root.item.layer; who: root.who;
+                picked(i) => { root.option("layer", i); }
+            }
+        }
+        if !root.wide: Rectangle {
+            height: 34px;
+            Layers {
+                x: 14px; y: 0; layer: root.item.layer; who: root.who;
+                picked(i) => { root.option("layer", i); }
+            }
+        }
+        Row {
+            title: "Opacidad";
+            Stepper {
+                x: parent.width - self.width - 12px; by: 10; value: root.item.opacity; unit: "%";
+                hint: root.who + ": opacidad"; step(d) => { root.option("opacity", d); }
+            }
+        }
+        Row {
+            title: "Tamaño";
+            Stepper {
+                x: parent.width - self.width - 12px; by: 10; value: root.item.scale; unit: "%";
+                hint: root.who + ": tamaño"; step(d) => { root.option("scale", d); }
+            }
+        }
+        Switch {
+            title: "Bloquear posición"; hint: root.who + ": bloquear posición";
+            checked: root.item.locked; toggled(v) => { root.option("locked", v ? 1 : 0); }
+        }
+        Switch {
+            title: "Dejar pasar los clics"; note: "Para volver a moverlo, desactivalo acá";
+            hint: root.who + ": dejar pasar los clics";
+            checked: root.item.click-through; toggled(v) => { root.option("click-through", v ? 1 : 0); }
+        }
+        for item in root.item.vars: Variable {
+            item: item; who: root.who; wide: root.wide;
+            edited(text) => { root.variable(item.name, text); }
+            picked(color) => { root.variable-later(item.name, color); }
+        }
+        if root.keep-restore || changes.preferred-height > 0px: Row {
+            title: "Valores del skin";
+            Button {
+                x: parent.width - self.width - 12px; width: 104px; height: 26px;
+                title: "Restablecer"; hint: root.who + ": restablecer los valores del skin";
+                clicked => { root.option-later("restore"); }
+            }
+        }
+    }
+    // Slint cannot ask whether any element of a list meets a condition, so
+    // each changed variable adds some height to this.
+    changes := VerticalLayout {
+        visible: false; width: 0; height: 0;
+        for item in root.item.vars: Rectangle { height: item.changed ? 1px : 0px; }
+    }
+}
+
 component OpenWidget inherits VerticalLayout {
     in property <WidgetView> item;
     in property <int> index;
@@ -202,66 +280,12 @@ component OpenWidget inherits VerticalLayout {
         padding-left: 14px; padding-right: 14px; padding-bottom: 10px;
         Label { text: root.item.error; color: Theme.warn; font-size: 11px; wrap: word-wrap; }
     }
-    if root.expanded: Rectangle {
-        Rectangle { x: 1px; width: parent.width - 2px; background: Theme.raised; }
-        VerticalLayout {
-            Row {
-                title: "Capa";
-                if root.wide: Layers {
-                    x: parent.width - self.width - 12px; layer: root.item.layer; who: root.who;
-                    picked(i) => { root.option("layer", i); }
-                }
-            }
-            if !root.wide: Rectangle {
-                height: 34px;
-                Layers {
-                    x: 14px; y: 0; layer: root.item.layer; who: root.who;
-                    picked(i) => { root.option("layer", i); }
-                }
-            }
-            Row {
-                title: "Opacidad";
-                Stepper {
-                    x: parent.width - self.width - 12px; by: 10; value: root.item.opacity; unit: "%";
-                    hint: root.who + ": opacidad"; step(d) => { root.option("opacity", d); }
-                }
-            }
-            Row {
-                title: "Tamaño";
-                Stepper {
-                    x: parent.width - self.width - 12px; by: 10; value: root.item.scale; unit: "%";
-                    hint: root.who + ": tamaño"; step(d) => { root.option("scale", d); }
-                }
-            }
-            Switch {
-                title: "Bloquear posición"; hint: root.who + ": bloquear posición";
-                checked: root.item.locked; toggled(v) => { root.option("locked", v ? 1 : 0); }
-            }
-            Switch {
-                title: "Dejar pasar los clics"; note: "Para volver a moverlo, desactivalo acá";
-                hint: root.who + ": dejar pasar los clics";
-                checked: root.item.click-through; toggled(v) => { root.option("click-through", v ? 1 : 0); }
-            }
-            for item in root.item.vars: Variable {
-                item: item; who: root.who; wide: root.wide;
-                edited(text) => { root.variable(item.name, text); }
-                picked(color) => { root.variable-later(item.name, color); }
-            }
-            if changes.preferred-height > 0px: Row {
-                title: "Valores del skin";
-                Button {
-                    x: parent.width - self.width - 12px; width: 104px; height: 26px;
-                    title: "Restablecer"; hint: root.who + ": restablecer los valores del skin";
-                    clicked => { root.option-later("restore"); }
-                }
-            }
-        }
-        // Slint cannot ask whether any element of a list meets a condition, so
-        // each changed variable adds some height to this.
-        changes := VerticalLayout {
-            visible: false; width: 0; height: 0;
-            for item in root.item.vars: Rectangle { height: item.changed ? 1px : 0px; }
-        }
+    if root.expanded: WidgetOptions {
+        item: root.item; who: root.who; wide: root.wide;
+        option(name, value) => { root.option(name, value); }
+        variable(name, value) => { root.variable(name, value); }
+        option-later(name) => { root.option-later(name); }
+        variable-later(name, value) => { root.variable-later(name, value); }
     }
 }
 

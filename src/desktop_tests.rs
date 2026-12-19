@@ -363,3 +363,55 @@ fn new_versions_are_announced_but_only_looked_for_when_asked() {
     assert!(saved.check_updates);
     APP.set(None);
 }
+
+#[test]
+fn quick_options_follow_their_widget_and_close_with_it() {
+    let (dir, ui, _rx) = init();
+    add_skin(&dir, "mio");
+    ui.invoke_skin("open".into(), "mio".into());
+    ui.invoke_skin("open".into(), "mio".into());
+    let mut quick_ui = None;
+    let mut quick_window = 0;
+    let mut scale = 0.;
+    on_ui(|app| {
+        let id = app.widgets.id(1);
+        app.widget_action(&format!("{id}:options:0"));
+        let quick = app.quick.as_ref().unwrap();
+        quick_window = quick.window;
+        quick_ui = Some(quick.ui().clone_strong());
+        scale = app.widgets.area(id).unwrap().2;
+    });
+    let quick_ui = quick_ui.unwrap();
+    // As tall as everything in it, the rows of both variables included.
+    let content = quick_ui.get_content_height();
+    assert!(content > 400., "{content}");
+    let height = quick_ui.window().size().height;
+    assert_eq!(height, (content * scale).ceil() as u32);
+    quick_ui.invoke_option("opacity".into(), -20);
+    let saved = Settings::load(&dir.path().join("config.json")).unwrap();
+    assert_eq!(saved.widgets[1].opacity, 80);
+    quick_ui.invoke_variable("tono".into(), "#3ecf8e".into());
+    let saved = Settings::load(&dir.path().join("config.json")).unwrap();
+    assert_eq!(saved.widgets[1].vars["tono"], "#3ecf8e");
+    assert_eq!(quick_ui.get_item().opacity, 80);
+
+    ui.invoke_widget(0, "close".into(), 0);
+    on_ui(|app| {
+        assert!(app.quick.is_some());
+        assert_eq!(app.widgets.index(quick_window), Some(0));
+    });
+    assert_eq!(quick_ui.get_item().opacity, 80);
+
+    ui.invoke_widget(0, "close".into(), 0);
+    on_ui(|app| assert!(app.quick.is_none()));
+
+    ui.invoke_skin("open".into(), "mio".into());
+    on_ui(|app| {
+        let id = app.widgets.id(0);
+        app.widget_action(&format!("{id}:options:0"));
+        assert!(app.quick.is_some());
+        app.action("quick-close");
+        assert!(app.quick.is_none());
+    });
+    APP.set(None);
+}

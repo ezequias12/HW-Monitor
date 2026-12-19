@@ -24,6 +24,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - **Configuración → Widgets** suma una fila de pestañas con los demás packs (las skins personalizadas y cada pack de `skins/local/`), y en **Todos** cada uno de esos packs aparece junto.
 - Cerrar todos los widgets a la vez desde la bandeja, desde **Abiertos** y desde **Disposiciones**, conservando la disposición en uso para volver a abrirla igual.
 - `scale` en `pack.toml` para indicar el tamaño en porcentaje (50 a 300) con el que se abren los widgets nuevos de un pack; los que ya están abiertos conservan el suyo.
+- "Opciones" en el menú contextual de un widget abre sus opciones en una ventana chica al lado: colores, tamaño, opacidad, capa y el resto, sin ir a Configuración.
 - Corregido: con muchas skins, entrar a **Configuración → Widgets** trababa la app más de un segundo. Las vistas previas se dibujan aparte y van apareciendo.
 - Corregido: al cerrar un widget desde **Configuración → Widgets**, la sección saltaba hacia arriba.
 

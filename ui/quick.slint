@@ -1,0 +1,103 @@
+import { Theme, Label, Button, ScrollPane } from "common.slint";
+import { WidgetView } from "types.slint";
+import { WidgetOptions } from "widgets.slint";
+
+export component QuickOptions inherits Window {
+    title: "HW Monitor opciones";
+    no-frame: true;
+    background: Theme.base;
+    default-font-family: "Geist Mono"; default-font-size: 13px;
+    in property <WidgetView> item;
+    // Everything at its natural height: the window is made this tall when the
+    // screen has room, and scrolls otherwise.
+    out property <length> content-height: 41px + options.preferred-height;
+    // Like `WidgetSettings.widget`, for the one widget: "layer" 0 to 3,
+    // "opacity" and "scale" a step in percent, "locked" and "click-through" 0
+    // or 1, "restore" ignores the value.
+    callback option(string, int);
+    // Name and new value of a variable.
+    callback variable(string, string);
+    // "close", "more" (open the settings) or "drag" (move the window).
+    callback action(string);
+    width: 360px;
+
+    // A quick click moves the focus and acts in the same step, but the field
+    // stores its text right after it. These changes wait for that: otherwise the
+    // text would undo them.
+    private property <string> pending;
+    private property <string> pending-name;
+    private property <string> pending-value;
+    Timer {
+        interval: 1ms; running: root.pending != "";
+        triggered => {
+            let option = root.pending;
+            root.pending = "";
+            if option == "variable" {
+                root.variable(root.pending-name, root.pending-value);
+            } else {
+                root.option(option, 0);
+                // The button may be gone, and without a focus no key would arrive.
+                rest.focus();
+            }
+        }
+    }
+
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.action("close"); return accept; }
+            return reject;
+        }
+        TouchArea {
+            y: 0; height: 40px;
+            property <bool> moving;
+            pointer-event(e) => { if e.kind == PointerEventKind.down { self.moving = false; } }
+            moved => {
+                if self.pressed && !self.moving && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 3px {
+                    self.moving = true;
+                    root.action("drag");
+                }
+            }
+        }
+        Label {
+            x: 14px; y: 0; height: 40px; width: max(0px, buttons.x - self.x - 8px);
+            text: root.item.title; font-weight: 600;
+        }
+        buttons := HorizontalLayout {
+            x: parent.width - self.width - 8px; y: 6px; height: 28px; width: self.preferred-width; spacing: 6px;
+            Button {
+                width: 112px; height: 28px; title: "Más opciones";
+                hint: "Más opciones de " + root.item.title;
+                clicked => { root.action("more"); }
+            }
+            Button {
+                width: 28px; height: 28px; plain: true; danger: true; title: "×";
+                hint: "Cerrar las opciones de " + root.item.title;
+                clicked => { root.action("close"); }
+            }
+        }
+        Rectangle { y: 40px; height: 1px; background: Theme.line; }
+        pane := ScrollPane {
+            y: 41px; height: root.height - self.y;
+            content-height: options.preferred-height;
+            // Slint scrolls to whatever takes the focus, so this one stays in sight.
+            rest := FocusScope {
+                y: pane.visible-top; width: 0; height: 0;
+                focus-on-click: false; focus-on-tab-navigation: false;
+            }
+            options := WidgetOptions {
+                width: parent.width; height: self.preferred-height;
+                item: root.item; who: root.item.title; wide: false; keep-restore: true;
+                option(name, value) => { root.option(name, value); }
+                variable(name, value) => { root.variable(name, value); }
+                option-later(name) => { root.pending = name; }
+                variable-later(name, value) => {
+                    root.pending-name = name;
+                    root.pending-value = value;
+                    root.pending = "variable";
+                }
+            }
+        }
+        Rectangle { border-width: 1px; border-color: Theme.line; }
+    }
+}

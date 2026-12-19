@@ -1,9 +1,11 @@
 //! Everything that lives on the event-loop thread: panel, popup and tray.
 use crate::{
-    About, CompareRow, Panel, Preferences, SkinView, Toggle, ToggleGroup, files, gallery,
+    About, CompareRow, Panel, Preferences, QuickOptions, SkinView, Toggle, ToggleGroup, files,
+    gallery,
     instance::Instance,
     metrics::{Metric, Reading, Section, Table},
     popup::{self, Hover},
+    quick::Quick,
     sensors::INTEL_ABSENT,
     settings::{self, INTERVALS, Level, MAX_WIDGETS, Settings},
     shell,
@@ -12,7 +14,7 @@ use crate::{
     tray::{SkinItem, Tray, WidgetMenu},
     update,
     view::{self, Sections},
-    widgets::{self, Event, Widgets, skin::Click, value::Clock},
+    widgets::{self, Event, Widgets, skin::Click, value::Clock, window},
     worker::{self, Request, Shared},
 };
 use slint::{
@@ -119,6 +121,7 @@ struct App {
     worker: Sender<Request>,
     tray: Option<Tray>,
     panel: Option<Open>,
+    quick: Option<Quick>,
     /// Number of the last request of skin previews: an older batch is dropped.
     previews: u64,
     widgets: Widgets,
@@ -153,6 +156,7 @@ impl App {
             worker,
             tray: None,
             panel: None,
+            quick: None,
             previews: 0,
             widgets: Widgets::new(config.with_file_name("skins")),
             sources: Sources::new(config.with_file_name("weather.json")),
@@ -284,7 +288,10 @@ impl App {
         let mut next = || parts.next().unwrap_or_default();
         let (id, option, value) = (next().parse(), next(), next().parse().unwrap_or(0));
         // It may have been closed while the menu was open.
-        let Some(row) = id.ok().and_then(|id| self.widgets.index(id)) else {
+        let Ok(id) = id else {
+            return;
+        };
+        let Some(row) = self.widgets.index(id) else {
             return;
         };
         let Some(widget) = self.settings.widgets.get(row) else {
@@ -292,7 +299,7 @@ impl App {
         };
         match option {
             "folder" => shell::open_folder(&widgets::resolve(&self.skins_dir(), &widget.skin)),
-            "options" => self.action("widgets"),
+            "options" => self.open_quick(id),
             "edit" => self.action("edit-layout"),
             "reload" => {
                 self.widgets.refresh(row);
@@ -361,6 +368,65 @@ impl App {
             gallery::count_open(Some(&root), skins, &self.settings.widgets);
             comparison.set_vec(gallery::comparison(all_skins));
         }
+        self.show_quick();
+    }
+
+    fn open_quick(&mut self, id: window::Id) {
+        self.quick = None;
+        let Some((near, work, scale)) = self.widgets.area(id) else {
+            return;
+        };
+        let Some(view) = self
+            .widgets
+            .index(id)
+            .and_then(|row| self.widgets.views().nth(row))
+        else {
+            return;
+        };
+        match Quick::open(id, near, work, scale, view) {
+            Ok(quick) => {
+                connect_quick(quick.ui());
+                self.quick = Some(quick);
+            }
+            Err(e) => eprintln!("HW Monitor: {e}"),
+        }
+    }
+
+    fn show_quick(&mut self) {
+        let Some(quick) = &mut self.quick else {
+            return;
+        };
+        let Some(row) = self.widgets.index(quick.window) else {
+            self.quick = None;
+            return;
+        };
+        if let Some((widget, skin, error)) = self.widgets.views().nth(row) {
+            quick.update(widget, skin, error);
+        } else {
+            self.quick = None;
+        }
+    }
+
+    fn quick_option(&mut self, option: &str, value: i32) {
+        let Some(row) = self
+            .quick
+            .as_ref()
+            .and_then(|q| self.widgets.index(q.window))
+        else {
+            return;
+        };
+        self.change(|s| gallery::edit(&mut s.widgets, row, option, value));
+    }
+
+    fn quick_variable(&mut self, name: &str, value: &str) {
+        let Some(row) = self
+            .quick
+            .as_ref()
+            .and_then(|q| self.widgets.index(q.window))
+        else {
+            return;
+        };
+        self.set_variable(row, name, value);
     }
 
     /// Reads the skins and draws their previews on another thread, if the Widgets
@@ -741,6 +807,11 @@ impl App {
                 }
             }
             "close" => self.close_panel(),
+            "quick-close" => self.quick = None,
+            "quick-more" => {
+                self.quick = None;
+                self.action("widgets");
+            }
             "update" => {
                 self.update = update::advance(&self.update);
                 self.show_settings();
@@ -762,6 +833,7 @@ impl App {
                 self.close_hover();
             }
             "quit" => {
+                self.quick = None;
                 self.close_hover();
                 self.close_panel();
                 self.widgets.sync(&[]);
@@ -937,6 +1009,25 @@ fn connect(ui: &Panel) {
     ui.on_limit(|index, delta| {
         on_ui(|app| app.change(|s| s.thresholds.step(index as usize, delta as f64)))
     });
+}
+
+fn connect_quick(ui: &QuickOptions) {
+    let weak = ui.as_weak();
+    ui.on_action(move |action| match action.as_str() {
+        // Dragging has to start while the button is still down.
+        "drag" => {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().with_winit_window(|w| {
+                    let _ = w.drag_window();
+                });
+            }
+        }
+        "close" => post("quick-close"),
+        "more" => post("quick-more"),
+        _ => {}
+    });
+    ui.on_option(|name, value| on_ui(|app| app.quick_option(&name, value)));
+    ui.on_variable(|name, value| on_ui(|app| app.quick_variable(&name, &value)));
 }
 
 #[derive(Clone, Copy, PartialEq)]

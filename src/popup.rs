@@ -25,6 +25,20 @@ const TITLE: &str = "HW Monitor popup";
 
 thread_local! {
     static CREATING: Cell<bool> = const { Cell::new(false) };
+    static CREATING_TOOL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Creates a window that stays over the others and has no taskbar button,
+/// such as the quick options of a widget. It can take the focus.
+pub fn tool<T>(make: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            CREATING_TOOL.set(self.0);
+        }
+    }
+    let _reset = Reset(CREATING_TOOL.replace(true));
+    make()
 }
 
 /// Installed as the backend's window hook. Slint runs it inside `new`.
@@ -33,6 +47,10 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     if CREATING.get() {
         attributes
             .with_active(false)
+            .with_skip_taskbar(true)
+            .with_window_level(WindowLevel::AlwaysOnTop)
+    } else if CREATING_TOOL.get() {
+        attributes
             .with_skip_taskbar(true)
             .with_window_level(WindowLevel::AlwaysOnTop)
     } else {

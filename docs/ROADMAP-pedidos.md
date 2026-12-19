@@ -34,6 +34,7 @@ Pedido del usuario (19/12/2026): orquesta Opus 5.5 xhigh y ayuda Antigravity Gem
 | J0 | O | Este plan y los contratos | — |
 | J1 | Helium | Cerrar la disposición y tamaño por pack | O investiga y diseña el pack en una carpeta aparte |
 | J2 | O | Salto del scroll | Antes de lanzar J3 |
+| J3 | Helium xhigh, unos 25 min: `CHECK OK` y contrato cumplido. Por su cuenta arregló `Widgets::sync`, que al cerrar el widget de arriba de la misma skin destruía la ventana del de abajo y le cambiaba la identidad. Corregí yo dos cosas que no vio: la altura se medía antes de crear las filas de las variables (275 px en vez de 537) y la fila "Restablecer", al aparecer, no agrandaba la ventana. La prueba ahora mide la altura y falla con el orden viejo |
 | J3 | Helium | Ventana de opciones rápidas | O hace las skins guía del pack |
 | J4 | O | Ahorro con el escritorio tapado | Helium hace J5 |
 | J5 | Helium | Resto de skins del pack, desde las guías | — |
