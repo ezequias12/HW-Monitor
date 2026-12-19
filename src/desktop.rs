@@ -139,6 +139,8 @@ struct App {
     /// A click closes the popup until the pointer leaves the icon.
     dismissed: bool,
     paused: bool,
+    /// The worker is not sampling because nothing that shows metrics is in sight.
+    asleep: bool,
     update: update::State,
     /// When a new version was last looked for without being asked.
     looked: Option<Instant>,
@@ -167,6 +169,7 @@ impl App {
             hover_timer: Timer::default(),
             dismissed: false,
             paused: false,
+            asleep: false,
             update: Default::default(),
             looked: None,
             level: Level::None,
@@ -278,6 +281,7 @@ impl App {
                 Event::Click(Click::Next) => shell::press(VK_MEDIA_NEXT_TRACK),
                 Event::Click(Click::Previous) => shell::press(VK_MEDIA_PREV_TRACK),
                 Event::Click(Click::Web(address)) => shell::open_web(&address),
+                Event::Covered => self.update_widgets(),
             }
         }
     }
@@ -633,6 +637,16 @@ impl App {
         }
         self.sources
             .want(self.widgets.sources(), &self.settings.city);
+        let panel = self
+            .panel
+            .as_ref()
+            .is_some_and(|p| !p.ui.window().is_minimized());
+        let asleep =
+            self.widgets.sleeping() && self.hover.is_none() && self.quick.is_none() && !panel;
+        if asleep != self.asleep {
+            self.asleep = asleep;
+            let _ = self.worker.send(Request::Sleep(asleep));
+        }
         let live = self.sources.read();
         self.widgets
             .update(&self.state.lock(), &self.settings, &live);

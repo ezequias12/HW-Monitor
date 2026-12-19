@@ -13,6 +13,9 @@ use std::{
 pub enum Request {
     Settings(Box<Settings>),
     Pause(bool),
+    /// Nothing that shows metrics is in sight. Unlike a pause, the user did
+    /// not ask for it and does not see it.
+    Sleep(bool),
     /// Metrics shown by the open widgets.
     Widgets(Table<bool>),
 }
@@ -38,10 +41,11 @@ pub fn start(settings: &Settings, state: Shared) -> Sender<Request> {
     thread::spawn(move || {
         let mut sensors = Sensors::new();
         let mut paused = false;
+        let mut asleep = false;
         let mut next = Instant::now();
         loop {
             let wanted = shown.or(&widgets);
-            let wait = if paused {
+            let wait = if paused || asleep {
                 Duration::from_secs(3600)
             } else {
                 next.saturating_duration_since(Instant::now())
@@ -51,6 +55,11 @@ pub fn start(settings: &Settings, state: Shared) -> Sender<Request> {
                 Err(RecvTimeoutError::Timeout) => {}
                 Ok(Request::Pause(value)) => {
                     paused = value;
+                    next = Instant::now();
+                    continue;
+                }
+                Ok(Request::Sleep(value)) => {
+                    asleep = value;
                     next = Instant::now();
                     continue;
                 }
@@ -76,7 +85,7 @@ pub fn start(settings: &Settings, state: Shared) -> Sender<Request> {
                     continue;
                 }
             }
-            if paused {
+            if paused || asleep {
                 continue;
             }
             let readings = sensors.sample(wanted.clone());

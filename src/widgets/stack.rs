@@ -155,21 +155,31 @@ fn desktop() -> Option<HWND> {
     }
 }
 
-/// Name of the monitor that another program covers completely, if any.
-pub fn covered(monitors: &[Monitor]) -> Option<String> {
+/// A window in front that hides the desktop of one monitor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cover {
+    /// Name of the monitor.
+    pub monitor: String,
+    /// The whole monitor, as in full screen. Otherwise only its work area, as a
+    /// maximised window does: the taskbar and topmost windows stay in sight.
+    pub full: bool,
+}
+
+/// What the window in front of another program hides, if anything.
+pub fn cover(monitors: &[Monitor]) -> Option<Cover> {
     let mut edges = RECT::default();
     let mut class = [0u16; 64];
     let (mut process, mut cloaked) = (0, 0u32);
     // SAFETY: the outputs are valid and their sizes match.
-    let name = unsafe {
+    let (name, maximized) = unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.is_null() || IsWindowVisible(hwnd) == 0 || GetWindowRect(hwnd, &mut edges) == 0 {
             return None;
         }
-        // With a taskbar that hides itself, a maximised window also covers it all.
-        if IsZoomed(hwnd) != 0 && GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION as isize != 0 {
-            return None;
-        }
+        // A title bar tells a maximised window from a full-screen one that
+        // keeps the maximised state.
+        let maximized =
+            IsZoomed(hwnd) != 0 && GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION as isize != 0;
         GetWindowThreadProcessId(hwnd, &mut process);
         DwmGetWindowAttribute(
             hwnd,
@@ -178,7 +188,10 @@ pub fn covered(monitors: &[Monitor]) -> Option<String> {
             size_of::<u32>() as u32,
         );
         let n = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
-        String::from_utf16_lossy(&class[..n.max(0) as usize])
+        (
+            String::from_utf16_lossy(&class[..n.max(0) as usize]),
+            maximized,
+        )
     };
     if process == std::process::id() || cloaked != 0 || is_shell(&name) {
         return None;
@@ -189,10 +202,20 @@ pub fn covered(monitors: &[Monitor]) -> Option<String> {
         right: edges.right,
         bottom: edges.bottom,
     };
-    monitors
-        .iter()
-        .find(|m| covers(&edges, &m.full))
-        .map(|m| m.name.clone())
+    classify(&edges, maximized, monitors)
+}
+
+/// A maximised window covers the work area of its monitor. Anything else has
+/// to cover the whole monitor: with a taskbar that hides itself, a maximised
+/// window reaches every edge too, but it still leaves topmost windows in sight.
+fn classify(window: &Rect, maximized: bool, monitors: &[Monitor]) -> Option<Cover> {
+    monitors.iter().find_map(|m| {
+        let full = !maximized && covers(window, &m.full);
+        (full || maximized && covers(window, &m.work)).then(|| Cover {
+            monitor: m.name.clone(),
+            full,
+        })
+    })
 }
 
 /// The desktop, the task view and the window switcher also fill the screen.
@@ -255,5 +278,39 @@ mod tests {
         assert!(!covers(&Rect::new((-8, -8), (1936, 1056)), &monitor));
         assert!(!covers(&Rect::new((1920, 0), (1920, 1080)), &monitor));
         assert!(is_shell("Progman") && !is_shell("Chrome_WidgetWin_1"));
+    }
+
+    #[test]
+    fn maximised_windows_cover_the_work_area_and_full_screen_the_monitor() {
+        let monitor = |name: &str, x, taskbar| Monitor {
+            name: name.into(),
+            primary: x == 0,
+            full: Rect::new((x, 0), (1920, 1080)),
+            work: Rect::new((x, 0), (1920, 1080 - taskbar)),
+            scale: 1.,
+        };
+        let monitors = [monitor("A", 0, 48), monitor("B", 1920, 0)];
+        let cover = |monitor: &str, full| {
+            Some(Cover {
+                monitor: monitor.into(),
+                full,
+            })
+        };
+        let maximised = Rect::new((-8, -8), (1936, 1048));
+        assert_eq!(classify(&maximised, true, &monitors), cover("A", false));
+        // The same size without being maximised: a window that was resized.
+        assert_eq!(classify(&maximised, false, &monitors), None);
+        let screen = Rect::new((0, 0), (1920, 1080));
+        assert_eq!(classify(&screen, false, &monitors), cover("A", true));
+        // A taskbar that hides itself leaves the work area as big as the screen.
+        let wide = Rect::new((1912, -8), (1936, 1096));
+        assert_eq!(classify(&wide, true, &monitors), cover("B", false));
+        assert_eq!(
+            classify(&Rect::new((1920, 0), (1920, 1080)), false, &monitors),
+            cover("B", true)
+        );
+        let small = Rect::new((100, 100), (800, 600));
+        assert_eq!(classify(&small, true, &monitors), None);
+        assert_eq!(classify(&small, false, &monitors), None);
     }
 }

@@ -25,7 +25,7 @@ use paint::{Painter, Surface};
 use place::Rect;
 use scene::{Align, Area, Behind, CRITICAL, Figure, Font, HIGH, Rgba};
 use skin::{Click, Skin};
-use stack::Stack;
+use stack::{Cover, Stack};
 use std::{
     error::Error,
     path::{Path, PathBuf},
@@ -51,6 +51,10 @@ const BROKEN: [f32; 2] = [280., 96.];
 /// How often the desktop background is read again, for slideshows. Changes
 /// made in Settings arrive at once.
 const WALLS: Duration = Duration::from_secs(60);
+/// How long the desktop stays out of sight before the widgets behind stop
+/// asking for data. Going back and forth between windows would otherwise
+/// start and stop music and sound every time.
+const REST: Duration = Duration::from_secs(3);
 
 struct Open {
     config: Widget,
@@ -248,6 +252,8 @@ pub enum Event {
     Moved,
     Menu(window::Id),
     Click(Click),
+    /// Another program covers the desktop or stops covering it: see `update`.
+    Covered,
 }
 
 struct Drag {
@@ -374,8 +380,10 @@ pub struct Widgets {
     painter: Option<Painter>,
     stack: Option<Stack>,
     monitors: Vec<Monitor>,
-    /// Monitor with a program in full screen.
-    covered: Option<String>,
+    /// What another program hides in front of the desktop.
+    cover: Option<Cover>,
+    /// Since when something covers that monitor.
+    covered_since: Option<Instant>,
     drag: Option<Drag>,
     /// Every widget is in sight, with its border, and can be moved.
     editing: bool,
@@ -418,10 +426,11 @@ impl Widgets {
         widget
     }
 
-    /// Metrics that the open skins show.
+    /// Metrics that the open skins show, unless they are out of sight.
     pub fn wanted(&self) -> Table<bool> {
         let mut wanted = Table::filled(false);
-        let skins = self.open.iter().filter_map(|o| o.skin.as_ref());
+        let awake = self.open.iter().filter(|o| !self.asleep(o));
+        let skins = awake.filter_map(|o| o.skin.as_ref());
         for metric in skins.flat_map(Skin::metrics) {
             wanted[metric] = true;
         }
@@ -430,13 +439,29 @@ impl Widgets {
 
     /// The same for music, sound and weather.
     pub fn sources(&self) -> Wanted {
-        let open = self.open.iter().filter(|o| !self.hidden(o));
+        let open = self.open.iter().filter(|o| !self.asleep(o));
         open.map(|o| o.sources).fold(Wanted::default(), Wanted::or)
     }
 
-    /// Something in full screen would be under it.
+    /// Another program hides it: it is neither built nor painted.
     fn hidden(&self, open: &Open) -> bool {
-        open.config.layer == Layer::Top && self.covered.as_ref() == Some(&open.monitor)
+        !self.editing && under(open.config.layer, &open.monitor, self.cover.as_ref())
+    }
+
+    /// Hidden for a while: it does not ask for data either.
+    fn asleep(&self, open: &Open) -> bool {
+        self.hidden(open) && self.covered_since.is_some_and(|t| t.elapsed() >= REST)
+    }
+
+    /// Every widget has been out of sight for a while, and so has the
+    /// notification area: nothing needs new metrics.
+    pub fn sleeping(&self) -> bool {
+        let primary = self.monitors.iter().find(|m| m.primary);
+        let tray_hidden = self
+            .cover
+            .as_ref()
+            .is_some_and(|c| c.full && primary.is_some_and(|m| m.name == c.monitor));
+        tray_hidden && self.open.iter().all(|o| self.asleep(o))
     }
 
     pub fn editing(&self) -> bool {
@@ -506,7 +531,7 @@ impl Widgets {
         if self.stack.is_none() {
             self.stack = Stack::new().inspect_err(report).ok();
             self.monitors = window::monitors();
-            self.covered = stack::covered(&self.monitors);
+            self.set_cover(stack::cover(&self.monitors));
         }
         let mut old: Vec<_> = self.open.drain(..).map(Some).collect();
         // Keep windows whose configuration did not change (even when another
@@ -625,9 +650,11 @@ impl Widgets {
         self.build(state, settings, live, |_| true);
     }
 
-    /// Something is on its way to a new value: call `advance` soon.
+    /// Something in sight is on its way to a new value: call `advance` soon.
     pub fn moving(&self) -> bool {
-        self.open.iter().any(|o| o.motion.moving())
+        self.open
+            .iter()
+            .any(|o| o.motion.moving() && !self.hidden(o))
     }
 
     /// Draws the next step of what is moving, and what uses this source.
@@ -658,10 +685,13 @@ impl Widgets {
             power: Power::now(),
             now: self.sampled.unwrap_or_else(Instant::now),
         };
-        if self.read_walls(false) {
+        let shown: Vec<_> = self.open.iter().map(|o| !self.hidden(o)).collect();
+        // Nothing in sight needs the background, which is costly to read.
+        if shown.contains(&true) && self.read_walls(false) {
             self.shift_all();
         }
-        for open in self.open.iter_mut().filter(|o| which(o)) {
+        let open = self.open.iter_mut().zip(shown);
+        for (open, _) in open.filter(|(o, shown)| *shown && which(o)) {
             open.clicks = open.clicks(&data);
             let behind = behind(&self.walls, open);
             let figures = open.figures(&data, self.editing, behind.as_ref());
@@ -675,11 +705,13 @@ impl Widgets {
 
     fn paint(&mut self) {
         let mut failed = false;
-        for open in &mut self.open {
-            let hidden =
-                open.config.layer == Layer::Top && self.covered.as_ref() == Some(&open.monitor);
+        let hidden: Vec<_> = self.open.iter().map(|o| self.hidden(o)).collect();
+        for (open, hidden) in self.open.iter_mut().zip(hidden) {
             if hidden {
-                open.window.show(false);
+                // In front of everything else, it would be drawn over the program.
+                if open.config.layer == Layer::Top {
+                    open.window.show(false);
+                }
                 continue;
             }
             if open.stale {
@@ -759,9 +791,12 @@ impl Widgets {
         }
     }
 
-    /// Follows "show desktop" and full-screen programs.
-    fn restack(&mut self) {
-        let Some(stack) = &mut self.stack else { return };
+    /// Follows "show desktop" and the programs that cover it. Returns whether
+    /// what is covered changed: the widgets back in sight need to be built.
+    fn restack(&mut self) -> bool {
+        let Some(stack) = &mut self.stack else {
+            return false;
+        };
         if stack.refresh() && !self.editing {
             for open in &self.open {
                 if open.config.layer == Layer::Desktop {
@@ -769,11 +804,27 @@ impl Widgets {
                 }
             }
         }
-        let covered = stack::covered(&self.monitors);
-        if covered != self.covered {
-            self.covered = covered;
-            self.paint();
+        self.set_cover(stack::cover(&self.monitors))
+    }
+
+    /// Returns whether it changed. The clock keeps running while the same
+    /// monitor stays covered, as when a game leaves full screen maximised.
+    fn set_cover(&mut self, cover: Option<Cover>) -> bool {
+        if cover == self.cover {
+            return false;
         }
+        let same = |a: &Cover, b: &Cover| a.monitor == b.monitor;
+        let kept = cover
+            .as_ref()
+            .zip(self.cover.as_ref())
+            .is_some_and(|(a, b)| same(a, b));
+        if cover.is_none() {
+            self.covered_since = None;
+        } else if !kept {
+            self.covered_since = Some(Instant::now());
+        }
+        self.cover = cover;
+        true
     }
 
     /// Handles the queued notices.
@@ -805,13 +856,19 @@ impl Widgets {
                     }
                 }
                 Notice::Foreground => {
-                    self.restack();
+                    if self.restack() {
+                        events.push(Event::Covered);
+                    }
                     // Explorer is still animating when it sends the event.
                     slint::Timer::single_shot(Duration::from_millis(250), || {
                         window::push(Notice::Settled)
                     });
                 }
-                Notice::Settled => self.restack(),
+                Notice::Settled => {
+                    if self.restack() {
+                        events.push(Event::Covered);
+                    }
+                }
             }
         }
         events
@@ -1016,6 +1073,15 @@ fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Ve
     }
 }
 
+/// A widget of this layer and monitor is out of sight behind `cover`. A
+/// maximised window leaves topmost widgets in sight, and normal ones that
+/// were raised over it.
+fn under(layer: Layer, monitor: &str, cover: Option<&Cover>) -> bool {
+    cover.is_some_and(|c| {
+        c.monitor == monitor && (c.full || matches!(layer, Layer::Desktop | Layer::Bottom))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1143,6 +1209,91 @@ mod tests {
                 ("local/slate", "Slate", "Reloj"),
             ]
         );
+    }
+
+    #[test]
+    fn a_maximised_window_hides_the_bottom_layers_and_full_screen_all() {
+        let cover = |full| {
+            Some(Cover {
+                monitor: "A".into(),
+                full,
+            })
+        };
+        for layer in [Layer::Desktop, Layer::Bottom] {
+            assert!(under(layer, "A", cover(false).as_ref()), "{layer:?}");
+        }
+        for layer in [Layer::Normal, Layer::Top] {
+            assert!(!under(layer, "A", cover(false).as_ref()), "{layer:?}");
+            assert!(under(layer, "A", cover(true).as_ref()), "{layer:?}");
+        }
+        assert!(!under(Layer::Desktop, "B", cover(true).as_ref()));
+        assert!(!under(Layer::Desktop, "A", None));
+    }
+
+    #[test]
+    fn widgets_behind_another_program_stop_asking_for_data_after_a_while() {
+        use crate::metrics::Metric;
+        let dir = tempfile::tempdir().unwrap();
+        let skin = dir.path().join("a");
+        std::fs::create_dir(&skin).unwrap();
+        let text = "[skin]\nformat=1\nname='a'\nsize=[50,50]\n\
+                    [[meter]]\ntype='text'\nat=[0,0]\ntext='{cpu.load} {music.title}'\n";
+        std::fs::write(skin.join(skin::FILE), text).unwrap();
+        let open = |layer| {
+            let mut config = Widget::new("a");
+            config.layer = layer;
+            let mut open = Open::new(&config, dir.path()).unwrap();
+            open.monitor = "A".into();
+            open
+        };
+        let mut widgets = Widgets {
+            open: vec![open(Layer::Desktop), open(Layer::Top)],
+            monitors: vec![monitor("A", 0, true), monitor("B", 1920, false)],
+            ..Widgets::default()
+        };
+        let cover = |monitor: &str, full| {
+            Some(Cover {
+                monitor: monitor.into(),
+                full,
+            })
+        };
+        let none = Table::filled(false);
+        let asks = |w: &Widgets| w.wanted()[Metric::CpuLoad] && w.sources().music;
+        let rest = |w: &mut Widgets| w.covered_since = Some(Instant::now() - REST);
+        assert!(asks(&widgets));
+
+        // A maximised window leaves the topmost widget in sight.
+        assert!(widgets.set_cover(cover("A", false)));
+        assert!(widgets.hidden(&widgets.open[0]) && !widgets.hidden(&widgets.open[1]));
+        assert!(!widgets.asleep(&widgets.open[0]), "too soon");
+        rest(&mut widgets);
+        assert!(widgets.asleep(&widgets.open[0]) && asks(&widgets));
+        assert!(!widgets.sleeping());
+
+        // Going full screen on the same monitor does not start the wait again.
+        assert!(widgets.set_cover(cover("A", true)));
+        assert!(widgets.wanted() == none && !widgets.sources().music);
+        assert!(widgets.sleeping());
+        widgets.editing = true;
+        assert!(asks(&widgets) && !widgets.sleeping());
+        widgets.editing = false;
+
+        // Another monitor does.
+        widgets.set_cover(cover("B", true));
+        assert!(!widgets.hidden(&widgets.open[0]) && asks(&widgets));
+        widgets.set_cover(cover("A", true));
+        assert!(widgets.hidden(&widgets.open[1]) && !widgets.asleep(&widgets.open[1]));
+        assert!(!widgets.set_cover(cover("A", true)));
+        widgets.set_cover(None);
+        assert!(widgets.covered_since.is_none() && asks(&widgets));
+
+        // Full screen on another monitor leaves the notification area in sight.
+        for open in &mut widgets.open {
+            open.monitor = "B".into();
+        }
+        widgets.set_cover(cover("B", true));
+        rest(&mut widgets);
+        assert!(widgets.wanted() == none && !widgets.sleeping());
     }
 
     #[test]

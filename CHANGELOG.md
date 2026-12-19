@@ -27,6 +27,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - "Opciones" en el menú contextual de un widget abre sus opciones en una ventana chica al lado: colores, tamaño, opacidad, capa y el resto, sin ir a Configuración.
 - Corregido: con muchas skins, entrar a **Configuración → Widgets** trababa la app más de un segundo. Las vistas previas se dibujan aparte y van apareciendo.
 - Corregido: al cerrar un widget desde **Configuración → Widgets**, la sección saltaba hacia arriba.
+- Con un programa maximizado o en pantalla completa, los widgets que quedan tapados no se dibujan y, a los pocos segundos, dejan de pedir datos. Si la pantalla completa ocupa el monitor principal, la medición se detiene hasta que vuelve a verse el escritorio.
 
 ## [1.1.0] - 2026-12-16
 
