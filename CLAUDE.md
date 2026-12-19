@@ -168,6 +168,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 19/12/2026 | Antigravity Gemini Helium medium | Lo mismo con imágenes recortadas, fotos con un PNG transparente de relleno, batería, red y tiempo encendido (L6 y L2) | Medio | Mínima: el ancho de una ventana y dos rótulos. Miró cada captura y armó la lámina. Unos 5 min por lote | Delegable |
 | 19/12/2026 | Antigravity Gemini Helium medium | Lo mismo para NotWidgets y EveryThing-UI con temas claro y oscuro, datos nuevos (volumen, papelera) y un reproductor simplificado a su estado en reposo (L4b, L5, N1, N2, C1, N2b) | Medio | Mínima: un autor tomado del `[Metadata]`, dos tamaños de fuente. En N2b avisó solo que un ícono blanco no se veía en el tema claro | Delegable |
 | 19/12/2026 | Antigravity Gemini Helium medium | Tarjetas de Slate con gráficos, relojes con la hora de otra ciudad calculada y una tabla de 30 frases con `show` por día (S1, S2a) | Medio | Ninguna propia: corregí un título largo que venía de mi ficha. Midió contra la captura de referencia por su cuenta | Delegable |
+| 19/12/2026 | Antigravity Gemini Helium medium | Paneles grandes de hardware con anillos, gráficos y tarjetas, con el bloque FPS reemplazado según la ficha y coordenadas con desplazamiento negativo (H1 a H4b, 21 skins) | Medio | Mínima: el número del disco achicado en 8 skins para que entre "100 %", que el mismo worker había avisado | Delegable |
 
 ### Aprendizaje del orquestador
 
@@ -317,7 +318,7 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - [x] I2 EveryThing-UI: L2 a L6, con M1. Quedan afuera el espectro radial (espera el motor), los interruptores de modo avión, Bluetooth y Wi-Fi (no hay esos datos) y las skins de configuración y barra de tareas del pack
 - [x] I3 NotWidgets: N0 a N3, las 17 skins
 - [x] I4 Slate: S0 a S4, 20 skins; AIModels queda afuera porque sus datos vienen de internet. S2b y S4 por el orquestador
-- [ ] I5 Huffdee: H0 a H4. Hecho H0 (pack y guía Vertical; el bloque FPS pasa a red o disco); en curso H1 y H2
+- [x] I5 Huffdee: H0 a H4, 22 skins. El bloque FPS pasa a red o disco; las 16 resoluciones de pantallas de gabinete son 4 diseños, en panel y tarjetas
 - [x] I6 Motor: M2 y M3 (presentación de fotos, 632aec2), y las skins que esperaban (C1, C2, N3)
-- [ ] I7 block-hud: B0 a B2
+- [ ] I7 block-hud: B0 a B2. En pausa: copia el arte de Minecraft (corazones, comida, Herobrine); se le pregunta al usuario antes de adaptarlo
 - [ ] I8 **O** Cierre: revisión final, guía, Engram, `CHANGELOG.md` y compilación

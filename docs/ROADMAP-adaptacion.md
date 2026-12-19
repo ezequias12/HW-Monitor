@@ -222,6 +222,11 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 | S4 | Orquestador | 1 | 10 | — | 4 | `click` sin `size` | Notas con 12 líneas editables; AIModels queda afuera porque sus datos vienen de internet |
 | S3b | Gemini Helium medium | 5 | — | Ninguna | 4 | Ninguno. Avisó solo que `line` no acepta `battery.percent` | La perilla del volumen son 21 círculos con `show`, uno cada 5 % |
 | H0 | Orquestador | 1 | 30 | — | 4,5 | Ninguno | Huffdee no tiene cuadros por segundo: el bloque FPS pasa a ser la red, o el disco si la skin ya muestra la red. `Frecuencia` no entra al lado del valor: `Frec.` |
+| H1 | Gemini Helium medium | 4 | — | Ninguna | 4,5 | Ninguno. Fijó con alfa el relleno de dos curvas porque una variable no lleva alfa | — |
+| H2 | Gemini Helium medium | 4 | — | 8 líneas: el número del disco no dejaba lugar a "100 %" | 4,5 | Ninguno. Avisó solo del 100 % | Un número grande al lado de rótulos se mide con su valor más ancho |
+| H4a | Gemini Helium medium | 4 | — | Ninguna | 4,5 | Ninguno. Bajó una fila para que la coma no tocara la flecha y lo anotó | — |
+| H3 | Gemini Helium medium | 4 | — | Ninguna (el 100 % se arregló junto con H2) | 4,5 | Ninguno | Copiar bloques de skins hermanas ya adaptadas rinde: cero dudas |
+| H4b | Gemini Helium medium | 5 | — | Ninguna | 4,5 | Ninguno | — |
 
 ## 10. Cambios al plan
 
