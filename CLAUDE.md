@@ -4,6 +4,7 @@ Monitor de hardware para Windows en Rust + Slint. En curso: **widgets de escrito
 
 - `docs/ROADMAP-widgets.md`: qué se construye. Arquitectura, formato de skin, criterios de aceptación y riesgos.
 - `docs/ROADMAP-cristal.md`: el pack Cristal (vidrio estilo Windows 12 + Liquid Glass) y el elemento `backdrop`.
+- `docs/ROADMAP-adaptacion.md`: adaptar cinco repos de skins de Rainmeter, con bitácora y retrospectivas. La guía de traducción es `docs/adaptar-skins.md`.
 - Este archivo: quién hace cada cosa, en qué orden y cómo se valida.
 
 ## Al iniciar una sesión
@@ -82,6 +83,8 @@ En este repositorio se combina el rigor de validación de HW Monitor con la orqu
 | `.claude/agents/opus-low` / `haiku-xhigh` | Opus 5.5 low / Haiku 5.5 xhigh | Low / xhigh | 35 | Subagentes nativos de Claude Code |
 | Orca `antigravity` | Gemini 4 Hydrogen | Medium | 41 | Alternativa de capacidad media vía Orca |
 | Orca `opencode` | Muse Ember 1.1 Free (`#max`) | Max | 41 | Opción gratuita preferente cuando alcanza |
+| Orca `opencode` | DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free#max`) | Max | — | Gratuita. En la fase I compite con Muse Ember en lotes iguales |
+| Orca `antigravity` | Gemini Helium medium (`--model gemini-helium-medium`) | Medium | — | Respaldo de la fase I si las dos gratuitas se quedan sin cuota |
 
 Fuentes: Artificial Analysis Intelligence Index v5.0.2 (`Opus` / `Haiku`, 15/12/2026) y referencia global (12/12/2026). Para Haiku xhigh recordar que, aunque cuesta menos por token que Opus, con >100k tokens de contexto su precio se multiplica por 5 y tarda más; conviene solo con pocas lecturas.
 
@@ -158,6 +161,15 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML con trazados de íconos y marcas de reloj ya calculados, estados con y sin datos y condiciones `show` (G3.2: Red, Anillos, Reloj analógico y Clima de Cristal) | Medio | Ninguna en lo suyo: los 15 trazados y las condiciones salieron exactos. Corregí seis altos que estaban mal en mi encargo, y eso no cuenta contra el modelo. Unos 3 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Cambios mecánicos en 10 skins TOML a partir de una tabla de reemplazos (H2.2: lente, sombra en 117 textos, rótulos y 19 variables de color del vidrio líquido) | Medio | Ninguna. El diff tenía solo líneas permitidas (comprobado con un script), `CHECK OK` y sin tocar el diseño | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español de un cambio de diseño, con valores y secciones pedidas (H3.1: README del pack, principios, catálogo y CHANGELOG) | Medio | Mínima: una frase que le hablaba al lector en vez de contar la decisión | Delegable |
+
+### Aprendizaje del orquestador
+
+Lo que el orquestador hizo mal o lento, y la regla que queda. Se revisa al empezar cada fase, igual que la tabla de arriba. Cada fila va también a Engram, tema `config/delegation-learning`.
+
+| Fecha | Qué pasó | Regla que queda |
+|---|---|---|
+| 19/12/2026 | Al escribir `docs/adaptar-skins.md` pisé la guía que ya existía (la del pack Fluent) sin leerla. La recuperé de git y quedó como historial al final | Antes de crear un documento, `git ls-files <ruta>`: si existe, leerlo y editarlo. Nunca `Write` sobre un archivo no leído |
+| 19/12/2026 | El catálogo local de OpenCode decía que `deepseek-v4.1-flash-free` era la versión 1017; el usuario dijo 1214. El catálogo en vivo (models.dev) confirmó 1214 | Para saber qué versión hay detrás de un modelo, mirar el catálogo en vivo, no la copia local, y preguntarle al usuario solo si no coinciden |
 
 ## Plan de implementación
 
@@ -277,4 +289,23 @@ Rama `widgets/cristal-liquido`, sale de `widgets/packs-cristal`. El usuario vio 
 - [x] H2.1 **O** Sistema y Anillos rediseñados, con colores por variable: guías del resto
 - [x] H2.2 **OC** Las otras skins: lente, rótulos blancos y variables de color, según una tabla
 - [x] H3.1 **OC** README del pack, principios de diseño y catálogo
-- [ ] H3.2 **O** Capturas, validación, medición, registro, Engram y commit
+- [x] H3.2 **O** Capturas, validación, registro, Engram (#2775) y commit `b639eb3`. Falta el dato de `/usage`
+
+### I. Adaptar cinco repos de Rainmeter
+
+Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app compilada siga teniendo Cristal. Roadmap en `docs/ROADMAP-adaptacion.md`; el orden y los lotes están ahí, y acá solo el estado. El usuario (19/12/2026) pidió adaptar todas las skins de los cinco repos de Rainmeter más nuevos y virales, aprendiendo en el camino. Delegar en Muse Ember 1.1 Free `max` y DeepSeek V4.1 Flash 1214 Free `max`; si se quedan sin cuota, Gemini Helium medium.
+
+- Las skins adaptadas quedan en `skins/local/<pack>/`, fuera de git del proyecto, con su propio repo local para ver el diff de cada worker. Los originales, en `skins/local/_rainmeter/`.
+- En git del proyecto: el roadmap, la guía, `scripts/rainmeter/` y lo que se agregue al motor.
+- Mientras corre un worker, el orquestador no toca las skins de ese lote.
+
+- [x] I0.1 **O** Inventario (`scripts/rainmeter/inventory.py`), guía de equivalencias, roadmap con revisión crítica y este plan
+- [ ] I0.2 **O** L0: pack EveryThing-UI y dos skins guía. Comprobar la regla de `FontSize` × 4/3
+- [ ] I1 L1a (Muse Ember) y L1b (DeepSeek), y revisión de rumbo R1
+- [ ] I2 EveryThing-UI: L2 a L6, con M1
+- [ ] I3 NotWidgets: N0 a N3
+- [ ] I4 Slate: S0 a S4
+- [ ] I5 Huffdee: H0 a H4
+- [ ] I6 Motor: M2 y M3, y las skins que esperaban (C1, C2)
+- [ ] I7 block-hud: B0 a B2
+- [ ] I8 **O** Cierre: revisión final, guía, Engram, `CHANGELOG.md` y compilación
