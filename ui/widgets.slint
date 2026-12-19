@@ -269,6 +269,7 @@ export component WidgetSettings inherits ScrollPane {
     in property <[SkinView]> skins;
     in property <[CompareRow]> comparison;
     in property <[PackTab]> more-packs;
+    in property <bool> skins-loading;
     in property <string> preview-theme: "dark";
     in property <string> pack-filter: "all";
     in property <[WidgetView]> widgets;
@@ -392,7 +393,10 @@ export component WidgetSettings inherits ScrollPane {
                         }
                     }
                 }
-                if !root.comparing && root.skins.length == 0: Note {
+                if !root.comparing && root.skins.length == 0 && root.skins-loading: Note {
+                    height: 32px; text: "Cargando skins…";
+                }
+                if !root.comparing && root.skins.length == 0 && !root.skins-loading: Note {
                     height: 32px; wrap: word-wrap;
                     text: "No hay skins. Van en la carpeta skins, al lado del programa.";
                 }

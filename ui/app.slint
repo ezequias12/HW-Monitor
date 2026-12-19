@@ -38,6 +38,8 @@ export component Panel inherits Window {
     in property <[CompareRow]> comparison;
     // Tabs for the packs without a fixed one: custom skins and `skins/local/`.
     in property <[PackTab]> more-packs;
+    // The previews are still being drawn.
+    in property <bool> skins-loading;
     in property <string> preview-theme: "dark";
     in property <string> pack-filter: "all";
     in property <[WidgetView]> widgets;
@@ -162,7 +164,7 @@ export component Panel inherits Window {
         }
         if root.widgets-visible: WidgetSettings {
             y: root.top + 40px; height: root.height - self.y; pad: root.pad;
-            skins: root.skins; comparison: root.comparison; more-packs: root.more-packs;
+            skins: root.skins; comparison: root.comparison; more-packs: root.more-packs; skins-loading: root.skins-loading;
             preview-theme: root.preview-theme; pack-filter: root.pack-filter;
             widgets: root.widgets;
             profiles: root.profiles; profile: root.profile; editing: root.editing; city: root.city;

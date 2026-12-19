@@ -70,6 +70,7 @@ pub fn shot_with_vars(
 
 /// The skin drawn with sample data, at its size or smaller to fit in `limit`,
 /// which is in logical pixels. The image has one pixel per screen pixel at `dpi`.
+#[cfg(test)]
 pub fn preview(
     painter: &mut Painter,
     dir: &Path,
@@ -77,10 +78,23 @@ pub fn preview(
     dpi: f32,
     vars: &BTreeMap<String, String>,
 ) -> Outcome<(Skin, slint::Image)> {
+    let (skin, buffer) = preview_pixels(painter, dir, limit, dpi, vars)?;
+    Ok((skin, slint::Image::from_rgba8(buffer)))
+}
+
+/// Like `preview`, with the pixels instead of the image, so it can run on any
+/// thread.
+pub fn preview_pixels(
+    painter: &mut Painter,
+    dir: &Path,
+    limit: (f32, f32),
+    dpi: f32,
+    vars: &BTreeMap<String, String>,
+) -> Outcome<(Skin, SharedPixelBuffer<Rgba8Pixel>)> {
     let fit = |[w, h]: [f32; 2]| dpi * (limit.0 / w).min(limit.1 / h).min(1.);
     let (skin, (w, h), pixels) = render(painter, dir, vars, fit)?;
     let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&pixels, w as u32, h as u32);
-    Ok((skin, slint::Image::from_rgba8(buffer)))
+    Ok((skin, buffer))
 }
 
 /// The skin, the size in pixels and the pixels as straight RGBA. `scale` is

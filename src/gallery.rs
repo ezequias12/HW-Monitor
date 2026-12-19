@@ -9,7 +9,7 @@ use crate::{
         skin::{self, Skin, Var},
     },
 };
-use slint::{Color, Model, ModelRc, VecModel};
+use slint::{Color, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
 /// Longest text that a variable admits from the settings.
@@ -18,14 +18,54 @@ const MAX_TEXT: usize = 200;
 /// Room for a preview in its card, in logical pixels.
 const PREVIEW: (f32, f32) = (212., 114.);
 
-/// Every installed skin with its preview for a screen of this scale, forcing
-/// `"dark"` or `"light"` on packs that support themes. `open` is left at zero:
-/// see `count_open`.
-pub fn skins(root: &Path, dpi: f32, preview_theme: &str) -> Vec<SkinView> {
-    let list = widgets::catalog(root);
-    if list.is_empty() {
-        return Vec::new();
+/// A skin card drawn away from the UI thread: a `slint::Image` cannot cross
+/// threads, so the preview travels as pixels until `view` makes the image.
+#[derive(Default)]
+pub struct Card {
+    folder: String,
+    name: String,
+    pack: String,
+    pack_name: String,
+    category: String,
+    credit: String,
+    description: String,
+    source: String,
+    error: String,
+    themed: bool,
+    pixels: Option<SharedPixelBuffer<Rgba8Pixel>>,
+}
+
+impl Card {
+    pub fn view(self) -> SkinView {
+        SkinView {
+            folder: self.folder.into(),
+            name: self.name.into(),
+            pack: self.pack.into(),
+            pack_name: self.pack_name.into(),
+            category: self.category.into(),
+            credit: self.credit.into(),
+            description: self.description.into(),
+            source: self.source.into(),
+            error: self.error.into(),
+            themed: self.themed,
+            preview: self.pixels.map(Image::from_rgba8).unwrap_or_default(),
+            open: 0,
+        }
     }
+}
+
+/// Every installed skin with its preview for a screen of this scale, forcing
+/// `"dark"` or `"light"` on packs that support themes, handed to `out` in
+/// batches of `batch` (the last call has `done`). `open` is left at zero: see
+/// `count_open`. Safe to run on any thread.
+pub fn cards(
+    root: &Path,
+    dpi: f32,
+    preview_theme: &str,
+    batch: usize,
+    mut out: impl FnMut(Vec<Card>, bool),
+) {
+    let list = widgets::catalog(root);
     let vars = if matches!(preview_theme, "dark" | "light") {
         BTreeMap::from([("theme".into(), preview_theme.into())])
     } else {
@@ -33,36 +73,54 @@ pub fn skins(root: &Path, dpi: f32, preview_theme: &str) -> Vec<SkinView> {
     };
     // Creating it is expensive, so the whole list shares one.
     let mut painter = Painter::new().map_err(|e| e.to_string());
-    let view = |entry: widgets::Entry| {
+    let mut card = |entry: widgets::Entry| {
         let drawn = match &mut painter {
-            Ok(painter) => shot::preview(painter, &root.join(&entry.folder), PREVIEW, dpi, &vars)
-                .map_err(|e| e.to_string()),
+            Ok(painter) => {
+                shot::preview_pixels(painter, &root.join(&entry.folder), PREVIEW, dpi, &vars)
+                    .map_err(|e| e.to_string())
+            }
             Err(e) => Err(e.clone()),
         };
-        let view = SkinView {
-            folder: entry.folder.into(),
-            name: entry.name.into(),
-            pack: entry.pack.into(),
-            pack_name: entry.pack_name.into(),
-            category: entry.category.into(),
+        let card = Card {
+            folder: entry.folder,
+            name: entry.name,
+            pack: entry.pack,
+            pack_name: entry.pack_name,
+            category: entry.category,
             ..Default::default()
         };
         match drawn {
-            Ok((skin, preview)) => SkinView {
-                credit: credit(&skin).into(),
-                description: skin.description.into(),
-                source: skin.source.into(),
+            Ok((skin, pixels)) => Card {
+                credit: credit(&skin),
+                description: skin.description,
+                source: skin.source,
                 themed: skin.themed,
-                preview,
-                ..view
+                pixels: Some(pixels),
+                ..card
             },
-            Err(error) => SkinView {
-                error: error.into(),
-                ..view
-            },
+            Err(error) => Card { error, ..card },
         }
     };
-    list.into_iter().map(view).collect()
+    let batch = batch.max(1);
+    let mut ready = Vec::new();
+    let total = list.len();
+    for (i, entry) in list.into_iter().enumerate() {
+        ready.push(card(entry));
+        if ready.len() >= batch && i + 1 < total {
+            out(std::mem::take(&mut ready), false);
+        }
+    }
+    out(ready, true);
+}
+
+/// Every installed skin with its preview, drawn on this thread.
+#[cfg(test)]
+pub fn skins(root: &Path, dpi: f32, preview_theme: &str) -> Vec<SkinView> {
+    let mut all = Vec::new();
+    cards(root, dpi, preview_theme, usize::MAX, |batch, _| {
+        all.extend(batch.into_iter().map(Card::view));
+    });
+    all
 }
 
 /// The packs with a fixed tab of their own in the Widgets section.

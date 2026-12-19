@@ -104,6 +104,8 @@ struct Open {
     comparison: Rc<VecModel<CompareRow>>,
     preview_theme: String,
     pack_filter: String,
+    /// Previews already drawn while a request is still coming in.
+    arriving: Vec<SkinView>,
 }
 
 struct App {
@@ -117,6 +119,8 @@ struct App {
     worker: Sender<Request>,
     tray: Option<Tray>,
     panel: Option<Open>,
+    /// Number of the last request of skin previews: an older batch is dropped.
+    previews: u64,
     widgets: Widgets,
     /// Music, sound and weather.
     sources: Sources,
@@ -149,6 +153,7 @@ impl App {
             worker,
             tray: None,
             panel: None,
+            previews: 0,
             widgets: Widgets::new(config.with_file_name("skins")),
             sources: Sources::new(config.with_file_name("weather.json")),
             demand: Table::filled(false),
@@ -357,39 +362,89 @@ impl App {
         }
     }
 
-    /// Reads the skins and draws their previews, if the Widgets section is open.
+    /// Reads the skins and draws their previews on another thread, if the Widgets
+    /// section is open: with many skins it takes over a second. On the first
+    /// visit the cards come in batches; after that the old ones stay until the
+    /// new list is complete, so editing a skin does not empty the screen.
     fn show_skins(&mut self) {
         let root = self.skins_dir();
-        if let Some(Open {
+        let Some(Open {
+            ui,
+            all_skins,
+            preview_theme,
+            arriving,
+            ..
+        }) = &mut self.panel
+        else {
+            return;
+        };
+        if !(ui.get_settings_open() && ui.get_widgets_open()) {
+            return;
+        }
+        self.previews += 1;
+        let request = self.previews;
+        let scale = ui.window().scale_factor();
+        let theme = preview_theme.clone();
+        let batch = if all_skins.is_empty() { 12 } else { usize::MAX };
+        arriving.clear();
+        ui.set_skins_loading(true);
+        // Tests have no event loop to bring the batches back: they draw here.
+        #[cfg(test)]
+        gallery::cards(&root, scale, &theme, batch, |cards, done| {
+            self.previews_arrived(request, cards, done);
+        });
+        #[cfg(not(test))]
+        std::thread::spawn(move || {
+            gallery::cards(&root, scale, &theme, batch, |cards, done| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    on_ui(|app| app.previews_arrived(request, cards, done));
+                });
+            });
+        });
+    }
+
+    /// A batch of `show_skins`.
+    fn previews_arrived(&mut self, request: u64, cards: Vec<gallery::Card>, done: bool) {
+        if request != self.previews {
+            return;
+        }
+        let root = self.skins_dir();
+        let Some(Open {
             ui,
             all_skins,
             skins,
             comparison,
             preview_theme,
             pack_filter,
+            arriving,
             ..
         }) = &mut self.panel
-            && ui.get_settings_open()
-            && ui.get_widgets_open()
-        {
-            let scale = ui.window().scale_factor();
-            *all_skins = gallery::skins(&root, scale, preview_theme);
-            for row in all_skins.iter_mut() {
-                row.open = self
-                    .settings
-                    .widgets
-                    .iter()
-                    .filter(|w| {
-                        row.folder == w.skin || row.folder == widgets::canonical(&root, &w.skin)
-                    })
-                    .count() as i32;
-            }
-            skins.set_vec(gallery::filter_pack(all_skins, pack_filter));
-            comparison.set_vec(gallery::comparison(all_skins));
-            ui.set_more_packs(ModelRc::new(VecModel::from(gallery::more_packs(all_skins))));
-            ui.set_preview_theme(preview_theme.as_str().into());
-            ui.set_pack_filter(pack_filter.as_str().into());
+        else {
+            return;
+        };
+        // A refresh comes in a single batch, so only a first visit streams.
+        arriving.extend(cards.into_iter().map(gallery::Card::view));
+        if done {
+            *all_skins = std::mem::take(arriving);
+        } else {
+            all_skins.clone_from(arriving);
         }
+        for row in all_skins.iter_mut() {
+            row.open = self
+                .settings
+                .widgets
+                .iter()
+                .filter(|w| {
+                    row.folder == w.skin || row.folder == widgets::canonical(&root, &w.skin)
+                })
+                .count() as i32;
+        }
+        skins.set_vec(gallery::filter_pack(all_skins, pack_filter));
+        comparison.set_vec(gallery::comparison(all_skins));
+        ui.set_more_packs(ModelRc::new(VecModel::from(gallery::more_packs(all_skins))));
+        ui.set_preview_theme(preview_theme.as_str().into());
+        ui.set_pack_filter(pack_filter.as_str().into());
+        ui.set_skins_loading(!done);
     }
 
     fn set_pack_filter(&mut self, filter: &str) {
@@ -590,6 +645,7 @@ impl App {
                 comparison,
                 preview_theme: "dark".into(),
                 pack_filter: "all".into(),
+                arriving: Vec::new(),
             });
             self.show_settings();
             self.show_widgets();
@@ -669,6 +725,8 @@ impl App {
                 }
             }
             "widgets-closed" => {
+                // A request still on its way is not wanted any more.
+                self.previews += 1;
                 if let Some(Open {
                     all_skins,
                     skins,
