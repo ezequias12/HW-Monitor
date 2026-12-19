@@ -213,6 +213,8 @@ pub enum Shape {
         font: Font,
         color: Ink,
         align: Align,
+        /// Which part of the line sits at `at`'s y, or how it fits in `size`.
+        valign: Align,
         wrap: bool,
     },
     Box {
@@ -1352,6 +1354,14 @@ fn text(fields: &mut Fields) -> Checked<Shape> {
                 ("right", Align::End),
             ],
         )?,
+        valign: fields.choice(
+            "valign",
+            &[
+                ("top", Align::Start),
+                ("center", Align::Center),
+                ("bottom", Align::End),
+            ],
+        )?,
         wrap,
     })
 }
@@ -1716,6 +1726,7 @@ color = "level:cpu.temp $soft"
                         font: font(34., 600),
                         color: Ink::Level(Metric::CpuLoad, Rgba([255; 4])),
                         align: Align::Start,
+                        valign: Align::Start,
                         wrap: false,
                     },
                 },
@@ -1729,6 +1740,7 @@ color = "level:cpu.temp $soft"
                         font: font(13., 400),
                         color: Ink::Fixed(soft),
                         align: Align::End,
+                        valign: Align::Start,
                         wrap: false,
                     },
                 },
@@ -2345,6 +2357,20 @@ max = "$total""#
 
     const WHITE: Ink = Ink::Fixed(Rgba([255; 4]));
     const RED: Ink = Ink::Fixed(Rgba([255, 0, 0, 255]));
+
+    #[test]
+    fn a_text_may_hang_from_centre_on_or_sit_on_its_y() {
+        let valign = |keys: &str| match shape("text", &format!("text = 'a'\n{keys}")) {
+            Shape::Text { valign, .. } => valign,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(valign(""), Align::Start);
+        assert_eq!(valign("valign = 'top'"), Align::Start);
+        assert_eq!(valign("valign = 'center'"), Align::Center);
+        assert_eq!(valign("valign = 'bottom'"), Align::End);
+        let e = only(Path::new("x"), "text", "text = 'a'\nvalign = 'middle'").unwrap_err();
+        assert!(e.contains("valign"), "{e}");
+    }
 
     fn load(min: f64, max: f64) -> Gauge {
         Gauge {

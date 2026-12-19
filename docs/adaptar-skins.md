@@ -75,10 +75,10 @@ Rainmeter ubica cada elemento por su esquina superior izquierda, igual que `at`,
 | `Left`, `LeftTop` | `left` | `[X, Y]` |
 | `Center`, `CenterTop` | `center` | `[X, Y]` |
 | `Right`, `RightTop` | `right` | `[X, Y]` |
-| `*Center` (`LeftCenter`, `CenterCenter`...) | según la primera palabra | `[X, Y − alto/2]` |
-| `*Bottom` | según la primera palabra | `[X, Y − alto]` |
+| `*Center` (`LeftCenter`, `CenterCenter`...) | según la primera palabra, y `valign = "center"` | `[X, Y]` |
+| `*Bottom` | según la primera palabra, y `valign = "bottom"` | `[X, Y]` |
 
-`alto` es el alto de la línea: `1,33 × font_size` (convertido, ver abajo).
+`valign` usa el alto real del renglón de esa fuente, igual que Rainmeter: no hay que calcularlo.
 
 ## Textos (`Meter=String` → `text`)
 
@@ -152,7 +152,7 @@ Un `Roundline` que dibuja una aguja de reloj (`LineStart=0`, sin `Solid`) es un 
 | `Measure=NetIn`, `NetOut` | `net.down`, `net.up` en bytes por segundo |
 | `Measure=FreeDiskSpace` | Todavía no hay un dato numérico por unidad (`disk.free` es un texto con todas). Se muestra el texto o se deja afuera y se anota |
 | `Measure=Uptime` | `system.uptime` |
-| `Measure=Time`, `Format=%H:%M` | `{time.hour}:{time.minute}`. `%I` → `time.hour12`, `%p` → `time.ampm`, `%S` → `time.second`, `%A`/`%a` → `time.weekday`/`_short`, `%B`/`%b` → `time.month`/`_short`, `%d` → `time.day` (sin cero adelante), `%m` → `time.month_number`, `%Y` → `time.year`. `%j` y `TimeZone` no tienen equivalente todavía |
+| `Measure=Time`, `Format=%H:%M` | `{time.hour}:{time.minute}`. `%I` → `time.hour12:pad`, `%p` → `time.ampm`, `%S` → `time.second`, `%A`/`%a` → `time.weekday`/`_short`, `%B`/`%b` → `time.month`/`_short`, `%d` → `time.day:pad`, `%#d` → `time.day`, `%m` → `time.month_number`, `%Y` → `time.year`. `%j` y `TimeZone` no tienen equivalente todavía |
 | `Plugin=PowerPlugin` | `PowerState=Percent` → `battery.percent`, `ACLine` → `battery.plugged`, `Status` → `battery.status`, `Lifetime` → `battery.remaining` |
 | `Plugin=NowPlaying`, `WebNowPlaying`, `MediaPlayer`, `WindowsNowPlaying` | `music.title`, `music.artist`, `music.album`, `music.progress`, `music.position`, `music.length`; la tapa es el elemento `cover` |
 | `Plugin=AudioLevel` con bandas (`Type=Band`) | El elemento `spectrum`. Con `Type=RMS` o `Peak` → `audio.level` |
@@ -207,6 +207,9 @@ Se agregan después de cada lote. Cada una dice qué pasó y cómo evitarlo.
 
 | Lote | Trampa | Cómo evitarla |
 |---|---|---|
+| L0 | El nombre de familia "tipográfico" de una fuente (`Ndot`) no la encuentra: sale la fuente de Windows | `python -I scripts/rainmeter/fontname.py <fuente>` da el nombre que funciona (`Ndot 57 Aligned`). Mirar la captura: si las letras no tienen la forma esperada, la fuente no cargó |
+| L0 | `%I` y `%d` llevan cero adelante y `time.hour12`, `time.day` no | Formato `pad`: `{time.hour12:pad}` |
+| L0 | `StringAlign=CenterCenter` obligaba a adivinar el alto del renglón | `valign = "center"` en `text`, agregado al motor en L0 |
 
 ## Antecedente: el pack Fluent (17/12/2026)
 

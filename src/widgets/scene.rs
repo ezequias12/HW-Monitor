@@ -116,6 +116,8 @@ pub enum Figure {
         font: Font,
         color: Paint,
         align: Align,
+        /// Top, middle or bottom of the line at `area.y`; inside `area.h` when it has one.
+        valign: Align,
         /// Continues on the next line instead of being cut at the width.
         wrap: bool,
     },
@@ -273,6 +275,7 @@ fn shape(
             font,
             color,
             align,
+            valign,
             wrap,
         } => {
             let text = text.render(data).replace('\t', "  ");
@@ -285,6 +288,7 @@ fn shape(
                     font: font.clone(),
                     color,
                     align: *align,
+                    valign: *valign,
                     wrap: *wrap,
                 });
             }
@@ -899,6 +903,7 @@ mod tests {
             },
             color: Ink::Fixed(color),
             align: Align::Start,
+            valign: Align::Start,
             wrap: false,
         }
     }

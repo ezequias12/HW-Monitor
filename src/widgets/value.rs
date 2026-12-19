@@ -368,6 +368,8 @@ enum Format {
     Detail,
     Upper,
     Title,
+    /// Value alone, with a leading zero when it is a single digit, like `%d` in strftime.
+    Pad,
     /// Text before the tab of a line, from 0.
     Left(usize),
     /// Text after the tab of a line, from 0.
@@ -386,6 +388,7 @@ impl Format {
             "detail" => Self::Detail,
             "upper" => Self::Upper,
             "title" => Self::Title,
+            "pad" => Self::Pad,
             _ => {
                 if let Some(digits) = name.strip_prefix("left") {
                     Self::Left(line(digits)?)
@@ -401,6 +404,10 @@ impl Format {
             Self::Value => return value,
             Self::Unit => return unit,
             Self::Detail => return detail,
+            Self::Pad if value.len() == 1 && value.as_bytes()[0].is_ascii_digit() => {
+                return format!("0{value}");
+            }
+            Self::Pad => return value,
             _ => {}
         }
         let full = if unit.is_empty() {
@@ -664,6 +671,15 @@ mod tests {
         assert_eq!(render_at(saturday, "{time.weekday:upper}"), "SÁBADO");
         let title = Format::Title.apply(("ñandú".into(), String::new(), String::new()));
         assert_eq!(title, "Ñandú");
+        assert_eq!(
+            render_at(saturday, "{time.hour12:pad}:{time.minute}"),
+            "02:05"
+        );
+        let pad = |value: &str| Format::Pad.apply((value.into(), "%".into(), String::new()));
+        assert_eq!(
+            (pad("7"), pad("12"), pad("N/D"), pad("")),
+            ("07".into(), "12".into(), "N/D".into(), String::new())
+        );
     }
 
     #[test]

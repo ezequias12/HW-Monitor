@@ -93,9 +93,10 @@ Un número también se puede escribir como texto, por ejemplo `radius = "$radius
 | `italic` | `true` o `false` | `false` |
 | `color` | Color | `#ffffff` |
 | `align` | `left`, `center`, `right` | `left` |
+| `valign` | `top`, `center`, `bottom`: qué parte del renglón cae en la `y` de `at`. Con `size`, dónde va dentro del alto | `top` |
 | `wrap` | `true`: sigue en el renglón siguiente en vez de cortarse. Necesita `size` | `false` |
 
-Sin `size`, `at` marca el comienzo, el centro o el final del texto según `align`. Con `size`, el texto se alinea dentro del ancho y se corta con puntos suspensivos.
+Sin `size`, `at` marca el comienzo, el centro o el final del texto según `align`, y su borde de arriba, su medio o su base según `valign`. Con `size`, el texto se alinea dentro del ancho y se corta con puntos suspensivos.
 
 ### `box`
 
@@ -246,6 +247,7 @@ El clima se consulta en open-meteo.com y solo si el usuario escribió una ciudad
 | `unit` | Solo la unidad: `%`, `/ 16,0 GB` |
 | `detail` | Aclaración: en memoria, el porcentaje |
 | `upper`, `title` | En mayúsculas, o con la primera letra en mayúscula |
+| `pad` | Solo el valor, con un cero adelante si es una cifra: `{time.hour12:pad}` da `09` y `{time.day:pad}`, `05` |
 | `left1`, `right1`... `left9`, `right9` | Una celda de un dato con varias líneas, como `system.top_cpu` |
 
 Escala natural de `source`: 0 a 100 en porcentajes, memoria, temperaturas y `battery.percent`; 0 a 60 en `time.second` y `time.minute`; 0 a 24 en `time.hour`, 0 a 12 en `time.hour12` y 0 a 100 en `music.progress`, `audio.level`, `weather.humidity` y `weather.rain`. Los demás datos necesitan `max` en `bar`, `ring` y `needle`.

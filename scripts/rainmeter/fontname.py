@@ -2,9 +2,9 @@
 
 Usage: python -I scripts/rainmeter/fontname.py <font file>...
 
-DirectWrite looks a font up by its family, which can differ from the file name and from
-Rainmeter's FontFace. Prints the WWS family (name 21), the typographic family (16) and the
-legacy family (1) with its style (2); use the first one that exists.
+DirectWrite looks a skin font up by its WWS family: name 21 if the file has it, else the
+legacy family (name 1). The typographic family (16) does not work: "Ndot 57 Aligned" is
+found and "Ndot" is not (checked in lote L0).
 """
 
 import struct
@@ -41,8 +41,8 @@ def names(data: bytes) -> dict[int, str]:
 def main(argv: list[str]) -> None:
     for arg in argv:
         found = names(Path(arg).read_bytes())
-        family = found.get(21) or found.get(16) or found.get(1, "?")
-        print(f"{Path(arg).name}: font = \"{family}\"  (legacy: {found.get(1)} {found.get(2)})")
+        family = found.get(21) or found.get(1, "?")
+        print(f"{Path(arg).name}: font = \"{family}\"  (estilo: {found.get(2)})")
 
 
 if __name__ == "__main__":

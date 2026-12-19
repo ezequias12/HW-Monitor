@@ -602,10 +602,11 @@ impl Painter {
                 text,
                 font,
                 align,
+                valign,
                 wrap,
                 ..
             } => {
-                let (line, bounds) = self.lay(area, text, font, *align, *wrap, skin)?;
+                let (line, bounds) = self.lay(area, text, font, [*align, *valign], *wrap, skin)?;
                 laid = Some(line);
                 bounds
             }
@@ -1352,7 +1353,7 @@ impl Painter {
         area: &Area,
         text: &str,
         font: &Font,
-        align: Align,
+        [align, valign]: [Align; 2],
         wrap: bool,
         skin: Option<&IDWriteFontCollection1>,
     ) -> Result<(Laid, Area)> {
@@ -1389,15 +1390,22 @@ impl Painter {
             Align::End if free => area.x - width,
             _ => area.x,
         };
+        // Without a height the line hangs from, centres on or sits on `area.y`.
+        let room = if area.h > 0. { area.h } else { 0. };
+        let y = match valign {
+            Align::Start => area.y,
+            Align::Center => area.y + (room - metrics.height) / 2.,
+            Align::End => area.y + room - metrics.height,
+        };
         let measured = Area {
             x,
-            y: area.y,
+            y,
             w: if free { width } else { area.w },
             h: if area.h > 0. { area.h } else { metrics.height },
         };
         let laid = Laid {
             layout,
-            origin: Vector2 { X: x, Y: area.y },
+            origin: Vector2 { X: x, Y: y },
             area: measured,
             options: if free {
                 D2D1_DRAW_TEXT_OPTIONS_NONE
@@ -1409,7 +1417,7 @@ impl Painter {
         let spare = font.size / 2.;
         let bounds = Area {
             x: x - spare,
-            y: area.y - spare,
+            y: y.min(area.y) - spare,
             w: measured.w + spare * 2.,
             h: measured.h + spare * 2.,
         };
@@ -2266,6 +2274,7 @@ mod tests {
                 },
                 color: Rgba([255; 4]).into(),
                 align,
+                valign: Align::Start,
                 wrap: false,
             };
             ink(painter.draw((200, 30), 1., &[figure], &[]).unwrap()).unwrap()
@@ -2506,6 +2515,56 @@ mod tests {
         assert_eq!(corner(true), WARNING);
     }
 
+    /// First and last rows with ink.
+    fn ink_rows(canvas: &Canvas) -> Option<(i32, i32)> {
+        let rows = (0..canvas.size.1)
+            .filter(|&y| (0..canvas.size.0).any(|x| pixel(canvas, x, y)[3] > 40))
+            .collect::<Vec<_>>();
+        Some((*rows.first()?, *rows.last()?))
+    }
+
+    #[test]
+    fn text_hangs_from_centres_on_or_sits_on_its_y() {
+        let mut painter = Easel::new();
+        let mut draw = |h: f32, valign| {
+            let figure = Figure::Text {
+                area: Area {
+                    x: 0.,
+                    y: 50.,
+                    w: 0.,
+                    h,
+                },
+                text: "0000".into(),
+                font: Font {
+                    family: "Geist Mono".into(),
+                    size: 20.,
+                    weight: 400,
+                    italic: false,
+                },
+                color: Rgba([255; 4]).into(),
+                align: Align::Start,
+                valign,
+                wrap: false,
+            };
+            ink_rows(painter.draw((100, 100), 1., &[figure], &[]).unwrap()).unwrap()
+        };
+        let top = draw(0., Align::Start);
+        let centre = draw(0., Align::Center);
+        let bottom = draw(0., Align::End);
+        assert!(top.0 >= 50, "{top:?}");
+        assert!(bottom.1 <= 50, "{bottom:?}");
+        // The ink of a centred line straddles y, a little lower because digits have no descent.
+        assert!(centre.0 < 50 && centre.1 > 50, "{centre:?}");
+        let (shift_a, shift_b) = (top.0 - centre.0, centre.0 - bottom.0);
+        assert!(
+            (shift_a - shift_b).abs() <= 1,
+            "{top:?} {centre:?} {bottom:?}"
+        );
+        // Inside a box, the middle of the box plays the part of y.
+        let boxed = draw(40., Align::Center);
+        assert_eq!((boxed.0 - centre.0, boxed.1 - centre.1), (20, 20));
+    }
+
     #[test]
     fn skin_fonts_are_used_even_next_to_a_broken_one() {
         let dir = tempfile::tempdir().unwrap();
@@ -2524,6 +2583,7 @@ mod tests {
             },
             color: Rgba([255; 4]).into(),
             align: Align::Start,
+            valign: Align::Start,
             wrap: false,
         };
         let mut painter = Easel::new();
@@ -2953,6 +3013,7 @@ mod tests {
             },
             color: Rgba([255, 255, 255, 200]).into(),
             align,
+            valign: Align::Start,
             wrap: false,
         };
         let shapes = ["M0 0q20 -15 30 4t-9 20z", "M3 0a12 7 30 1 0 9 4l8 20"]

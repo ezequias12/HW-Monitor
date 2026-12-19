@@ -940,6 +940,7 @@ fn warning(error: &str, name: &str, [w, h]: [f32; 2], skin: &Option<Skin>) -> Ve
         },
         color: color.into(),
         align: Align::Start,
+        valign: Align::Start,
         wrap,
     };
     let back = |y: f32, border| Figure::Box {

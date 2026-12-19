@@ -15,6 +15,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - `backdrop` suma `refract`: el borde del vidrio curva el fondo como una lente, como el vidrio líquido de Apple.
 - El valor de una variable puede nombrar un token del pack (`$blue`): el color sigue el tema claro u oscuro hasta que lo cambiás desde la app.
 - El catálogo visual `docs/catalogo-packs.html` y la vista **Comparar** de **Configuración → Widgets** muestran los tres packs lado a lado. La pantalla suma la pestaña **Cristal**, y Cristal aparece detrás de Fluent en la lista y en la bandeja.
+- `text` suma `valign` (`top`, `center`, `bottom`): el texto puede centrarse o apoyarse en su posición vertical, como el `StringAlign=CenterCenter` de Rainmeter.
+- Formato de dato `pad`: un número de una cifra lleva un cero adelante (`{time.hour12:pad}` da `09`).
 
 ## [1.1.0] - 2026-12-16
 
