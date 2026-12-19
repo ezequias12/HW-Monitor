@@ -207,7 +207,7 @@ Se agregan después de cada lote. Cada una dice qué pasó y cómo evitarlo.
 
 | Lote | Trampa | Cómo evitarla |
 |---|---|---|
-| L0 | El nombre de familia "tipográfico" de una fuente (`Ndot`) no la encuentra: sale la fuente de Windows | `python -I scripts/rainmeter/fontname.py <fuente>` da el nombre que funciona (`Ndot 57 Aligned`). Mirar la captura: si las letras no tienen la forma esperada, la fuente no cargó |
+| L0 | El nombre de familia "tipográfico" de una fuente (`Ndot`) no la encuentra: sale la fuente de Windows | `python -I scripts/rainmeter/fontname.py <fuente>` da el nombre que funciona (`Ndot 57 Aligned`). Mirar la captura: si las letras no tienen la forma esperada, la fuente no cargó. **Corregido en S0:** la regla real está en la fila de S0 |
 | L0 | `%I` y `%d` llevan cero adelante y `time.hour12`, `time.day` no | Formato `pad`: `{time.hour12:pad}` |
 | L0 | `StringAlign=CenterCenter` obligaba a adivinar el alto del renglón | `valign = "center"` en `text`, agregado al motor en L0 |
 | L1a | Una fuente con estilo raro ("Dot Font", estilo "Eng") solo carga con el estilo en el nombre: "Dot Font Eng" | `fontname.py` ya lo resuelve. Lo encontró el worker |
@@ -217,6 +217,15 @@ Se agregan después de cada lote. Cada una dice qué pasó y cómo evitarlo.
 | L6 | `DynamicWindowSize=1` agranda la ventana hasta lo que se dibuja, aunque la tarjeta sea más chica | El `size` de la skin es el del elemento más ancho y más alto, no el de la tarjeta |
 | L4a | Una fuente que no está en `fonts/` de la skin sale en Segoe sin aviso | Cada carpeta lleva su copia de la fuente. Mirar la captura antes de dar la skin por buena |
 | L4a | El calendario del original mueve 31 elementos con Lua según el día de la semana del 1 | Grilla fija: la celda `c` muestra el día `c + 1 - ((time.weekday_number - time.day + 35) % 7)` y se oculta fuera del mes. Generador en `skins/local/_adaptacion/gen/calendario.py` |
+| L4 | Con `\n` en un texto centrado sin `size`, los renglones quedan alineados a la izquierda | Un texto por renglón, o `size` con el ancho para que `align` centre cada uno |
+| N0 | Una torta hecha con `ring` de `width` igual al radio deja un punto de 1 px sin pintar en el centro | Se acepta. Queda anotado por si el motor lo corrige |
+| N2 | `{memory.ram:value}` da los GB usados, no el porcentaje | El porcentaje es `{= memory.ram :0}`; `{memory.ram}` da `9,3 / 15,9 GB` |
+| N2b | `image` no tiñe: un ícono blanco pensado para `ImageTint` desaparece en el tema claro | Dibujarlo con `box` y `shape` en colores del tema, o elegir uno que se vea en los dos |
+| S0 | DirectWrite no encuentra "Oxanium SemiBold" ni "Geist Mono Medium" | Sin `nameID 21`, la familia es la tipográfica (16) y las palabras del estilo que son peso pasan a `weight`: `font = "Oxanium"`, `weight = 600`. Así también "Ndot 55" es "Ndot", y "Ndot 57 Aligned" sigue igual porque "Aligned" no es un peso. `fontname.py` ya da `font` y `weight` |
+| S1 | Un título en español más largo que el original ("Disco del sistema" en lugar de "Disk C:") pisó el valor de la misma fila | Medir los dos textos de la fila contra el ancho que les deja el original antes de escribir la ficha. Error de encargo, no del worker |
+| S2a | Oxanium a 122 px deja unos 43 px vacíos arriba del dígito | Con fuentes grandes, comparar la captura con la referencia y correr el texto hacia arriba (`at` negativo vale), anotado como supuesto |
+| S2b | Un cálculo no puede pasar de 1000 caracteres: tres conteos de días en un solo `show` no entran | Que cada condición use un solo conteo, y simplificar el resto (el aviso "sin fechas" solo mira si las fechas son 0) |
+| M3 | Las fotos fijas de EveryThing-UI y NotWidgets pedían reemplazar un PNG a mano | `image` con `folder` y `every`: presentación de las fotos de una carpeta de la skin, con un `LEEME.txt` adentro y un texto o imagen detrás para cuando está vacía |
 
 ## Antecedente: el pack Fluent (17/12/2026)
 

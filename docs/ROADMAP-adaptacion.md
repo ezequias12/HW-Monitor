@@ -205,6 +205,19 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 | L6 | Gemini Helium medium | 12 | 5 | 4 líneas: las mascotas sin fondo miden 204 px (`DynamicWindowSize`) | 4,5 | Ninguno | `DynamicWindowSize=1` agranda la ventana a lo que se dibuja: medir el elemento más ancho, no la tarjeta |
 | L2 | Gemini Helium medium | 6 | 6 | 2 líneas: `B:`/`S:` en `red` | 4,5 | Ninguno | Sin las barras por día, `encendida` queda vacía al medio: un dato numérico del tiempo encendido permitiría al menos la barra de hoy (M2) |
 | L4a | Orquestador | 2 | 10 | — | 4,5 | Faltó copiar la fuente a `fonts/` | Grilla fija de 37 celdas que calculan su día: un calendario del mes sin motor nuevo. Token `muted` |
+| L4b y L5 | Gemini Helium medium | 7 | — | 1 línea: el autor de Mantra | 4,5 | Puso de autor "Antigravity", que dice el `[Metadata]` del `.ini`, en lugar del dueño del repo | El autor sale de la licencia del repo; el `[Metadata]` se anota si difiere. Con `\n` en un texto centrado sin `size`, los renglones no se centran |
+| M2 | Orquestador | — | — | — | — | Ninguno | `disk.used`, `audio.volume`, `audio.muted`, `recycle.items` y `recycle.size` (e4139af, 700692a) |
+| N0 | Orquestador | 2 | — | — | 4,5 | Ninguno | Pack NotWidgets; las tortas con `ring` dejan un punto en el centro |
+| N1 | Gemini Helium medium | 6 | — | Ninguna | 4,5 | Ninguno | Generador de las marcas de segundos (`n1_segundos.py`) |
+| N2 | Gemini Helium medium | 4 | — | 3 líneas: dos tamaños de fuente en `fecha` y el token de la fuente en `bateria` | 4,5 | "Ndot 55" no cargaba: el token estaba mal, no el worker | `fontname.py`: un estilo que es un número pasa a peso |
+| C1 | Gemini Helium medium | 4 | — | Ninguna | 4,5 | Ninguno | Volumen y papelera de EveryThing-UI con los datos de M2 |
+| N2b | Gemini Helium medium | 1 | — | Cambié el logo de Spotify por una nota en colores del tema | 4,5 | Ninguno: avisó que el ícono blanco no se veía en el tema claro | `image` no tiñe: los íconos que dependen de `ImageTint` se dibujan con formas |
+| M3 | Orquestador | — | 35 | — | — | Ninguno | Presentación de fotos: `image` con `folder` y `every` (632aec2) |
+| N3 y C2 | Orquestador | 11 | 15 | — | 4,5 | Ninguno | Las siete fotos de NotWidgets salen de una fórmula (`n3_fotos.py`); las de EveryThing-UI pasan a carpeta |
+| S0 | Orquestador | 1 | 30 | — | 4,5 | "Oxanium SemiBold" no cargaba | La regla de las fuentes era otra: familia tipográfica más `weight` (9985116) |
+| S1 | Gemini Helium medium | 5 | — | 6 líneas en `disco`: el título largo pisaba el espacio | 4,5 | Ninguno propio: el título "Disco del sistema" venía de mi ficha | Medir los textos de una fila antes de escribir la ficha |
+| S2a | Gemini Helium medium | 3 | — | Ninguna | 4,5 | Ninguno. Midió el espacio de Oxanium a 122 px contra la captura y corrió el texto | Con fuentes grandes, comparar contra la referencia |
+| S2b | Orquestador | 2 | 25 | — | 4,5 | Un `show` de más de 1000 caracteres; una barra con cálculo sin `max` | Calendario con los días del mes anterior y el siguiente; cuenta regresiva con fechas AAAAMMDD |
 
 ## 10. Cambios al plan
 

@@ -166,6 +166,8 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 19/12/2026 | OpenCode DeepSeek V4.1 Flash 1214 Free `#max` | Lo mismo que L1a, con relojes de dos fuentes superpuestas, uno analógico y una fecha con anillo (L1b) | Medio | Mínima: achicar el mes de la fecha. Las skins, bien; pero al compactar su contexto perdió cómo avisar con `worker_done` y lo buscó en carpetas de configuración. Unos 17 min | Delegable, con el comando de `worker_done` escrito en el encargo |
 | 19/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Lo mismo con espectro, reproductor con botones y clima con íconos por código (L3) | Medio | Ninguna. Dejó dos archivos sueltos en la raíz. Unos 2 min | Delegable |
 | 19/12/2026 | Antigravity Gemini Helium medium | Lo mismo con imágenes recortadas, fotos con un PNG transparente de relleno, batería, red y tiempo encendido (L6 y L2) | Medio | Mínima: el ancho de una ventana y dos rótulos. Miró cada captura y armó la lámina. Unos 5 min por lote | Delegable |
+| 19/12/2026 | Antigravity Gemini Helium medium | Lo mismo para NotWidgets y EveryThing-UI con temas claro y oscuro, datos nuevos (volumen, papelera) y un reproductor simplificado a su estado en reposo (L4b, L5, N1, N2, C1, N2b) | Medio | Mínima: un autor tomado del `[Metadata]`, dos tamaños de fuente. En N2b avisó solo que un ícono blanco no se veía en el tema claro | Delegable |
+| 19/12/2026 | Antigravity Gemini Helium medium | Tarjetas de Slate con gráficos, relojes con la hora de otra ciudad calculada y una tabla de 30 frases con `show` por día (S1, S2a) | Medio | Ninguna propia: corregí un título largo que venía de mi ficha. Midió contra la captura de referencia por su cuenta | Delegable |
 
 ### Aprendizaje del orquestador
 
@@ -177,6 +179,8 @@ Lo que el orquestador hizo mal o lento, y la regla que queda. Se revisa al empez
 | 19/12/2026 | El encargo de L1a no prohibía usar Engram y el worker de OpenCode guardó su informe con `topic_key` de otro tema: pisó la observación de los packs (#2769). La restauré desde su historial | Todo encargo dice "No uses Engram". Al volver un worker, si menciona un ID de Engram, revisar esa observación con `include_history` |
 | 19/12/2026 | El catálogo local de OpenCode decía que `deepseek-v4.1-flash-free` era la versión 1017; el usuario dijo 1214. El catálogo en vivo (models.dev) confirmó 1214 | Para saber qué versión hay detrás de un modelo, mirar el catálogo en vivo, no la copia local, y preguntarle al usuario solo si no coinciden |
 | 19/12/2026 | Iba a agregar al motor una grilla del mes para el calendario, que no cumplía la regla de tres diseños. Con `{= ...}` y `show` cada celda calcula su día y alcanzó con un generador de 100 líneas | Antes de pedir un elemento nuevo al motor, probar si cálculos y condiciones alcanzan |
+| 19/12/2026 | La regla de fuentes de L0 ("la familia tipográfica no sirve") era una generalización de un solo caso. En S0 "Oxanium SemiBold" no cargaba y era "Oxanium" con `weight = 600` | Ante una fuente que no carga, armar una skin de prueba con todos los nombres candidatos y mirar una sola captura, antes de fijar una regla |
+| 19/12/2026 | En la ficha de S1 puse un título en español ("Disco del sistema") que no entraba al lado del valor de la misma fila | Medir en la ficha los textos que comparten fila con el ancho que les deja el original |
 
 ## Plan de implementación
 
@@ -310,10 +314,10 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - [x] I0.1 **O** Inventario (`scripts/rainmeter/inventory.py`), guía de equivalencias, roadmap con revisión crítica y este plan
 - [x] I0.2 **O** L0: pack EveryThing-UI y dos skins guía. La regla de `FontSize` × 4/3 queda sin confirmar (una muestra da 10 % más chico)
 - [ ] I1 L1a (Muse Ember) y L1b (DeepSeek) hechos; falta la revisión de rumbo R1. Dos carriles que toman lotes de la cola del roadmap; el orquestador adelanta lotes 0 de cada pack y el motor (M2, M3). **Desde las 04:47 del 19/12 los dos carriles van con Gemini Helium medium:** los dos gratuitos de OpenCode se cortaron juntos por cuota
-- [ ] I2 EveryThing-UI: L2 a L6, con M1. Hechos: M1, L2, L3, L6 y los calendarios de L4; en curso el resto de L4 (con L5)
-- [ ] I3 NotWidgets: N0 a N3
-- [ ] I4 Slate: S0 a S4
+- [x] I2 EveryThing-UI: L2 a L6, con M1. Quedan afuera el espectro radial (espera el motor), los interruptores de modo avión, Bluetooth y Wi-Fi (no hay esos datos) y las skins de configuración y barra de tareas del pack
+- [x] I3 NotWidgets: N0 a N3, las 17 skins
+- [ ] I4 Slate: S0 a S4. Hechos S0, S1 y S2 (S2b, Calendario y Cuenta regresiva, por el orquestador); en curso S3a (clima) y S3b (multimedia, espectro, batería, volumen y papelera); falta S4
 - [ ] I5 Huffdee: H0 a H4
-- [ ] I6 Motor: M2 y M3, y las skins que esperaban (C1, C2)
+- [x] I6 Motor: M2 y M3 (presentación de fotos, 632aec2), y las skins que esperaban (C1, C2, N3)
 - [ ] I7 block-hud: B0 a B2
 - [ ] I8 **O** Cierre: revisión final, guía, Engram, `CHANGELOG.md` y compilación
