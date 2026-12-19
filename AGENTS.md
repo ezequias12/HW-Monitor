@@ -170,6 +170,9 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 19/12/2026 | Antigravity Gemini Helium medium | Lo mismo para NotWidgets y EveryThing-UI con temas claro y oscuro, datos nuevos (volumen, papelera) y un reproductor simplificado a su estado en reposo (L4b, L5, N1, N2, C1, N2b) | Medio | Mínima: un autor tomado del `[Metadata]`, dos tamaños de fuente. En N2b avisó solo que un ícono blanco no se veía en el tema claro | Delegable |
 | 19/12/2026 | Antigravity Gemini Helium medium | Tarjetas de Slate con gráficos, relojes con la hora de otra ciudad calculada y una tabla de 30 frases con `show` por día (S1, S2a) | Medio | Ninguna propia: corregí un título largo que venía de mi ficha. Midió contra la captura de referencia por su cuenta | Delegable |
 | 19/12/2026 | Antigravity Gemini Helium medium | Paneles grandes de hardware con anillos, gráficos y tarjetas, con el bloque FPS reemplazado según la ficha y coordenadas con desplazamiento negativo (H1 a H4b, 21 skins) | Medio | Mínima: el número del disco achicado en 8 skins para que entre "100 %", que el mismo worker había avisado | Delegable |
+| 19/12/2026 | Antigravity Gemini Helium xhigh | Función nueva en Rust y Slint con contrato y pruebas escritas (J1: cerrar la disposición y `[pack] scale`) | Medio | Ninguna en el código: solo moví sus viñetas del CHANGELOG. Unos 10 min | Delegable |
+| 19/12/2026 | Antigravity Gemini Helium xhigh | Ventana nueva de Slint con Win32 ya resuelto en el repo (J3: opciones rápidas) | Alto | Menor a un tercio, pero no vio un error de altura que solo aparece en la ventana real (las filas creadas después de `show()` no cuentan). Arregló por su cuenta un bug de identidad en `Widgets::sync`. Unos 25 min | Delegable, con una prueba que mida el tamaño de la ventana en el encargo |
+| 19/12/2026 | Antigravity Gemini Helium xhigh | Skins TOML a partir de dos guías y una ficha (J5: Clima y Red de Grafito, y el README) | Medio | Mínima: tres ajustes de color y margen, que él mismo había anotado como dudas. Unos 15 min | Delegable |
 
 ### Aprendizaje del orquestador
 
@@ -329,9 +332,9 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 Rama `widgets/pedidos`, sale de `widgets/f6-adaptar`. Plan, contratos y bitácora en `docs/ROADMAP-pedidos.md`. El usuario pidió (19/12/2026) orquestar con Opus 5.5 xhigh y repartir mitad y mitad con Antigravity Gemini Helium xhigh, un worker a la vez. **HX** = Helium xhigh.
 
 - [x] J0 **O** Plan y contratos
-- [ ] J1 **HX** Cerrar la disposición completa y tamaño por pack (`[pack] scale`; EveryThing UI al 75 %)
-- [ ] J2 **O** El salto hacia arriba al cerrar un widget desde Configuración
-- [ ] J3 **HX** Ventana de opciones rápidas desde el clic derecho
-- [ ] J4 **O** Gastar lo mínimo con el escritorio tapado
-- [ ] J5 **O** y **HX** Pack oscuro: diseño y skins guía del orquestador, el resto de Helium
-- [ ] J6 **O** Validación, pack al repo, disposición, documentos, Engram y compilación
+- [x] J1 **HX** Cerrar la disposición completa y tamaño por pack (`[pack] scale`; EveryThing UI al 75 %). `7242e88`
+- [x] J2 **O** El salto hacia arriba al cerrar un widget desde Configuración. `730ddee`
+- [x] J3 **HX** Ventana de opciones rápidas desde el clic derecho. `4b94ada`, con dos arreglos del orquestador en la altura
+- [x] J4 **O** Gastar lo mínimo con el escritorio tapado. `c85702b`; falta probarlo con el usuario en un juego o video a pantalla completa
+- [x] J5 **O** y **HX** Pack oscuro **Grafito**: diseño y skins guía del orquestador, Clima, Red y README de Helium. Al ver la maqueta, el usuario sacó Red de la disposición y pidió un Sistema más técnico: lo rehizo el orquestador (CPU y GPU con tabla de datos). `55a6d11`
+- [ ] J6 **O** Validación, pack al repo, disposición, documentos, Engram y compilación. Hechos el pack en `skins/grafito`, los documentos y la disposición "Grafito"; falta el visto bueno del usuario en el escritorio real y el dato de `/usage`
