@@ -114,6 +114,15 @@ pub fn resolve(root: &Path, skin: &str) -> PathBuf {
     root.join(canonical(root, skin))
 }
 
+/// Size in percent of a new widget of this skin: what its pack says, or 100.
+pub fn default_scale(root: &Path, folder: &str) -> u16 {
+    resolve(root, folder)
+        .parent()
+        .and_then(skin::Pack::load)
+        .and_then(|p| p.scale)
+        .unwrap_or(100)
+}
+
 /// Every installed skin under `root`: top-level custom skins, named packs
 /// (`skins/<pack>/<skin>`), and third-party skins under `skins/local/`.
 pub fn catalog(root: &Path) -> Vec<Entry> {
@@ -393,10 +402,13 @@ impl Widgets {
     pub fn place_new(&self, folder: &str) -> Widget {
         let folder = canonical(&self.root, folder);
         let mut widget = Widget::new(&folder);
+        widget.scale = default_scale(&self.root, &folder);
         let size =
             Skin::load(&resolve(&self.root, &folder), &widget.vars).map_or(BROKEN, |s| s.size);
         if let Some(monitor) = window::monitors().first() {
-            let size = size.map(|v| (v * monitor.scale).ceil() as i32).into();
+            let size = size
+                .map(|v| (v * monitor.scale * f32::from(widget.scale) / 100.).ceil() as i32)
+                .into();
             let taken: Vec<_> = self.open.iter().map(|o| o.area).collect();
             let margin = (GAP * monitor.scale) as i32;
             let at = place::free(size, &monitor.work, &taken, margin);
@@ -1096,5 +1108,23 @@ mod tests {
                 ("local/slate", "Slate", "Reloj"),
             ]
         );
+    }
+
+    #[test]
+    fn new_widgets_take_the_size_of_their_pack() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |rel: &str, text: &str| {
+            let p = root.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let skin =
+            |name: &str| format!("[skin]\nformat = 1\nname = \"{name}\"\nsize = [100, 50]\n");
+        write("p/pack.toml", "[pack]\nname = \"P\"\nscale = 75\n");
+        write("p/a/skin.toml", &skin("A"));
+        write("q/b/skin.toml", &skin("B"));
+        assert_eq!(default_scale(root.path(), "p/a"), 75);
+        assert_eq!(default_scale(root.path(), "q/b"), 100);
+        assert_eq!(default_scale(root.path(), "nada"), 100);
     }
 }

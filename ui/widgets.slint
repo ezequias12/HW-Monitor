@@ -465,6 +465,11 @@ export component WidgetSettings inherits ScrollPane {
         Block {
             title: "Abiertos";
             height: 32px + (root.widgets.length == 0 ? 40px : open.preferred-height + 1px);
+            if root.widgets.length > 0: Button {
+                x: parent.width - self.width - 12px; y: 3px; width: 104px; height: 26px;
+                title: "Cerrar todos"; hint: "Cerrar todos los widgets";
+                clicked => { root.layout("close", ""); rest.focus(); }
+            }
             if root.widgets.length == 0: Note {
                 x: 14px; y: 32px; width: parent.width - 28px; height: 32px; wrap: word-wrap;
                 text: "No hay widgets abiertos. Abrí uno de la lista.";
@@ -507,6 +512,11 @@ export component WidgetSettings inherits ScrollPane {
                 if root.profile != "": Row {
                     title: "En uso: " + root.profile;
                     Button {
+                        x: remove.x - self.width - 8px; width: 72px; height: 26px;
+                        title: "Cerrar"; hint: "Cerrar la disposición " + root.profile;
+                        clicked => { root.layout("close", ""); rest.focus(); }
+                    }
+                    remove := Button {
                         x: parent.width - self.width - 12px; width: 80px; height: 26px;
                         title: "Eliminar"; hint: "Eliminar la disposición " + root.profile;
                         clicked => { root.layout("delete", root.profile); rest.focus(); }

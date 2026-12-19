@@ -151,6 +151,12 @@ fn fill(submenu: &Submenu, menu: &WidgetMenu) -> tray_icon::menu::Result<()> {
         menu.editing,
         None,
     ))?;
+    let close = if menu.layout.is_empty() {
+        "Cerrar todos"
+    } else {
+        "Cerrar la disposición"
+    };
+    submenu.append(&MenuItem::with_id("close-widgets", close, menu.any, None))?;
     submenu.append(&MenuItem::with_id("widgets", "Administrar", true, None))
 }
 

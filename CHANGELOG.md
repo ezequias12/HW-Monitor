@@ -22,6 +22,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - Datos `audio.volume` y `audio.muted` (volumen general y silencio) y `recycle.items` y `recycle.size` (lo que hay en la papelera) para skins.
 - `image` suma `folder` y `every`: una presentación con las fotos de una carpeta de la skin, que cambia cada tantos segundos.
 - **Configuración → Widgets** suma una fila de pestañas con los demás packs (las skins personalizadas y cada pack de `skins/local/`), y en **Todos** cada uno de esos packs aparece junto.
+- Cerrar todos los widgets a la vez desde la bandeja, desde **Abiertos** y desde **Disposiciones**, conservando la disposición en uso para volver a abrirla igual.
+- `scale` en `pack.toml` para indicar el tamaño en porcentaje (50 a 300) con el que se abren los widgets nuevos de un pack; los que ya están abiertos conservan el suyo.
 
 ## [1.1.0] - 2026-12-16
 

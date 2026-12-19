@@ -49,6 +49,8 @@ pub struct Pack {
     pub name: String,
     pub description: String,
     pub style: String,
+    /// Size of a new widget of this pack, in percent, within `settings::SCALE`.
+    pub scale: Option<u16>,
     /// Optional category per widget folder name.
     pub categories: BTreeMap<String, String>,
 }
@@ -66,6 +68,18 @@ impl Pack {
                 .unwrap_or_default()
                 .to_owned()
         };
+        let scale = pack
+            .get("scale")
+            .and_then(|v| match v.get_ref() {
+                DeValue::Integer(n) => integer(n),
+                _ => None,
+            })
+            .map(|n| {
+                n.clamp(
+                    i64::from(*crate::settings::SCALE.start()),
+                    i64::from(*crate::settings::SCALE.end()),
+                ) as u16
+            });
         let mut categories = BTreeMap::new();
         if let Some(table) = root
             .get_ref()
@@ -82,6 +96,7 @@ impl Pack {
             name: text_of(pack, "name"),
             description: text_of(pack, "description"),
             style: text_of(pack, "style"),
+            scale,
             categories,
         })
     }
@@ -2974,6 +2989,28 @@ max = "$total""#
         )
         .unwrap_err();
         assert!(bad.contains("theme"), "{bad}");
+    }
+
+    #[test]
+    fn pack_scale_is_optional_and_clamped() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        for (raw, expected) in [
+            (Some("75"), Some(75)),
+            (Some("9999"), Some(300)),
+            (Some("10"), Some(50)),
+            (Some("\"75\""), None),
+            (Some("75.5"), None),
+            (Some("true"), None),
+            (None, None),
+        ] {
+            let text = match raw {
+                Some(v) => format!("[pack]\nname = \"P\"\nscale = {v}\n"),
+                None => "[pack]\nname = \"P\"\n".to_owned(),
+            };
+            fs::write(dir.join(PACK_FILE), text).unwrap();
+            assert_eq!(Pack::load(dir).unwrap().scale, expected, "raw={raw:?}");
+        }
     }
 
     #[test]

@@ -437,6 +437,16 @@ impl Settings {
         }
     }
 
+    /// Closes every widget. The layout in use keeps them, so choosing it again
+    /// opens them as they were.
+    pub fn close_layout(&mut self) {
+        if let Some(saved) = self.layouts.get_mut(&self.layout) {
+            saved.clone_from(&self.widgets);
+        }
+        self.widgets.clear();
+        self.layout.clear();
+    }
+
     /// Metrics worth reading: shown in the panel, the popup or both.
     pub fn wanted(&self) -> Table<bool> {
         let mut wanted = Table::filled(false);
@@ -612,6 +622,32 @@ mod tests {
             s.save_layout(&i.to_string());
         }
         assert_eq!(s.layouts.len(), MAX_LAYOUTS);
+    }
+
+    #[test]
+    fn closing_keeps_the_layout_to_open_it_again() {
+        let mut s = Settings {
+            widgets: vec![Widget::new("a"), Widget::new("b")],
+            ..Settings::default()
+        };
+        s.save_layout("Trabajo");
+        s.widgets.push(Widget::new("c"));
+        s.close_layout();
+        assert!(s.widgets.is_empty());
+        assert_eq!(s.layout, "");
+        assert_eq!(s.layouts["Trabajo"].len(), 3);
+        s.use_layout("Trabajo");
+        assert_eq!(s.widgets.len(), 3);
+        assert_eq!(s.layout, "Trabajo");
+
+        let mut t = Settings {
+            widgets: vec![Widget::new("a")],
+            ..Settings::default()
+        };
+        t.close_layout();
+        assert!(t.widgets.is_empty());
+        assert!(t.layouts.is_empty());
+        assert_eq!(t.layout, "");
     }
 
     #[test]

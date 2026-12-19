@@ -11,6 +11,25 @@ skins/fluent/
     fonts/MiFuente.ttf
 ```
 
+### El pack (pack.toml)
+
+```toml
+[pack]
+name = "Fluent"             # nombre que se muestra para el pack
+description = "Vidrio"      # descripción corta del pack
+style = "Win11"             # estilo visual de referencia
+scale = 75                  # tamaño inicial en porcentaje (50 a 300)
+
+[categories]
+reloj = "Reloj"             # categoría por carpeta de skin
+```
+
+- `name`: título visible del pack en la bandeja y en la galería.
+- `description`: texto breve que describe el pack.
+- `style`: referencia del estilo visual del pack.
+- `scale`: tamaño en porcentaje (de 50 a 300) con el que se abren los widgets nuevos del pack; los que ya están abiertos conservan el suyo.
+- `[categories]`: asigna una categoría a cada subcarpeta de skin cuando la skin no la declara en su propio `skin.toml`.
+
 Para probarla sin abrir la app:
 
 ```

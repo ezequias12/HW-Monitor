@@ -315,6 +315,7 @@ impl App {
             "use" => s.use_layout(name),
             "save" => s.save_layout(name),
             "delete" => s.delete_layout(name),
+            "close" => s.close_layout(),
             _ => {}
         });
     }
@@ -771,6 +772,10 @@ impl App {
                 self.widgets.set_editing(!self.widgets.editing());
                 self.update_widgets();
                 self.show_widgets();
+                self.restore_menu();
+            }
+            "close-widgets" => {
+                self.layout("close", "");
                 self.restore_menu();
             }
             _ if action.starts_with("widget:") => {
