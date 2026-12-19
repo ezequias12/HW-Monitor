@@ -200,8 +200,19 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 |---|---|---|---|---|---|---|---|
 | L0 | Orquestador | 2 | 40 | — | 4 | Fuente con el nombre tipográfico; dos puntos y hora sin cero | `valign`, `pad`, `fontname.py` y tokens para skins sin tarjeta |
 | L1a | Muse Ember | 5 | 3 | 2 líneas de unas 200 | 4,5 | Ninguno propio. Escribió en Engram sin que se le pidiera y pisó una observación | Encargo: prohibido usar Engram. Trampa de la fuente "Dot Font Eng" y variable para el tono que se pierde |
+| L1b | DeepSeek V4.1 Flash | 6 | 17 | 4 líneas: el mes de `fecha` se salía de la cápsula | 4,5 | Terminó, pero perdió al compactar su contexto cómo avisar con `worker_done` y lo buscó en carpetas de configuración hasta cortarse por cuota | Encargo: el comando exacto de `worker_done`. Los meses en español son más largos: medir con SEPTIEMBRE |
+| L3 | Muse Ember | 5 | 2 | Ninguna | 4 | Dejó `out.txt` y `err.txt` en la raíz del repo | Encargo: nada de archivos sueltos. La descripción del clima en español se corta con puntos suspensivos, como el `ClipString` del original |
+| L6 | Gemini Helium medium | 12 | 5 | 4 líneas: las mascotas sin fondo miden 204 px (`DynamicWindowSize`) | 4,5 | Ninguno | `DynamicWindowSize=1` agranda la ventana a lo que se dibuja: medir el elemento más ancho, no la tarjeta |
+| L2 | Gemini Helium medium | 6 | 6 | 2 líneas: `B:`/`S:` en `red` | 4,5 | Ninguno | Sin las barras por día, `encendida` queda vacía al medio: un dato numérico del tiempo encendido permitiría al menos la barra de hoy (M2) |
+| L4a | Orquestador | 2 | 10 | — | 4,5 | Faltó copiar la fuente a `fonts/` | Grilla fija de 37 celdas que calculan su día: un calendario del mes sin motor nuevo. Token `muted` |
 
 ## 10. Cambios al plan
+
+### Corte de cuota de los dos gratuitos (19/12/2026, 04:47)
+
+- **Muse Ember y DeepSeek se cortaron con un minuto de diferencia** ("Free usage limit reached"), con L6 recién lanzado y L1b terminando. El límite gratuito de OpenCode parece ser de la cuenta, no de cada modelo: dos carriles gratuitos no son dos cuotas, la gastan el doble de rápido.
+- **Los dos carriles pasan a Gemini Helium medium**, como había pedido el usuario. Sus dos primeros lotes (L6 y L2) volvieron en unos 5 minutos cada uno con arreglos menores: rinde como Muse Ember en esta tarea.
+- **El calendario no necesitaba motor nuevo.** La regla de tres diseños lo dejaba afuera (solo EveryThing-UI y Slate tienen grilla del mes), pero con `{= ...}` y `show` cada celda calcula su día: el orquestador lo generó con `skins/local/_adaptacion/gen/calendario.py`. Antes de pedir un elemento nuevo, probar si cálculos y condiciones alcanzan.
 
 ### L0 (19/12/2026)
 

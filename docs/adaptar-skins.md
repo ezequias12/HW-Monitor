@@ -213,6 +213,10 @@ Se agregan después de cada lote. Cada una dice qué pasó y cómo evitarlo.
 | L1a | Una fuente con estilo raro ("Dot Font", estilo "Eng") solo carga con el estilo en el nombre: "Dot Font Eng" | `fontname.py` ya lo resuelve. Lo encontró el worker |
 | L1a | En una skin sin tarjeta de dos tonos, el tono oscuro desaparece sobre un fondo oscuro, igual que en el original | El color que puede perderse va como variable con `label`, para que el usuario lo cambie |
 | L1a | Las skins sin tarjeta tienen una franja vacía arriba (Rainmeter mide la ventana desde 0) | Se puede correr todo hacia arriba para dejar 8 px de margen, anotándolo como supuesto |
+| L1b | Los meses y días en español son más largos que en inglés: "DICIEMBRE" se salía de una cápsula de 190 px | Medir con el más largo (SEPTIEMBRE, MIÉRCOLES). Si no entra, achicar los dos renglones en la misma proporción |
+| L6 | `DynamicWindowSize=1` agranda la ventana hasta lo que se dibuja, aunque la tarjeta sea más chica | El `size` de la skin es el del elemento más ancho y más alto, no el de la tarjeta |
+| L4a | Una fuente que no está en `fonts/` de la skin sale en Segoe sin aviso | Cada carpeta lleva su copia de la fuente. Mirar la captura antes de dar la skin por buena |
+| L4a | El calendario del original mueve 31 elementos con Lua según el día de la semana del 1 | Grilla fija: la celda `c` muestra el día `c + 1 - ((time.weekday_number - time.day + 35) % 7)` y se oculta fuera del mes. Generador en `skins/local/_adaptacion/gen/calendario.py` |
 
 ## Antecedente: el pack Fluent (17/12/2026)
 

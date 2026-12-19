@@ -143,6 +143,7 @@ Solo lo que cambia una decisión futura: fallos, límites encontrados y consumo 
 | 16/12/2026 | F1 a F5 y 7.3 | Los tres | Sin fallos. Tokens por encargo: haiku 28 a 58 mil, low 28 a 37 mil, medium 49 a 186 mil | Falta el dato de `/usage` |
 | 18/12/2026 | G3.1 y G3.2 | OC | Sin fallos del modelo. Error de encargo, mío: seis skins con 4 o 12 px de más bajo la tarjeta, y el imán las separaba desparejo | Escribir en el encargo la fórmula del tamaño (tarjeta + [36, 40]) y comprobarla con un script antes de delegar |
 | 18/12/2026 | H3.1 | OC | Se cortó por el límite de uso gratuito de OpenCode, con las cuatro ediciones ya hechas y verificando. Sin fallos del modelo | Si un worker de OC corta por cuota, revisar el árbol antes de reasignar: puede haber terminado. Detenerlo con `worker-stop` |
+| 19/12/2026 | L1b y L6 | OC: DeepSeek y Muse Ember | Los dos cortaron por "Free usage limit reached" con un minuto de diferencia: el límite gratuito es de la cuenta de OpenCode, no de cada modelo. L1b ya estaba terminado; L6 no había escrito nada | Dos modelos gratuitos de OpenCode no son dos cuotas. El segundo carril va con otro proveedor (Gemini Helium medium) desde el principio |
 
 ### Aprendizaje por tipo de tarea
 
@@ -162,6 +163,9 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Cambios mecánicos en 10 skins TOML a partir de una tabla de reemplazos (H2.2: lente, sombra en 117 textos, rótulos y 19 variables de color del vidrio líquido) | Medio | Ninguna. El diff tenía solo líneas permitidas (comprobado con un script), `CHECK OK` y sin tocar el diseño | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español de un cambio de diseño, con valores y secciones pedidas (H3.1: README del pack, principios, catálogo y CHANGELOG) | Medio | Mínima: una frase que le hablaba al lector en vez de contar la decisión | Delegable |
 | 19/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Traducir skins `.ini` de Rainmeter a `skin.toml` con guía, ficha por skin y skins guía (L1a: cinco relojes de EveryThing-UI) | Medio | Mínima: un color pasado a variable. Midió el avance real de las fuentes en las capturas y encontró una trampa de nombres de fuente. Unos 3 min | Delegable |
+| 19/12/2026 | OpenCode DeepSeek V4.1 Flash 1214 Free `#max` | Lo mismo que L1a, con relojes de dos fuentes superpuestas, uno analógico y una fecha con anillo (L1b) | Medio | Mínima: achicar el mes de la fecha. Las skins, bien; pero al compactar su contexto perdió cómo avisar con `worker_done` y lo buscó en carpetas de configuración. Unos 17 min | Delegable, con el comando de `worker_done` escrito en el encargo |
+| 19/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Lo mismo con espectro, reproductor con botones y clima con íconos por código (L3) | Medio | Ninguna. Dejó dos archivos sueltos en la raíz. Unos 2 min | Delegable |
+| 19/12/2026 | Antigravity Gemini Helium medium | Lo mismo con imágenes recortadas, fotos con un PNG transparente de relleno, batería, red y tiempo encendido (L6 y L2) | Medio | Mínima: el ancho de una ventana y dos rótulos. Miró cada captura y armó la lámina. Unos 5 min por lote | Delegable |
 
 ### Aprendizaje del orquestador
 
@@ -172,6 +176,7 @@ Lo que el orquestador hizo mal o lento, y la regla que queda. Se revisa al empez
 | 19/12/2026 | Al escribir `docs/adaptar-skins.md` pisé la guía que ya existía (la del pack Fluent) sin leerla. La recuperé de git y quedó como historial al final | Antes de crear un documento, `git ls-files <ruta>`: si existe, leerlo y editarlo. Nunca `Write` sobre un archivo no leído |
 | 19/12/2026 | El encargo de L1a no prohibía usar Engram y el worker de OpenCode guardó su informe con `topic_key` de otro tema: pisó la observación de los packs (#2769). La restauré desde su historial | Todo encargo dice "No uses Engram". Al volver un worker, si menciona un ID de Engram, revisar esa observación con `include_history` |
 | 19/12/2026 | El catálogo local de OpenCode decía que `deepseek-v4.1-flash-free` era la versión 1017; el usuario dijo 1214. El catálogo en vivo (models.dev) confirmó 1214 | Para saber qué versión hay detrás de un modelo, mirar el catálogo en vivo, no la copia local, y preguntarle al usuario solo si no coinciden |
+| 19/12/2026 | Iba a agregar al motor una grilla del mes para el calendario, que no cumplía la regla de tres diseños. Con `{= ...}` y `show` cada celda calcula su día y alcanzó con un generador de 100 líneas | Antes de pedir un elemento nuevo al motor, probar si cálculos y condiciones alcanzan |
 
 ## Plan de implementación
 
@@ -303,9 +308,9 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - **Excepción de esta fase (pedido del usuario, 19/12/2026):** hasta 2 workers a la vez, uno por modelo gratuito. Cada lote usa una copia numerada del ejecutable (`target/adapt/hw-monitor-N.exe`) para poder recompilar el release sin romper a un worker que lo está usando. La regla general de un worker por vez no cambia.
 
 - [x] I0.1 **O** Inventario (`scripts/rainmeter/inventory.py`), guía de equivalencias, roadmap con revisión crítica y este plan
-- [ ] I0.2 **O** L0: pack EveryThing-UI y dos skins guía. Comprobar la regla de `FontSize` × 4/3
-- [ ] I1 L1a (Muse Ember, hecho) y L1b (DeepSeek), y revisión de rumbo R1. Desde L1b, dos carriles en paralelo (A: Muse Ember, B: DeepSeek) que toman lotes de la cola del roadmap; el orquestador adelanta lotes 0 de cada pack y el motor (M2, M3)
-- [ ] I2 EveryThing-UI: L2 a L6, con M1
+- [x] I0.2 **O** L0: pack EveryThing-UI y dos skins guía. La regla de `FontSize` × 4/3 queda sin confirmar (una muestra da 10 % más chico)
+- [ ] I1 L1a (Muse Ember) y L1b (DeepSeek) hechos; falta la revisión de rumbo R1. Dos carriles que toman lotes de la cola del roadmap; el orquestador adelanta lotes 0 de cada pack y el motor (M2, M3). **Desde las 04:47 del 19/12 los dos carriles van con Gemini Helium medium:** los dos gratuitos de OpenCode se cortaron juntos por cuota
+- [ ] I2 EveryThing-UI: L2 a L6, con M1. Hechos: M1, L2, L3, L6 y los calendarios de L4; en curso el resto de L4 (con L5)
 - [ ] I3 NotWidgets: N0 a N3
 - [ ] I4 Slate: S0 a S4
 - [ ] I5 Huffdee: H0 a H4
