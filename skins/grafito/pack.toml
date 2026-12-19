@@ -1,0 +1,11 @@
+[pack]
+name = "Grafito"
+description = "Láminas negras con bordes de luz, para un escritorio oscuro"
+style = "Windows oscuro, monocromo"
+
+[categories]
+reloj = "Reloj"
+sistema = "Sistema"
+musica = "Multimedia"
+clima = "Clima"
+red = "Red"

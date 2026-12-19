@@ -37,6 +37,7 @@ Vienen tres packs completos:
 - **[Pack Vercel](skins/vercel/README.md)** (9 widgets): oscuro, técnico y de bordes rectos con Geist Mono — Reloj, Reloj analógico, Sistema, Red, Anillos, Tablero, Reproductor, Espectro y Clima.
 - **[Pack Fluent](skins/fluent/README.md)** (12 widgets): translúcido, minimalista y adaptable a **modo claro y modo oscuro**, combinando Windows 11 Fluent Design 2 y Apple macOS Sonoma — cubre todas las categorías de Vercel y suma **Calendario**, **Disco** y **Batería**, con design tokens compartidos en `skins/fluent/tokens.toml`.
 - **[Pack Cristal](skins/cristal/README.md)** (12 widgets): vidrio de verdad al estilo de los conceptos de Windows 12 y de Liquid Glass de Apple. Cada tarjeta deja ver tu fondo de pantalla desenfocado y más saturado, con bordes que brillan, cápsulas y modo claro u oscuro. Mismas categorías que Fluent.
+- **[Pack Grafito](skins/grafito/README.md)** (5 widgets): monocromo y sobrio para un escritorio oscuro, pensado para el fondo negro de Windows 11. Láminas casi negras con luz fina en el borde, un reloj y el clima sueltos sobre el fondo, un panel técnico de procesador y placa de video, música y red.
 
 Podés explorar cada pack o abrir la vista **Comparar** lado a lado desde **Configuración → Widgets** (también disponible como catálogo visual en [`docs/catalogo-packs.html`](docs/catalogo-packs.html)). Podés abrir los widgets que quieras, repetirlos y guardar varias disposiciones.
 

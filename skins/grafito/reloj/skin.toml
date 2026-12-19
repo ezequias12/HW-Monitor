@@ -1,0 +1,52 @@
+[skin]
+format = 1
+name = "Reloj"
+author = "ezequias12"
+license = "MIT"
+description = "Hora grande y fina con la fecha, sin caja"
+category = "Reloj"
+tokens = true
+size = [300, 170]
+
+[vars]
+hour = { value = "$ink", label = "Hora" }
+date = { value = "$ash", label = "Fecha" }
+seconds = { value = "$ash", label = "Segundos" }
+
+# Lets the whole area be dragged: Windows skips fully transparent pixels.
+[[meter]]
+type = "box"
+size = [300, 170]
+fill = "$grip"
+
+[[meter]]
+type = "text"
+at = [4, 0]
+text = "{time.hour}:{time.minute}"
+font = "$font_display"
+font_size = 104
+weight = 200
+color = "$hour"
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 2]
+
+[[meter]]
+type = "text"
+at = [10, 128]
+text = "{time.weekday:title}, {time.day} de {time.month}"
+font = "$font_text"
+font_size = 17
+color = "$date"
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 1]
+
+# The minute filling up, one hairline under the date.
+[[meter]]
+type = "bar"
+at = [11, 160]
+size = [214, 1]
+source = "time.second"
+color = "$seconds"
+back = "$hairline"

@@ -1,0 +1,185 @@
+[skin]
+format = 1
+name = "Clima"
+author = "ezequias12"
+license = "MIT"
+description = "Temperatura, estado del cielo y resumen del día, sin caja"
+category = "Clima"
+tokens = true
+size = [260, 124]
+
+[vars]
+temp = { value = "$ink", label = "Temperatura" }
+labels = { value = "$ash", label = "Estado" }
+icon = { value = "$ash", label = "Ícono" }
+
+# Lets the whole area be dragged: Windows skips fully transparent pixels.
+[[meter]]
+type = "box"
+size = [260, 124]
+fill = "$grip"
+
+# ---- Current weather
+
+[[meter]]
+type = "text"
+at = [0, 0]
+text = "{weather.temp:value}°"
+font = "$font_display"
+font_size = 64
+weight = 200
+color = "$temp"
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 2]
+show = "weather.known"
+
+# ---- Thin line weather icon (28 x 28), trimmed so no stroke needs a fill
+
+# Clear sky, day
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 8.8 14 A 5.2 5.2 0 1 1 19.2 14 A 5.2 5.2 0 1 1 8.8 14 Z M 22.00 14.00 L 25.20 14.00 M 19.66 19.66 L 21.92 21.92 M 14.00 22.00 L 14.00 25.20 M 8.34 19.66 L 6.08 21.92 M 6.00 14.00 L 2.80 14.00 M 8.34 8.34 L 6.08 6.08 M 14.00 6.00 L 14.00 2.80 M 19.66 8.34 L 21.92 6.08"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code <= 1) && weather.day"
+
+# Clear sky, night
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 22.95 16.50 a 9.29 9.29 0 1 1 -11.27 -11.50 a 7.43 7.43 0 0 0 11.27 11.50 z"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code <= 1) && !weather.day"
+
+# Partly cloudy, day (sun arc and rays trimmed at cloud outline)
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 14.51 9.83 A 3.63 3.63 0 1 1 19.34 13.42 M 14.46 6.32 L 12.98 4.85 M 18.13 4.80 L 18.13 2.72 M 21.81 6.32 L 23.28 4.85 M 23.33 10.00 L 25.41 10.00 M 21.81 13.68 L 23.28 15.15"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code == 2) && weather.day"
+
+# Partly cloudy, night (moon crescent trimmed at cloud outline)
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 14.10 9.77 A 5.21 5.21 0 0 1 18.14 4.90 A 4.45 4.45 0 0 0 24.37 11.25 A 5.21 5.21 0 0 1 19.94 15.15"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code == 2) && !weather.day"
+
+# Cloud for partly cloudy or overcast
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 7.93 24.17 h 11.33 a 4.53 4.53 0 0 0 0.68 -9.01 a 6.80 6.80 0 0 0 -13.03 -1.02 a 5.10 5.10 0 0 0 1.02 10.03 z"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code == 2 || weather.code == 3)"
+
+# Fog
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 4.5 9.2 H 23.5 M 7.0 14 H 22.0 M 4.5 18.8 H 20.5"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code == 45 || weather.code == 48)"
+
+# Higher cloud for precipitation and storms
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 7.93 18.07 h 11.33 a 4.53 4.53 0 0 0 0.68 -9.01 a 6.80 6.80 0 0 0 -13.03 -1.02 a 5.10 5.10 0 0 0 1.02 10.03 z"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code >= 51)"
+
+# Rain and drizzle
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 9.6 20.8 L 8.2 24.8 M 14.4 20.8 L 13.0 24.8 M 19.2 20.8 L 17.8 24.8"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code >= 51 && weather.code <= 67 || weather.code >= 80 && weather.code <= 82)"
+
+# Snow
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 7.65 21.40 H 9.95 M 8.80 20.25 V 22.55 M 12.65 21.40 H 14.95 M 13.80 20.25 V 22.55 M 17.65 21.40 H 19.95 M 18.80 20.25 V 22.55 M 10.15 24.80 H 12.45 M 11.30 23.65 V 25.95 M 15.15 24.80 H 17.45 M 16.30 23.65 V 25.95"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code >= 71 && weather.code <= 77 || weather.code == 85 || weather.code == 86)"
+
+# Thunderstorm
+[[meter]]
+type = "shape"
+at = [124, 32]
+path = "M 14.6 18.0 L 11.4 22.4 H 15.6 L 12.6 26.2"
+color = "$icon"
+width = 1.25
+show = "weather.known && (weather.code >= 95)"
+
+# ---- Condition and details
+
+[[meter]]
+type = "text"
+at = [4, 78]
+size = [252, 22]
+text = "{weather.text:title}"
+font = "$font_text"
+font_size = 15
+color = "$labels"
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 1]
+show = "weather.known"
+
+[[meter]]
+type = "text"
+at = [4, 102]
+size = [252, 18]
+text = "Máx {weather.max:value}° · Mín {weather.min:value}° · {weather.city}"
+font = "$font_text"
+font_size = 12
+color = "$smoke"
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 1]
+show = "weather.known"
+
+# ---- No data
+
+[[meter]]
+type = "text"
+at = [4, 22]
+size = [252, 36]
+text = "Sin clima"
+font = "$font_display"
+font_size = 28
+weight = 300
+color = "$labels"
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 2]
+show = "!weather.known"
+
+[[meter]]
+type = "text"
+at = [4, 62]
+size = [252, 54]
+text = "{weather.problem}"
+font = "$font_text"
+font_size = 12
+color = "$smoke"
+wrap = true
+shadow = "$glow"
+shadow_blur = "$glow_blur"
+shadow_at = [0, 1]
+show = "!weather.known"

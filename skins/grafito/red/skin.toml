@@ -1,0 +1,67 @@
+[skin]
+format = 1
+name = "Red"
+author = "ezequias12"
+license = "MIT"
+description = "Bajada y subida del último minuto como dos cintas"
+category = "Red"
+tokens = true
+size = [320, 112]
+
+[vars]
+values = { value = "$ink", label = "Valores" }
+labels = { value = "$ash", label = "Rótulos" }
+down = { value = "$silver", label = "Bajada" }
+up = { value = "$smoke", label = "Subida" }
+
+# ---- Sheet
+
+[[meter]]
+type = "box"
+size = [320, 112]
+radius = "$radius"
+fill = "$sheet"
+
+[[meter]]
+type = "box"
+size = [320, 112]
+radius = "$radius"
+border = "$rim"
+
+# ---- Header
+
+[[meter]]
+type = "text"
+at = [20, 18]
+text = "Red"
+font = "$font_text"
+font_size = 12
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [300, 18]
+text = "↓ {net.down}   ↑ {net.up}"
+font = "$font_text"
+font_size = 12
+color = "$values"
+align = "right"
+
+# ---- Last minute: upload behind, download with soft fill in front
+
+[[meter]]
+type = "line"
+at = [20, 44]
+size = [280, 50]
+source = "net.up"
+color = "$up"
+width = 1
+
+[[meter]]
+type = "line"
+at = [20, 44]
+size = [280, 50]
+source = "net.down"
+color = "$down"
+width = 1.5
+fill = "$curve_fill"

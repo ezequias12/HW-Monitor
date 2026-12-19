@@ -1,0 +1,329 @@
+[skin]
+format = 1
+name = "Sistema"
+author = "ezequias12"
+license = "MIT"
+description = "Procesador y placa de video con su curva y sus datos técnicos, y memoria"
+category = "Sistema"
+tokens = true
+size = [320, 384]
+
+[vars]
+values = { value = "$ink", label = "Valores" }
+labels = { value = "$ash", label = "Rótulos" }
+accent = { value = "$silver", label = "Barras y curvas" }
+
+# Each device is a block: its name, the load as a big number with the last
+# minute beside it on a faint grid, and a table of readings. A table cell is a
+# label over a value, in columns at x = 20, 120 and 220. Temperatures and bars
+# only take a color past the thresholds of the app.
+
+# ---- Sheet
+
+[[meter]]
+type = "box"
+size = [320, 384]
+radius = "$radius"
+fill = "$sheet"
+
+[[meter]]
+type = "box"
+size = [320, 384]
+radius = "$radius"
+border = "$rim"
+
+# ---- Processor
+
+[[meter]]
+type = "text"
+at = [20, 16]
+text = "CPU"
+font = "$font_text"
+font_size = 12
+weight = 600
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [54, 16]
+size = [246, 17]
+text = "{cpu.name}"
+font = "$font_text"
+font_size = 12
+color = "$smoke"
+
+[[meter]]
+type = "text"
+at = [18, 32]
+text = "{cpu.load}"
+font = "$font_display"
+font_size = 40
+weight = 300
+color = "$values"
+
+[[meter]]
+type = "box"
+at = [124, 58]
+size = [176, 1]
+fill = "$hairline"
+
+[[meter]]
+type = "box"
+at = [124, 80]
+size = [176, 1]
+fill = "$hairline"
+
+[[meter]]
+type = "line"
+at = [124, 36]
+size = [176, 44]
+source = "cpu.load"
+color = "$accent"
+width = 1.5
+fill = "$curve_fill"
+
+[[meter]]
+type = "text"
+at = [20, 94]
+text = "Temperatura"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [20, 110]
+text = "{cpu.temp}"
+font = "$font_text"
+font_size = 14
+color = "level:cpu.temp $values"
+
+[[meter]]
+type = "text"
+at = [120, 94]
+text = "Frecuencia"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [120, 110]
+text = "{cpu.clock}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "text"
+at = [220, 94]
+text = "Proceso"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [300, 94]
+text = "{system.top_cpu:right1}"
+font = "$font_text"
+font_size = 11
+color = "$smoke"
+align = "right"
+
+[[meter]]
+type = "text"
+at = [220, 110]
+size = [80, 19]
+text = "{system.top_cpu:left1}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "box"
+at = [20, 142]
+size = [280, 1]
+fill = "$hairline"
+
+# ---- Video card
+
+[[meter]]
+type = "text"
+at = [20, 156]
+text = "GPU"
+font = "$font_text"
+font_size = 12
+weight = 600
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [54, 156]
+size = [246, 17]
+text = "{dgpu.name}"
+font = "$font_text"
+font_size = 12
+color = "$smoke"
+
+[[meter]]
+type = "text"
+at = [18, 172]
+text = "{dgpu.load}"
+font = "$font_display"
+font_size = 40
+weight = 300
+color = "$values"
+
+[[meter]]
+type = "box"
+at = [124, 198]
+size = [176, 1]
+fill = "$hairline"
+
+[[meter]]
+type = "box"
+at = [124, 220]
+size = [176, 1]
+fill = "$hairline"
+
+[[meter]]
+type = "line"
+at = [124, 176]
+size = [176, 44]
+source = "dgpu.load"
+color = "$accent"
+width = 1.5
+fill = "$curve_fill"
+
+[[meter]]
+type = "text"
+at = [20, 234]
+text = "Temperatura"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [20, 250]
+text = "{dgpu.temp}"
+font = "$font_text"
+font_size = 14
+color = "level:dgpu.temp $values"
+
+[[meter]]
+type = "text"
+at = [120, 234]
+text = "Frecuencia"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [120, 250]
+text = "{dgpu.clock}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "text"
+at = [220, 234]
+text = "Consumo"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [220, 250]
+text = "{dgpu.power}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "text"
+at = [20, 278]
+text = "VRAM"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [20, 294]
+size = [96, 19]
+text = "{dgpu.memory}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "text"
+at = [120, 278]
+text = "Ventilador"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [120, 294]
+text = "{dgpu.fan}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "text"
+at = [220, 278]
+text = "Memoria"
+font = "$font_text"
+font_size = 11
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [220, 294]
+text = "{dgpu.memory_clock}"
+font = "$font_text"
+font_size = 14
+color = "$values"
+
+[[meter]]
+type = "box"
+at = [20, 326]
+size = [280, 1]
+fill = "$hairline"
+
+# ---- Memory
+
+[[meter]]
+type = "text"
+at = [20, 340]
+text = "RAM"
+font = "$font_text"
+font_size = 12
+weight = 600
+color = "$labels"
+
+[[meter]]
+type = "text"
+at = [300, 340]
+text = "{memory.ram}"
+font = "$font_text"
+font_size = 12
+color = "$values"
+align = "right"
+
+[[meter]]
+type = "bar"
+at = [20, 362]
+size = [280, 2]
+source = "memory.ram"
+color = "level:memory.ram $accent"
+back = "$hairline"
+radius = 1
