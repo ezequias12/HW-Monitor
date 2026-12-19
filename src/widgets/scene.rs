@@ -178,6 +178,8 @@ pub enum Figure {
         file: PathBuf,
         opacity: f32,
         fit: Fit,
+        /// From a slideshow: it is made smaller and forgotten soon.
+        slide: bool,
     },
     /// An image that comes from a player. Nothing is drawn if it is not valid.
     Cover {
@@ -234,6 +236,13 @@ pub const CRITICAL: Rgba = Rgba([255, 99, 105, 255]);
 
 /// What the skin looks like with this data. Backdrops need to know what is
 /// `behind` the widget: without it they are left out.
+/// The photo of a slideshow for this moment. It depends only on the clock, so
+/// every widget with the same folder and pace shows the same one.
+fn slide(files: &[PathBuf], every: u32, seconds: u64) -> Option<&PathBuf> {
+    let turn = seconds / u64::from(every.max(1));
+    files.get(usize::try_from(turn % files.len().max(1) as u64).ok()?)
+}
+
 pub fn build(
     skin: &Skin,
     data: &Data,
@@ -451,7 +460,23 @@ fn shape(
             file: file.clone(),
             opacity: *opacity,
             fit: *fit,
+            slide: false,
         }),
+        Shape::Slides {
+            files,
+            every,
+            opacity,
+            fit,
+            ..
+        } => figures.extend(
+            slide(files, *every, data.clock.seconds()).map(|file| Figure::Image {
+                area,
+                file: file.clone(),
+                opacity: *opacity,
+                fit: *fit,
+                slide: true,
+            }),
+        ),
         Shape::Cover { opacity, fit } => {
             let cover = data.live.music.cover.clone();
             figures.extend(cover.map(|cover| Figure::Cover {
@@ -1379,6 +1404,45 @@ mod tests {
     }
 
     #[test]
+    fn slideshows_follow_the_clock() {
+        let files: Vec<PathBuf> = ["a.png", "b.png", "c.png"].map(PathBuf::from).into();
+        let at = |seconds| slide(&files, 10, seconds).map(|f| f.to_str().unwrap());
+        assert_eq!(
+            [at(0), at(9), at(10), at(25), at(30)],
+            [
+                Some("a.png"),
+                Some("a.png"),
+                Some("b.png"),
+                Some("c.png"),
+                Some("a.png")
+            ]
+        );
+        assert_eq!(slide(&[], 10, 25), None);
+        let show = |files: Vec<PathBuf>| {
+            let shape = Shape::Slides {
+                folder: "fotos".into(),
+                files,
+                every: 7,
+                opacity: 0.5,
+                fit: Fit::Cover,
+            };
+            build_at(&State::new(), Instant::now(), vec![shape])
+        };
+        // 63932940309 seconds at the test clock, so the turn is 9133277187.
+        assert_eq!(
+            show(files.clone()),
+            [Figure::Image {
+                area: AREA,
+                file: "a.png".into(),
+                opacity: 0.5,
+                fit: Fit::Cover,
+                slide: true,
+            }]
+        );
+        assert!(show(Vec::new()).is_empty());
+    }
+
+    #[test]
     fn only_the_data_in_use_changes_the_result() {
         let now = Instant::now();
         let mut state = recorded(now, &[(1, 5.), (0, 25.)]);
@@ -1407,6 +1471,7 @@ mod tests {
                 file: "a.png".into(),
                 opacity: 0.5,
                 fit: Fit::Cover,
+                slide: false,
             }
         );
         assert_eq!(draw(&state), first);

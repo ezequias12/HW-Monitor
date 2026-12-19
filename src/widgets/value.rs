@@ -272,6 +272,17 @@ impl Clock {
         BEFORE[month] + self.day + u16::from(self.leap() && month >= 2)
     }
 
+    /// Local seconds since the year 1 began, for things that change every
+    /// so many seconds and have to agree after a restart.
+    pub fn seconds(&self) -> u64 {
+        let before = u64::from(self.year.max(1)) - 1;
+        let days =
+            before * 365 + before / 4 - before / 100 + before / 400 + u64::from(self.year_day())
+                - 1;
+        let time = u64::from(self.hour) * 3600 + u64::from(self.minute) * 60;
+        days * 86400 + time + u64::from(self.second)
+    }
+
     pub fn now() -> Self {
         let mut t = SYSTEMTIME::default();
         // SAFETY: writes one SYSTEMTIME.
@@ -742,6 +753,27 @@ mod tests {
             ..CLOCK
         };
         assert_eq!(render_at(century, "{time.yday}/{time.year_days}"), "60/365");
+    }
+
+    #[test]
+    fn seconds_count_from_the_year_one() {
+        let at = |year, month, day, hour, minute, second| {
+            let clock = Clock {
+                year,
+                month,
+                day,
+                hour,
+                minute,
+                second,
+                ..CLOCK
+            };
+            clock.seconds()
+        };
+        // The same values as Python's `date.toordinal`.
+        assert_eq!(at(1, 1, 1, 0, 0, 0), 0);
+        assert_eq!(at(2000, 3, 1, 12, 30, 15), 63_087_510_615);
+        assert_eq!(CLOCK.seconds(), 63_932_940_309);
+        assert_eq!(at(2024, 12, 31, 23, 59, 59) + 1, at(2025, 1, 1, 0, 0, 0));
     }
 
     #[test]

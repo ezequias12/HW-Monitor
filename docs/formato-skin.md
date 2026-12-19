@@ -121,6 +121,17 @@ Curva del último minuto. `size` y `source` obligatorios; `source` tiene que ser
 
 `file` obligatorio: PNG o JPG dentro de la carpeta de la skin, de hasta 8 MB y 4096 × 4096. `size` (si falta, el tamaño del archivo), `opacity` (0 a 1) y `fit`: `contain` (entera, es el valor de fábrica), `cover` (llena y recorta) o `fill` (deforma).
 
+**Presentación de fotos:** `folder` en lugar de `file` muestra las fotos de esa carpeta de la skin, una por vez y por orden de nombre. `every` es cuántos segundos queda cada una (30, de 1 a 86400). Se saltean otros archivos y las fotos de más de 8 MB; pueden medir hasta 8192 × 8192 y se achican a 1280 de lado. Con la carpeta vacía no se dibuja nada, así que un texto detrás puede decir dónde poner las fotos. Al agregar o borrar fotos la skin se recarga sola. La foto depende de la hora, así que dos widgets con la misma carpeta y el mismo `every` muestran la misma.
+
+```toml
+[[meter]]
+type = "image"
+folder = "fotos"
+every = 60
+size = [200, 200]
+fit = "cover"
+```
+
 ### `cover`
 
 La tapa de la música que suena. `size` obligatorio, `opacity` (1) y `fit`, que acá vale `cover` si falta. Sin tapa no se ve nada: poné un `box` detrás para que no quede un hueco.

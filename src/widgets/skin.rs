@@ -31,6 +31,8 @@ const LIMIT: u64 = 256 * 1024;
 /// For each image and typeface.
 const ASSET_LIMIT: u64 = 8 * 1024 * 1024;
 const MAX_FONTS: usize = 16;
+/// Photos taken from the folder of a slideshow.
+const MAX_SLIDES: usize = 1000;
 const MAX_VARS: usize = 64;
 const MAX_TOKENS: usize = 192;
 const MAX_METERS: usize = 256;
@@ -240,6 +242,16 @@ pub enum Shape {
         opacity: f32,
         fit: Fit,
     },
+    /// The photos of a folder of the skin, one after another.
+    Slides {
+        folder: PathBuf,
+        /// Sorted by name. Without any, nothing is drawn.
+        files: Vec<PathBuf>,
+        /// Seconds that each one stays.
+        every: u32,
+        opacity: f32,
+        fit: Fit,
+    },
     /// Bars with the sound of this moment.
     Spectrum {
         bars: u16,
@@ -366,7 +378,10 @@ impl Skin {
                     list.extend(ink(color));
                     list.extend(fill.as_ref().and_then(ink));
                 }
-                Shape::Image { .. } | Shape::Cover { .. } | Shape::Backdrop { .. } => {}
+                Shape::Image { .. }
+                | Shape::Slides { .. }
+                | Shape::Cover { .. }
+                | Shape::Backdrop { .. } => {}
                 Shape::Spectrum { color, .. } => list.extend(ink(color)),
                 Shape::Histogram { source, color, .. } => {
                     list.push(Key::Metric(*source));
@@ -401,6 +416,8 @@ impl Skin {
                 hand: Hand::Image { file, .. },
                 ..
             } => Some(file.clone()),
+            // Its date changes when photos are added or removed.
+            Shape::Slides { folder, .. } => Some(folder.clone()),
             _ => None,
         });
         let tokens = self
@@ -466,22 +483,29 @@ fn has_extension(path: &Path, list: &[&str]) -> bool {
         .is_some_and(|e| list.iter().any(|known| e.eq_ignore_ascii_case(known)))
 }
 
-/// Finds an image of the skin without leaving its folder.
-fn image_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let relative = Path::new(name);
+/// Refuses names that would leave the folder of the skin.
+fn stays_inside(name: &str) -> Result<(), String> {
     let inside = !name.is_empty()
         && !name.contains([':', '\\'])
         // Windows may drop the dots and spaces at the end of a name, which
         // would turn it into another one.
         && name.split('/').all(|part| !part.ends_with(['.', ' ']))
-        && relative
+        && Path::new(name)
             .components()
             .all(|part| matches!(part, Component::Normal(_)));
-    if !inside {
-        return Err(format!(
+    if inside {
+        Ok(())
+    } else {
+        Err(format!(
             "la ruta `{name}` tiene que quedar dentro de la carpeta de la skin y separar con `/`"
-        ));
+        ))
     }
+}
+
+/// Finds an image of the skin without leaving its folder.
+fn image_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    stays_inside(name)?;
+    let relative = Path::new(name);
     if !has_extension(relative, &["png", "jpg", "jpeg"]) {
         return Err(format!("`{name}` no es PNG ni JPG"));
     }
@@ -505,6 +529,43 @@ fn image_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
         return Err(format!("`{name}` no es un archivo"));
     }
     Ok(dir.join(relative))
+}
+
+/// Lists the photos of a folder of the skin, sorted by name. The user fills
+/// it, so other files, links and photos over 8 MB are skipped instead of
+/// breaking the skin.
+fn image_folder(dir: &Path, name: &str) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    stays_inside(name)?;
+    let mut folder = dir.to_path_buf();
+    for part in Path::new(name).components() {
+        folder.push(part);
+        let info = fs::symlink_metadata(&folder).map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => format!("la carpeta `{name}` no existe"),
+            _ => format!("no se puede leer `{name}`: {e}"),
+        })?;
+        if linked(&info) {
+            return Err(format!("`{name}` pasa por un enlace"));
+        }
+        if !info.is_dir() {
+            return Err(format!("`{name}` no es una carpeta"));
+        }
+    }
+    let unreadable = |e: io::Error| format!("no se puede leer la carpeta `{name}`: {e}");
+    let mut files = Vec::new();
+    for entry in fs::read_dir(&folder).map_err(unreadable)? {
+        let file = entry.map_err(unreadable)?.path();
+        if !has_extension(&file, &["png", "jpg", "jpeg"]) {
+            continue;
+        }
+        let photo = fs::symlink_metadata(&file)
+            .is_ok_and(|info| !linked(&info) && info.is_file() && info.len() <= ASSET_LIMIT);
+        if photo {
+            files.push(file);
+        }
+    }
+    files.sort();
+    files.truncate(MAX_SLIDES);
+    Ok((folder, files))
 }
 
 fn font_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
@@ -1455,12 +1516,48 @@ fn line(fields: &mut Fields) -> Checked<Shape> {
 }
 
 fn image(dir: &Path, fields: &mut Fields) -> Checked<Shape> {
-    let file = fields.required("file")?;
-    Ok(Shape::Image {
-        file: image_file(dir, &file.text()?).map_err(|why| file.fault(why))?,
-        opacity: fields.number_or("opacity", (0., 1.), 1.)?,
-        fit: fit(fields, Fit::Contain)?,
-    })
+    let (file, folder, every) = (
+        fields.get("file"),
+        fields.get("folder"),
+        fields.get("every"),
+    );
+    let opacity = fields.number_or("opacity", (0., 1.), 1.)?;
+    let fit = fit(fields, Fit::Contain)?;
+    match (file, folder) {
+        (Some(file), None) => {
+            if let Some(every) = every {
+                return Err(every.fault("`every` necesita `folder`"));
+            }
+            Ok(Shape::Image {
+                file: image_file(dir, &file.text()?).map_err(|why| file.fault(why))?,
+                opacity,
+                fit,
+            })
+        }
+        (None, Some(folder)) => {
+            let (path, files) =
+                image_folder(dir, &folder.text()?).map_err(|why| folder.fault(why))?;
+            let every = match every {
+                Some(field) => {
+                    let seconds = field.within((1., 86400.))?;
+                    if seconds.fract() != 0. {
+                        return Err(field.fault("`every` tiene que ser un número entero"));
+                    }
+                    seconds as u32
+                }
+                None => 30,
+            };
+            Ok(Shape::Slides {
+                folder: path,
+                files,
+                every,
+                opacity,
+                fit,
+            })
+        }
+        (Some(_), Some(folder)) => Err(folder.fault("`folder` no va junto con `file`")),
+        (None, None) => Err(fault(fields.at, "falta `file` o `folder` en `image`")),
+    }
 }
 
 fn fit(fields: &mut Fields, usual: Fit) -> Checked<Fit> {
@@ -2690,6 +2787,71 @@ max = "$total""#
                 fit: Fit::Contain,
             }
         );
+    }
+
+    #[test]
+    fn slideshows_take_the_photos_of_a_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("skin");
+        let photos = dir.join("fotos");
+        fs::create_dir_all(photos.join("dir.png")).unwrap();
+        fs::create_dir(dir.join("empty")).unwrap();
+        for file in ["b.jpg", "a.PNG", "notes.txt"] {
+            fs::write(photos.join(file), "x").unwrap();
+        }
+        fs::write(dir.join("x.png"), "x").unwrap();
+        let big = fs::File::create(photos.join("big.png")).unwrap();
+        big.set_len(ASSET_LIMIT + 1).unwrap();
+        let load = |fields: &str| {
+            let text = format!("{HEAD}[[meter]]\ntype = 'image'\n{fields}");
+            parse(&dir, &text, &BTreeMap::new())
+        };
+        // Other files, folders and photos too big for memory are skipped.
+        assert_eq!(
+            load("folder = 'fotos'\nfit = 'cover'").unwrap().meters[0].shape,
+            Shape::Slides {
+                folder: photos.clone(),
+                files: vec![photos.join("a.PNG"), photos.join("b.jpg")],
+                every: 30,
+                opacity: 1.,
+                fit: Fit::Cover,
+            }
+        );
+        let skin = load("folder = 'fotos'\nevery = 5").unwrap();
+        let Shape::Slides { every, .. } = skin.meters[0].shape else {
+            panic!("not a slideshow");
+        };
+        assert_eq!(every, 5);
+        // Adding or removing a photo changes the date of the folder.
+        assert!(skin.files(&dir).contains(&photos));
+        // Until the user adds photos, it draws nothing.
+        let skin = load("folder = 'empty'").unwrap();
+        assert!(matches!(&skin.meters[0].shape, Shape::Slides { files, .. } if files.is_empty()));
+        for (fields, why) in [
+            ("folder = 'none'", "la carpeta `none` no existe"),
+            ("folder = 'x.png'", "`x.png` no es una carpeta"),
+            (
+                "folder = '../skin/fotos'",
+                "tiene que quedar dentro de la carpeta",
+            ),
+            (
+                "folder = 'fotos'\nfile = 'x.png'",
+                "`folder` no va junto con `file`",
+            ),
+            ("file = 'x.png'\nevery = 5", "`every` necesita `folder`"),
+            (
+                "folder = 'fotos'\nevery = 0",
+                "`every` tiene que estar entre 1 y 86400",
+            ),
+            (
+                "folder = 'fotos'\nevery = 1.5",
+                "`every` tiene que ser un número entero",
+            ),
+            ("fit = 'cover'", "falta `file` o `folder` en `image`"),
+        ] {
+            let e = load(fields).unwrap_err();
+            assert!(e.contains(why), "{fields}: {e}");
+        }
     }
 
     #[test]

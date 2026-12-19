@@ -20,6 +20,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - Datos `time.weekday_number` (lunes es 1), `time.yday` (día del año) y `time.year_days`, para barras de progreso del año y calendarios.
 - Métrica `disk.used`: espacio usado del disco donde está Windows. En skins vale el porcentaje, y también se puede mostrar en el panel y la bandeja.
 - Datos `audio.volume` y `audio.muted` (volumen general y silencio) y `recycle.items` y `recycle.size` (lo que hay en la papelera) para skins.
+- `image` suma `folder` y `every`: una presentación con las fotos de una carpeta de la skin, que cambia cada tantos segundos.
 
 ## [1.1.0] - 2026-12-16
 

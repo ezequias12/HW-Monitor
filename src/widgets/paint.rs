@@ -12,7 +12,7 @@ use super::{
     wallpaper::{self, Placement, Source, Wall},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fs,
     mem::ManuallyDrop,
     path::{Path, PathBuf},
@@ -121,6 +121,11 @@ const BITMAP: D2D1_BITMAP_PROPERTIES1 = D2D1_BITMAP_PROPERTIES1 {
 const MAX_IMAGE: u32 = 4096;
 /// Longest side of the image of a player once it is in memory.
 const MAX_COVER: u32 = 512;
+/// Longest side of a photo of a slideshow. Cameras give much more than a
+/// widget shows.
+const MAX_PHOTO: u32 = 1280;
+/// Photos of slideshows kept in memory.
+const PHOTOS: usize = 4;
 /// Side of the warning shown instead of a broken image without a size.
 const BROKEN: f32 = 32.;
 /// Blurred backgrounds kept at once. Each one takes up to 1.3 MB.
@@ -302,6 +307,8 @@ pub struct Painter {
     /// By path. The ones that cannot be read are kept as `None`, so that the
     /// disk is not read again on every drawing.
     images: HashMap<PathBuf, Option<ID2D1Bitmap1>>,
+    /// The images that are photos of a slideshow, from the oldest.
+    photos: VecDeque<PathBuf>,
     /// The last one of the player, by its number. `None` if it is not valid.
     cover: Option<(u64, Option<ID2D1Bitmap1>)>,
     /// Typefaces of the skins, by their list of files.
@@ -371,6 +378,7 @@ impl Painter {
                 stroke,
                 flat,
                 images: HashMap::new(),
+                photos: VecDeque::new(),
                 cover: None,
                 collections: HashMap::new(),
                 frosts: Vec::new(),
@@ -387,6 +395,7 @@ impl Painter {
     /// Drops images and typefaces, so that they are read from disk again.
     pub fn forget(&mut self) {
         self.images.clear();
+        self.photos.clear();
         self.cover = None;
         self.collections.clear();
     }
@@ -431,6 +440,7 @@ impl Painter {
         fonts: &[PathBuf],
     ) -> Result<Option<Rect>> {
         self.load_all(figures, scale);
+        self.forget_photos(figures);
         if !fonts.is_empty() && !self.collections.contains_key(fonts) {
             let collection = self.collect(fonts).ok();
             self.collections.insert(fonts.to_vec(), collection);
@@ -471,14 +481,43 @@ impl Painter {
         Ok(dirty.into_iter().reduce(|a, b| union(&a, &b)))
     }
 
+    /// Keeps only the newest photos of slideshows, except the ones that these
+    /// figures show. Another widget that needs one reads it again.
+    fn forget_photos(&mut self, figures: &[Figure]) {
+        fn shows(figures: &[Figure], photo: &Path) -> bool {
+            figures.iter().any(|figure| match figure {
+                Figure::Image { file, .. } => file == photo,
+                Figure::Styled { figures, .. } => shows(figures, photo),
+                _ => false,
+            })
+        }
+        while self.photos.len() > PHOTOS {
+            let Some(at) = self.photos.iter().position(|p| !shows(figures, p)) else {
+                break;
+            };
+            if let Some(old) = self.photos.remove(at) {
+                self.images.remove(&old);
+            }
+        }
+    }
+
     /// Reads the images that these figures need for the first time, and makes
     /// the backgrounds of their backdrops.
     fn load_all(&mut self, figures: &[Figure], scale: f32) {
         for figure in figures {
             match figure {
-                Figure::Image { file, .. } | Figure::Needle { file, .. } => {
+                Figure::Image { file, slide, .. } => {
                     if !self.images.contains_key(file) {
-                        let image = self.load(file).ok();
+                        let image = self.load(file, slide.then_some(MAX_PHOTO)).ok();
+                        self.images.insert(file.clone(), image);
+                        if *slide {
+                            self.photos.push_back(file.clone());
+                        }
+                    }
+                }
+                Figure::Needle { file, .. } => {
+                    if !self.images.contains_key(file) {
+                        let image = self.load(file, None).ok();
                         self.images.insert(file.clone(), image);
                     }
                 }
@@ -989,6 +1028,7 @@ impl Painter {
                     file,
                     opacity,
                     fit,
+                    ..
                 } => match self.images.get(file).and_then(Option::as_ref) {
                     Some(image) => self.image(area, image, *opacity, *fit),
                     None => {
@@ -1425,7 +1465,8 @@ impl Painter {
     }
 
     /// Decodes an image completely, which leaves its file free.
-    fn load(&self, file: &Path) -> Result<ID2D1Bitmap1> {
+    /// `most` is the longest side that is kept.
+    fn load(&self, file: &Path, most: Option<u32>) -> Result<ID2D1Bitmap1> {
         // SAFETY: COM was started in `new`, and `Painter` cannot leave its
         // thread. Every argument outlives the call that reads it.
         unsafe {
@@ -1437,7 +1478,7 @@ impl Painter {
                 GENERIC_READ,
                 WICDecodeMetadataCacheOnLoad,
             )?;
-            self.decode(&wic, &decoder, None)
+            self.decode(&wic, &decoder, most)
         }
     }
 
@@ -1479,7 +1520,14 @@ impl Painter {
             let frame = decoder.GetFrame(0)?;
             let (mut w, mut h) = (0, 0);
             frame.GetSize(&mut w, &mut h)?;
-            if w.max(h) > MAX_IMAGE {
+            // The scaler reads by rows, so a photo that is made smaller may be
+            // larger: cameras give more than 4096.
+            let limit = if most.is_some() {
+                MAX_IMAGE * 2
+            } else {
+                MAX_IMAGE
+            };
+            if w.max(h) > limit {
                 return Err(WINCODEC_ERR_IMAGESIZEOUTOFRANGE.into());
             }
             let mut source: IWICBitmapSource = frame.cast()?;
@@ -2392,7 +2440,60 @@ mod tests {
             file: file.into(),
             opacity: 1.,
             fit,
+            slide: false,
         }
+    }
+
+    #[test]
+    fn only_the_newest_photos_stay_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos: Vec<PathBuf> = (0..6)
+            .map(|i| {
+                let file = dir.path().join(format!("{i}.png"));
+                flag(&file);
+                file
+            })
+            .collect();
+        let slide = |file: &PathBuf| Figure::Image {
+            area: area(0., 0., 4., 4.),
+            file: file.clone(),
+            opacity: 1.,
+            fit: Fit::Fill,
+            slide: true,
+        };
+        let mut easel = Easel::new();
+        // What is on screen stays, even past the limit.
+        let all: Vec<Figure> = photos.iter().map(slide).collect();
+        easel.draw((8, 8), 1., &all, &[]).unwrap();
+        assert_eq!(easel.painter.photos.len(), 6);
+        // The oldest ones that are no longer shown go away.
+        easel.draw((8, 8), 1., &[slide(&photos[0])], &[]).unwrap();
+        let kept = |i: usize| easel.painter.images.contains_key(&photos[i]);
+        assert_eq!(
+            (0..6).map(kept).collect::<Vec<_>>(),
+            [true, false, false, true, true, true]
+        );
+        // A forgotten one is read again, and other images do not count.
+        let canvas = easel.draw((8, 8), 1., &[slide(&photos[1])], &[]).unwrap();
+        assert_eq!(pixel(canvas, 0, 0), RED);
+        easel
+            .draw((8, 8), 1., &[picture(&photos[2], 4., Fit::Fill)], &[])
+            .unwrap();
+        assert_eq!(easel.painter.photos.len(), 4);
+        assert!(easel.painter.images.contains_key(&photos[2]));
+        // A photo larger than other images can be is made smaller.
+        let wide = dir.path().join("wide.png");
+        image::RgbaImage::from_pixel(6000, 3, image::Rgba([255, 0, 0, 255]))
+            .save(&wide)
+            .unwrap();
+        let canvas = easel.draw((8, 8), 1., &[slide(&wide)], &[]).unwrap();
+        assert_eq!(pixel(canvas, 0, 0), RED);
+        let image = easel.painter.images[&wide].as_ref().unwrap();
+        // SAFETY: reads the size of a live bitmap.
+        let size = unsafe { image.GetPixelSize() };
+        assert_eq!((size.width, size.height), (MAX_PHOTO, 1));
+        // As a plain image it is too large.
+        assert!(easel.painter.load(&wide, None).is_err());
     }
 
     #[test]
