@@ -218,6 +218,10 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 | S1 | Gemini Helium medium | 5 | — | 6 líneas en `disco`: el título largo pisaba el espacio | 4,5 | Ninguno propio: el título "Disco del sistema" venía de mi ficha | Medir los textos de una fila antes de escribir la ficha |
 | S2a | Gemini Helium medium | 3 | — | Ninguna | 4,5 | Ninguno. Midió el espacio de Oxanium a 122 px contra la captura y corrió el texto | Con fuentes grandes, comparar contra la referencia |
 | S2b | Orquestador | 2 | 25 | — | 4,5 | Un `show` de más de 1000 caracteres; una barra con cálculo sin `max` | Calendario con los días del mes anterior y el siguiente; cuenta regresiva con fechas AAAAMMDD |
+| S3a | Gemini Helium medium | 3 | — | 1 línea: la sensación térmica | 4,5 | Ninguno | — |
+| S4 | Orquestador | 1 | 10 | — | 4 | `click` sin `size` | Notas con 12 líneas editables; AIModels queda afuera porque sus datos vienen de internet |
+| S3b | Gemini Helium medium | 5 | — | Ninguna | 4 | Ninguno. Avisó solo que `line` no acepta `battery.percent` | La perilla del volumen son 21 círculos con `show`, uno cada 5 % |
+| H0 | Orquestador | 1 | 30 | — | 4,5 | Ninguno | Huffdee no tiene cuadros por segundo: el bloque FPS pasa a ser la red, o el disco si la skin ya muestra la red. `Frecuencia` no entra al lado del valor: `Frec.` |
 
 ## 10. Cambios al plan
 

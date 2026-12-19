@@ -316,8 +316,8 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - [ ] I1 L1a (Muse Ember) y L1b (DeepSeek) hechos; falta la revisión de rumbo R1. Dos carriles que toman lotes de la cola del roadmap; el orquestador adelanta lotes 0 de cada pack y el motor (M2, M3). **Desde las 04:47 del 19/12 los dos carriles van con Gemini Helium medium:** los dos gratuitos de OpenCode se cortaron juntos por cuota
 - [x] I2 EveryThing-UI: L2 a L6, con M1. Quedan afuera el espectro radial (espera el motor), los interruptores de modo avión, Bluetooth y Wi-Fi (no hay esos datos) y las skins de configuración y barra de tareas del pack
 - [x] I3 NotWidgets: N0 a N3, las 17 skins
-- [ ] I4 Slate: S0 a S4. Hechos S0, S1 y S2 (S2b, Calendario y Cuenta regresiva, por el orquestador); en curso S3a (clima) y S3b (multimedia, espectro, batería, volumen y papelera); falta S4
-- [ ] I5 Huffdee: H0 a H4
+- [x] I4 Slate: S0 a S4, 20 skins; AIModels queda afuera porque sus datos vienen de internet. S2b y S4 por el orquestador
+- [ ] I5 Huffdee: H0 a H4. Hecho H0 (pack y guía Vertical; el bloque FPS pasa a red o disco); en curso H1 y H2
 - [x] I6 Motor: M2 y M3 (presentación de fotos, 632aec2), y las skins que esperaban (C1, C2, N3)
 - [ ] I7 block-hud: B0 a B2
 - [ ] I8 **O** Cierre: revisión final, guía, Engram, `CHANGELOG.md` y compilación
