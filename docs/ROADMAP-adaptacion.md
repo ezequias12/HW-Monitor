@@ -225,6 +225,11 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 
 ## 10. Cambios al plan
 
+### Huffdee (19/12/2026)
+
+- **Las pantallas de gabinete no se generan con un script.** El plan suponía una base y 16 resoluciones escaladas. Comparando los `.ini`, son cuatro diseños distintos: barra ancha (960 × 240), barra media (800 × 360), gabinete alto (330 × 1320, con una variante de tarjetas más completa en Corsair) y gabinete medio (360 × 800). Las otras resoluciones repiten uno de esos diseños con otra proporción. Se adaptan los cuatro diseños en Box y Cards (9 skins, lotes H4a y H4b) y el tamaño se ajusta con la escala del widget.
+- **Sin cuadros por segundo:** Huffdee lee FPS de MSI Afterburner. Cada bloque FPS pasa a ser la red (bajada grande, subida al lado), o el disco si la skin ya muestra la red.
+
 ### Corte de cuota de los dos gratuitos (19/12/2026, 04:47)
 
 - **Muse Ember y DeepSeek se cortaron con un minuto de diferencia** ("Free usage limit reached"), con L6 recién lanzado y L1b terminando. El límite gratuito de OpenCode parece ser de la cuenta, no de cada modelo: dos carriles gratuitos no son dos cuotas, la gastan el doble de rápido.
