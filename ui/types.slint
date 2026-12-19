@@ -36,6 +36,9 @@ export struct SkinView {
     open: int,
 }
 
+// A pack tab of the Widgets section. `id` is what `pack-filter` takes.
+export struct PackTab { id: string, label: string, width: length }
+
 // One category in the side-by-side pack comparison view.
 export struct CompareRow {
     category: string,

@@ -281,7 +281,7 @@ mod tests {
         let mut painter = Painter::new().unwrap();
         let entries: Vec<_> = crate::widgets::catalog(&root)
             .into_iter()
-            .filter(|e| e.pack != "local")
+            .filter(|e| e.pack != "local" && !e.pack.starts_with("local/"))
             .collect();
         assert!(
             entries.len() >= 9,

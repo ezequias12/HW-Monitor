@@ -87,7 +87,9 @@ pub struct Entry {
     pub folder: String,
     /// Display name from `[skin]`, or the folder name when the skin is broken.
     pub name: String,
-    /// Pack folder ("vercel", "fluent", "cristal", "local", or "" for top-level custom skins).
+    /// Pack folder: "vercel", "fluent", "cristal", another named pack, "local" for
+    /// a loose skin in `skins/local/`, "local/<pack>" for a pack inside it, or ""
+    /// for top-level custom skins.
     pub pack: String,
     /// Human-readable pack title (from `pack.toml`, or capitalized folder).
     pub pack_name: String,
@@ -141,7 +143,7 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
                 "" => "Personalizadas".into(),
                 "local" => "Local".into(),
                 other => {
-                    let mut chars = other.chars();
+                    let mut chars = other.trim_start_matches("local/").chars();
                     chars
                         .next()
                         .map(|c| c.to_uppercase().chain(chars).collect())
@@ -194,7 +196,7 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
                     if grand.path().join(skin::FILE).is_file() {
                         push_skin(
                             format!("local/{child_name}/{grand_name}"),
-                            "local",
+                            &format!("local/{child_name}"),
                             nested_meta.as_ref(),
                         );
                     }
@@ -208,7 +210,7 @@ pub fn catalog(root: &Path) -> Vec<Entry> {
         "fluent" => 1,
         "cristal" => 2,
         "" => 3,
-        "local" => 5,
+        p if p == "local" || p.starts_with("local/") => 5,
         _ => 4,
     };
     entries.sort_by(|a, b| {
@@ -1061,5 +1063,38 @@ mod tests {
         );
         assert_eq!(canonical(root.path(), "reloj"), "vercel/reloj");
         assert_eq!(canonical(root.path(), "fluent/reloj"), "fluent/reloj");
+    }
+
+    #[test]
+    fn local_packs_stay_together_with_their_own_name() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |rel: &str, text: &str| {
+            let p = root.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let skin =
+            |name: &str| format!("[skin]\nformat = 1\nname = \"{name}\"\nsize = [100, 50]\n");
+        write("local/slate/pack.toml", "[pack]\nname = \"Slate\"\n");
+        write("local/slate/reloj/skin.toml", &skin("Reloj"));
+        write("local/slate/cpu/skin.toml", &skin("CPU"));
+        write("local/huffdee/barra/skin.toml", &skin("Barra"));
+        write("local/huffdee/vertical/skin.toml", &skin("Vertical"));
+        write("local/suelta/skin.toml", &skin("Suelta"));
+        let list = catalog(root.path());
+        let packs: Vec<_> = list
+            .iter()
+            .map(|e| (e.pack.as_str(), e.pack_name.as_str(), e.name.as_str()))
+            .collect();
+        assert_eq!(
+            packs,
+            [
+                ("local", "Local", "Suelta"),
+                ("local/huffdee", "Huffdee", "Barra"),
+                ("local/huffdee", "Huffdee", "Vertical"),
+                ("local/slate", "Slate", "CPU"),
+                ("local/slate", "Slate", "Reloj"),
+            ]
+        );
     }
 }

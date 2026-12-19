@@ -1,12 +1,12 @@
 import "fonts/geist-mono.ttf";
 import { Palette } from "std-widgets.slint";
 import { Theme, Label, Note, Button, ScrollPane } from "common.slint";
-import { SectionView, ToggleGroup, Preferences, About, SkinView, CompareRow, WidgetView } from "types.slint";
+import { SectionView, ToggleGroup, Preferences, About, SkinView, CompareRow, PackTab, WidgetView } from "types.slint";
 import { SectionCard } from "metrics.slint";
 import { Settings } from "settings.slint";
 import { WidgetSettings } from "widgets.slint";
 export { Popup } from "popup.slint";
-export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences, SkinView, CompareRow, VarView, WidgetView } from "types.slint";
+export { Line, MetricView, SectionView, Toggle, ToggleGroup, Preferences, SkinView, CompareRow, PackTab, VarView, WidgetView } from "types.slint";
 
 component ResizeHandle inherits TouchArea {
     in property <string> direction;
@@ -36,6 +36,8 @@ export component Panel inherits Window {
     in-out property <bool> widgets-open;
     in property <[SkinView]> skins;
     in property <[CompareRow]> comparison;
+    // Tabs for the packs without a fixed one: custom skins and `skins/local/`.
+    in property <[PackTab]> more-packs;
     in property <string> preview-theme: "dark";
     in property <string> pack-filter: "all";
     in property <[WidgetView]> widgets;
@@ -160,7 +162,7 @@ export component Panel inherits Window {
         }
         if root.widgets-visible: WidgetSettings {
             y: root.top + 40px; height: root.height - self.y; pad: root.pad;
-            skins: root.skins; comparison: root.comparison;
+            skins: root.skins; comparison: root.comparison; more-packs: root.more-packs;
             preview-theme: root.preview-theme; pack-filter: root.pack-filter;
             widgets: root.widgets;
             profiles: root.profiles; profile: root.profile; editing: root.editing; city: root.city;

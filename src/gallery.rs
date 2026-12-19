@@ -1,6 +1,6 @@
 //! The Widgets section of the settings: what it shows and what it changes.
 use crate::{
-    CompareRow, SkinView, VarView, WidgetView,
+    CompareRow, PackTab, SkinView, VarView, WidgetView,
     settings::{Layer, MAX_WIDGETS, OPACITY, SCALE, Widget},
     widgets::{
         self,
@@ -65,15 +65,55 @@ pub fn skins(root: &Path, dpi: f32, preview_theme: &str) -> Vec<SkinView> {
     list.into_iter().map(view).collect()
 }
 
-/// Keeps only the skins matching `filter` (`"all"`, `"vercel"`, `"fluent"`, ...).
+/// The packs with a fixed tab of their own in the Widgets section.
+const BUNDLED: &[&str] = &["vercel", "fluent", "cristal"];
+
+/// Filter id of the top-level custom skins, whose pack is "".
+const CUSTOM: &str = "custom";
+
+/// Keeps only the skins matching `filter` (`"all"`, `"vercel"`, `"local/slate"`,
+/// `"custom"`...).
 pub fn filter_pack(all: &[SkinView], filter: &str) -> Vec<SkinView> {
     if filter.is_empty() || filter == "all" || filter == "compare" {
         return all.to_vec();
     }
+    let pack = if filter == CUSTOM { "" } else { filter };
     all.iter()
-        .filter(|s| s.pack.as_str() == filter)
+        .filter(|s| s.pack.as_str() == pack)
         .cloned()
         .collect()
+}
+
+/// One tab for each pack without a fixed one (custom skins and the packs in
+/// `skins/local/`), in the order of the list. The width fits the label in the
+/// monospaced font of the panel.
+pub fn more_packs(all: &[SkinView]) -> Vec<PackTab> {
+    let mut tabs: Vec<PackTab> = Vec::new();
+    for skin in all {
+        if BUNDLED.contains(&skin.pack.as_str()) {
+            continue;
+        }
+        let id = if skin.pack.is_empty() {
+            CUSTOM
+        } else {
+            skin.pack.as_str()
+        };
+        if tabs.iter().any(|t| t.id == id) {
+            continue;
+        }
+        let label = if skin.pack_name.is_empty() {
+            id
+        } else {
+            skin.pack_name.as_str()
+        };
+        let chars = label.chars().count() as f32;
+        tabs.push(PackTab {
+            id: id.into(),
+            label: label.into(),
+            width: (chars * 8. + 28.).max(64.),
+        });
+    }
+    tabs
 }
 
 /// Lines up the widgets of the bundled packs by category, side by side.
@@ -88,8 +128,7 @@ pub fn comparison(all: &[SkinView]) -> Vec<CompareRow> {
         "Almacenamiento",
         "Batería",
     ];
-    const PACKS: &[&str] = &["vercel", "fluent", "cristal"];
-    let bundled = |s: &SkinView| PACKS.contains(&s.pack.as_str());
+    let bundled = |s: &SkinView| BUNDLED.contains(&s.pack.as_str());
     let mut categories: Vec<String> = Vec::new();
     for &cat in ORDER {
         if all.iter().any(|s| bundled(s) && s.category.as_str() == cat) {
@@ -386,6 +425,45 @@ mod tests {
         assert_eq!(counts(), [2, 0]);
         count_open(None, &model, &[Widget::new("b")]);
         assert_eq!(counts(), [0, 1]);
+    }
+
+    #[test]
+    fn other_packs_get_a_tab_each_and_filter_their_skins() {
+        let mk = |folder: &str, pack: &str, pack_name: &str| SkinView {
+            folder: folder.into(),
+            pack: pack.into(),
+            pack_name: pack_name.into(),
+            ..Default::default()
+        };
+        let all = vec![
+            mk("vercel/reloj", "vercel", "Vercel"),
+            mk("mio", "", "Personalizadas"),
+            mk("local/suelta", "local", "Local"),
+            mk("local/huffdee/barra", "local/huffdee", "Huffdee"),
+            mk("local/huffdee/vertical", "local/huffdee", "Huffdee"),
+            mk(
+                "local/everything-ui/reloj",
+                "local/everything-ui",
+                "EveryThing-UI",
+            ),
+        ];
+        let tabs: Vec<_> = more_packs(&all)
+            .iter()
+            .map(|t| (t.id.to_string(), t.label.to_string(), t.width))
+            .collect();
+        assert_eq!(
+            tabs,
+            [
+                ("custom".into(), "Personalizadas".into(), 140.),
+                ("local".into(), "Local".into(), 68.),
+                ("local/huffdee".into(), "Huffdee".into(), 84.),
+                ("local/everything-ui".into(), "EveryThing-UI".into(), 132.),
+            ]
+        );
+        assert_eq!(filter_pack(&all, "local/huffdee").len(), 2);
+        assert_eq!(filter_pack(&all, "custom")[0].folder, "mio");
+        assert_eq!(filter_pack(&all, "local").len(), 1);
+        assert!(more_packs(&all[..1]).is_empty());
     }
 
     #[test]

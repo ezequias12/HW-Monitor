@@ -1,6 +1,6 @@
 import { Theme, Label, Note, Button, Field, ScrollPane } from "common.slint";
 import { Block, Row, Stepper, Switch } from "settings.slint";
-import { SkinView, CompareRow, VarView, WidgetView } from "types.slint";
+import { SkinView, CompareRow, PackTab, VarView, WidgetView } from "types.slint";
 
 component SkinCard inherits Rectangle {
     in property <SkinView> skin;
@@ -268,6 +268,7 @@ component OpenWidget inherits VerticalLayout {
 export component WidgetSettings inherits ScrollPane {
     in property <[SkinView]> skins;
     in property <[CompareRow]> comparison;
+    in property <[PackTab]> more-packs;
     in property <string> preview-theme: "dark";
     in property <string> pack-filter: "all";
     in property <[WidgetView]> widgets;
@@ -347,7 +348,7 @@ export component WidgetSettings inherits ScrollPane {
                 y: 32px; width: parent.width; height: self.preferred-height; spacing: 12px;
                 padding-left: 14px; padding-right: 14px;
                 Rectangle {
-                    height: root.tabs-inline ? 28px : 62px;
+                    height: (root.tabs-inline ? 28px : 62px) + (root.more-packs.length > 0 ? 34px : 0px);
                     HorizontalLayout {
                         x: 0; y: 0; width: self.preferred-width; height: 28px; spacing: 6px;
                         for tab in [
@@ -358,6 +359,17 @@ export component WidgetSettings inherits ScrollPane {
                             { id: "compare", label: "Comparar", w: 88px },
                         ]: Button {
                             width: tab.w; height: 28px; title: tab.label;
+                            hint: "Ver pack " + tab.label;
+                            selected: root.pack-filter == tab.id;
+                            clicked => { root.pack-filter-changed(tab.id); }
+                        }
+                    }
+                    // The adapted packs go on a row of their own, below.
+                    if root.more-packs.length > 0: HorizontalLayout {
+                        x: 0; y: root.tabs-inline ? 34px : 68px;
+                        width: self.preferred-width; height: 28px; spacing: 6px;
+                        for tab in root.more-packs: Button {
+                            width: tab.width; height: 28px; title: tab.label;
                             hint: "Ver pack " + tab.label;
                             selected: root.pack-filter == tab.id;
                             clicked => { root.pack-filter-changed(tab.id); }

@@ -386,6 +386,7 @@ impl App {
             }
             skins.set_vec(gallery::filter_pack(all_skins, pack_filter));
             comparison.set_vec(gallery::comparison(all_skins));
+            ui.set_more_packs(ModelRc::new(VecModel::from(gallery::more_packs(all_skins))));
             ui.set_preview_theme(preview_theme.as_str().into());
             ui.set_pack_filter(pack_filter.as_str().into());
         }
