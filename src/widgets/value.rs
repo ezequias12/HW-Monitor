@@ -52,6 +52,12 @@ pub enum Time {
     MonthShort,
     MonthNumber,
     Year,
+    /// Monday is 1 and Sunday 7, like `%u`.
+    WeekdayNumber,
+    /// Day of the year, from 1, like `%j`.
+    YearDay,
+    /// 365 or 366.
+    YearDays,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +101,9 @@ impl Key {
             "time.month_short" => Self::Time(Time::MonthShort),
             "time.month_number" => Self::Time(Time::MonthNumber),
             "time.year" => Self::Time(Time::Year),
+            "time.weekday_number" => Self::Time(Time::WeekdayNumber),
+            "time.yday" => Self::Time(Time::YearDay),
+            "time.year_days" => Self::Time(Time::YearDays),
             "battery.percent" => Self::Battery(Battery::Percent),
             "battery.present" => Self::Battery(Battery::Present),
             "battery.charging" => Self::Battery(Battery::Charging),
@@ -147,6 +156,9 @@ impl Key {
                 Time::Day => Some(c.day.into()),
                 Time::MonthNumber => Some(c.month.into()),
                 Time::Year => Some(c.year.into()),
+                Time::WeekdayNumber => Some(c.weekday_number().into()),
+                Time::YearDay => Some(c.year_day().into()),
+                Time::YearDays => Some(c.year_days().into()),
                 Time::AmPm
                 | Time::Weekday
                 | Time::WeekdayShort
@@ -218,6 +230,9 @@ impl Time {
             Self::MonthShort => short(month),
             Self::MonthNumber => c.month.to_string(),
             Self::Year => c.year.to_string(),
+            Self::WeekdayNumber => c.weekday_number().to_string(),
+            Self::YearDay => c.year_day().to_string(),
+            Self::YearDays => c.year_days().to_string(),
         }
     }
 }
@@ -238,6 +253,25 @@ pub struct Clock {
 }
 
 impl Clock {
+    fn weekday_number(&self) -> u16 {
+        if self.weekday == 0 { 7 } else { self.weekday }
+    }
+
+    fn leap(&self) -> bool {
+        self.year.is_multiple_of(4)
+            && (!self.year.is_multiple_of(100) || self.year.is_multiple_of(400))
+    }
+
+    fn year_days(&self) -> u16 {
+        if self.leap() { 366 } else { 365 }
+    }
+
+    fn year_day(&self) -> u16 {
+        const BEFORE: [u16; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+        let month = usize::from(self.month.clamp(1, 12)) - 1;
+        BEFORE[month] + self.day + u16::from(self.leap() && month >= 2)
+    }
+
     pub fn now() -> Self {
         let mut t = SYSTEMTIME::default();
         // SAFETY: writes one SYSTEMTIME.
@@ -680,6 +714,34 @@ mod tests {
             (pad("7"), pad("12"), pad("N/D"), pad("")),
             ("07".into(), "12".into(), "N/D".into(), String::new())
         );
+    }
+
+    #[test]
+    fn weekday_and_year_day_come_as_numbers_too() {
+        assert_eq!(
+            render_at(CLOCK, "{time.weekday_number} {time.yday}/{time.year_days}"),
+            "2 349/365"
+        );
+        let sunday = Clock {
+            weekday: 0,
+            ..CLOCK
+        };
+        assert_eq!(number("time.weekday_number", sunday), Some(7.));
+        let leap = Clock {
+            year: 2028,
+            month: 3,
+            day: 1,
+            ..CLOCK
+        };
+        assert_eq!(number("time.yday", leap), Some(61.));
+        assert_eq!(number("time.year_days", leap), Some(366.));
+        let century = Clock {
+            year: 2100,
+            month: 3,
+            day: 1,
+            ..CLOCK
+        };
+        assert_eq!(render_at(century, "{time.yday}/{time.year_days}"), "60/365");
     }
 
     #[test]

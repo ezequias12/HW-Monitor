@@ -4,12 +4,16 @@ Usage: python -I scripts/rainmeter/fontname.py <font file>...
 
 DirectWrite looks a skin font up by its WWS family: name 21 if the file has it, else the
 legacy family (name 1). The typographic family (16) does not work: "Ndot 57 Aligned" is
-found and "Ndot" is not (checked in lote L0).
+found and "Ndot" is not (lote L0). A style that is not a weight or slant stays in the
+family: "Dot Font" with style "Eng" is found as "Dot Font Eng" (lote L1a).
 """
 
 import struct
 import sys
 from pathlib import Path
+
+
+STANDARD_STYLES = {"", "Regular", "Bold", "Italic", "Bold Italic", "Normal", "Oblique"}
 
 
 def names(data: bytes) -> dict[int, str]:
@@ -42,6 +46,9 @@ def main(argv: list[str]) -> None:
     for arg in argv:
         found = names(Path(arg).read_bytes())
         family = found.get(21) or found.get(1, "?")
+        style = found.get(2, "")
+        if not found.get(21) and style not in STANDARD_STYLES:
+            family = f"{family} {style}"
         print(f"{Path(arg).name}: font = \"{family}\"  (estilo: {found.get(2)})")
 
 

@@ -125,7 +125,7 @@ Lo pidió el usuario: delegar lo que se pueda en **Muse Ember 1.1 Free** y **Dee
 | DeepSeek V4.1 Flash 1214 Free `max` | `--agent opencode --model "opencode/deepseek-v4.1-flash-free#max"` |
 | Gemini Helium medium | `--agent antigravity --model gemini-helium-medium` |
 
-Siempre con `--environment local --worktree current` y un solo worker a la vez.
+Siempre con `--environment local --worktree current`. El usuario autorizó para esta fase hasta **dos workers a la vez** (19/12/2026): uno con cada modelo gratuito, en lotes que no comparten carpetas, y cada uno con su copia numerada del ejecutable en `target/adapt/` para que recompilar el release no lo rompa.
 
 **Hipótesis de partida**, que la bitácora confirma o tira:
 
@@ -140,16 +140,23 @@ Después de L1, cada tipo de tarea va al modelo que mejor rindió en él. Dos fa
 
 Primero lo fácil y que más rinde, para que la guía madure antes de lo difícil. Cada lote deja skins que ya se pueden usar.
 
+**Dos carriles (desde L1b).** Con dos workers a la vez, la tabla de abajo es una cola, no una secuencia:
+
+- **Carril A** (Muse Ember) y **carril B** (DeepSeek). Cuando uno termina, toma el siguiente lote de la cola que ya tenga lo que necesita. Si un modelo se queda sin cuota, su carril pasa a Gemini Helium medium.
+- **Dependencias:** cada lote de un pack nuevo espera su lote 0 (N0, S0, H0, B0), que hace el orquestador; C1 espera a M2 y C2 a M3. Dos lotes en marcha nunca comparten carpetas.
+- **El orquestador trabaja adelantado.** Mientras corren los dos workers, valida lo que vuelve y prepara lo que sigue: fichas, el lote 0 del próximo pack y el motor. Por eso **M2 y M3 se adelantan**: se hacen apenas el orquestador tenga un hueco, no al final, y los lotes C se suman a la cola cuando estén listos.
+- **Ejecutable por lote:** `target/adapt/hw-monitor-N.exe`, una copia nueva cada vez que el motor cambia. Un lote en marcha sigue con la suya.
+
 | Lote | Pack | Skins | Quién |
 |---|---|---|---|
 | L0 | EveryThing-UI | Pack, tokens y fuentes; `Clock Digital` y `Utilities/CPU` como guías | O |
-| L1a | EveryThing-UI | `Clock 1` (Clock y Dualtone), `Clock 2`, `Clock 3` (Clock y v2) | Muse Ember |
-| L1b | EveryThing-UI | `Clock 4`, `Clock Digital Horizontal` y `Square`, `Clock Analog Circle` y `Square`, `Date` | DeepSeek |
+| L1a | EveryThing-UI | `Clock 1` (Clock y Dualtone), `Clock 2`, `Clock Digital Horizontal`, `Clock Analog Circle` | Muse Ember |
+| L1b | EveryThing-UI | `Clock 3` (Clock y v2), `Clock 4`, `Clock Digital Square`, `Clock Analog Square`, `Date` | DeepSeek |
 | R1 | | Revisión de rumbo: comparar modelos, decidir el conversor | O |
-| L2 | EveryThing-UI | `CPU-Pill`, `Network` y `Network-Pill`, `Battery 1` y `2`, `System Status`, `Uptime` | Según R1 |
-| L3 | EveryThing-UI | `Visualizer`, `-Bar` y `-Pill`, `Player` y `Player-Pill`, `Weather` | Según R1 |
+| L2 | EveryThing-UI | `CPU-Pill`, `Network` y `Network-Pill`, `Battery 1` y `2`, `Uptime` (sin las barras por día). `System Status` pasa a C1: necesita el uso del disco | Según R1 |
+| L3 | EveryThing-UI | `Visualizer-Bar` y `-Pill`, `Player` y `Player-Pill`, `Weather`. El espectro radial (`Visualizer`) espera una brecha del motor | Muse Ember (en paralelo con L1b) |
 | L4 | EveryThing-UI | `Calendar` y `Calendar-Number`, `Greeting` y `-Square`, `Mantra` | Según R1 |
-| M1 | Motor | `time.yday` y `time.year_days` | Delegable |
+| M1 | Motor | `time.yday`, `time.year_days` y `time.weekday_number`. **Hecho en L1** por el orquestador: eran 30 líneas en un archivo ya leído | O |
 | L5 | EveryThing-UI | `Year Progress` y `-Circle`, `Countdown` y `-Circle` | Según R1 |
 | L6 | EveryThing-UI | Mascotas quietas (8) y fotos fijas (4) | Según R1 |
 | N0 | NotWidgets | Pack y tokens; `Clock/Digital/2x2` y `Monitor` como guías | O |
@@ -191,8 +198,16 @@ Primero lo fácil y que más rinde, para que la guía madure antes de lo difíci
 
 | Lote | Modelo | Skins | Min | Corrección | Fidelidad | Errores | Cambio que deja |
 |---|---|---|---|---|---|---|---|
+| L0 | Orquestador | 2 | 40 | — | 4 | Fuente con el nombre tipográfico; dos puntos y hora sin cero | `valign`, `pad`, `fontname.py` y tokens para skins sin tarjeta |
+| L1a | Muse Ember | 5 | 3 | 2 líneas de unas 200 | 4,5 | Ninguno propio. Escribió en Engram sin que se le pidiera y pisó una observación | Encargo: prohibido usar Engram. Trampa de la fuente "Dot Font Eng" y variable para el tono que se pierde |
 
 ## 10. Cambios al plan
+
+### L0 (19/12/2026)
+
+- **Motor:** `valign` en `text` y formato `pad`. Casi todas las skins de Nothing OS centran el texto en vertical (`StringAlign=CenterCenter`) y usan `%I` con cero adelante. Sin esto, cada worker tenía que adivinar el alto del renglón de cada fuente. Cumple la regla de tres diseños con creces.
+- **L1 reordenado:** el primer reparto le daba a DeepSeek los relojes analógicos y la fecha, más difíciles, y a Muse Ember solo relojes de texto. Así la comparación no servía. Ahora cada mitad tiene relojes sin tarjeta, uno digital con tarjeta y uno analógico.
+- **`FontSize` × 4/3, sin confirmar:** contra la captura 1:1 del original (tomada a 125 %), los dígitos de Ndot salen un 10 % más chicos y unos 9 px más abajo. Una muestra con una sola fuente no alcanza para cambiar la regla: se vuelve a medir con las fuentes de L1.
 
 ### Revisión crítica antes de empezar (v1 → v2)
 

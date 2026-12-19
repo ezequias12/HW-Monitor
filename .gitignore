@@ -7,3 +7,4 @@
 *.zip
 *.tmp
 /skins/local/
+__pycache__/

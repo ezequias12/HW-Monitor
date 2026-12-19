@@ -219,6 +219,7 @@ Entre llaves, dentro de `text`: `{dato}` o `{dato:formato}`. `{{` y `}}` escribe
 | `time.hour`, `time.hour12`, `time.minute`, `time.second`, `time.ampm` | `09`, `9`, `05`, `30`, `AM` |
 | `time.weekday`, `time.weekday_short` | `martes`, `mar` |
 | `time.day`, `time.month`, `time.month_short`, `time.month_number`, `time.year` | `5`, `diciembre`, `dic`, `12`, `2026` |
+| `time.weekday_number`, `time.yday`, `time.year_days` | `2` (lunes es 1 y domingo 7), `349` (día del año), `365` |
 | `battery.percent`, `battery.status`, `battery.remaining` | `82 %`, `En batería`, `4 h 15 min` (`Corriente alterna` en PC de escritorio) |
 | `battery.present`, `battery.charging`, `battery.plugged` | `1` o `0`: si hay batería instalada, cargando o enchufada |
 

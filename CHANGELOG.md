@@ -17,6 +17,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 - El catálogo visual `docs/catalogo-packs.html` y la vista **Comparar** de **Configuración → Widgets** muestran los tres packs lado a lado. La pantalla suma la pestaña **Cristal**, y Cristal aparece detrás de Fluent en la lista y en la bandeja.
 - `text` suma `valign` (`top`, `center`, `bottom`): el texto puede centrarse o apoyarse en su posición vertical, como el `StringAlign=CenterCenter` de Rainmeter.
 - Formato de dato `pad`: un número de una cifra lleva un cero adelante (`{time.hour12:pad}` da `09`).
+- Datos `time.weekday_number` (lunes es 1), `time.yday` (día del año) y `time.year_days`, para barras de progreso del año y calendarios.
 
 ## [1.1.0] - 2026-12-16
 

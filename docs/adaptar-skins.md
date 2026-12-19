@@ -152,7 +152,7 @@ Un `Roundline` que dibuja una aguja de reloj (`LineStart=0`, sin `Solid`) es un 
 | `Measure=NetIn`, `NetOut` | `net.down`, `net.up` en bytes por segundo |
 | `Measure=FreeDiskSpace` | Todavía no hay un dato numérico por unidad (`disk.free` es un texto con todas). Se muestra el texto o se deja afuera y se anota |
 | `Measure=Uptime` | `system.uptime` |
-| `Measure=Time`, `Format=%H:%M` | `{time.hour}:{time.minute}`. `%I` → `time.hour12:pad`, `%p` → `time.ampm`, `%S` → `time.second`, `%A`/`%a` → `time.weekday`/`_short`, `%B`/`%b` → `time.month`/`_short`, `%d` → `time.day:pad`, `%#d` → `time.day`, `%m` → `time.month_number`, `%Y` → `time.year`. `%j` y `TimeZone` no tienen equivalente todavía |
+| `Measure=Time`, `Format=%H:%M` | `{time.hour}:{time.minute}`. `%I` → `time.hour12:pad`, `%p` → `time.ampm`, `%S` → `time.second`, `%A`/`%a` → `time.weekday`/`_short`, `%B`/`%b` → `time.month`/`_short`, `%d` → `time.day:pad`, `%#d` → `time.day`, `%m` → `time.month_number`, `%Y` → `time.year`. `%u` → `time.weekday_number` (lunes 1), `%j` → `time.yday`; `time.year_days` da 365 o 366. `TimeZone` no tiene equivalente |
 | `Plugin=PowerPlugin` | `PowerState=Percent` → `battery.percent`, `ACLine` → `battery.plugged`, `Status` → `battery.status`, `Lifetime` → `battery.remaining` |
 | `Plugin=NowPlaying`, `WebNowPlaying`, `MediaPlayer`, `WindowsNowPlaying` | `music.title`, `music.artist`, `music.album`, `music.progress`, `music.position`, `music.length`; la tapa es el elemento `cover` |
 | `Plugin=AudioLevel` con bandas (`Type=Band`) | El elemento `spectrum`. Con `Type=RMS` o `Peak` → `audio.level` |
@@ -210,6 +210,9 @@ Se agregan después de cada lote. Cada una dice qué pasó y cómo evitarlo.
 | L0 | El nombre de familia "tipográfico" de una fuente (`Ndot`) no la encuentra: sale la fuente de Windows | `python -I scripts/rainmeter/fontname.py <fuente>` da el nombre que funciona (`Ndot 57 Aligned`). Mirar la captura: si las letras no tienen la forma esperada, la fuente no cargó |
 | L0 | `%I` y `%d` llevan cero adelante y `time.hour12`, `time.day` no | Formato `pad`: `{time.hour12:pad}` |
 | L0 | `StringAlign=CenterCenter` obligaba a adivinar el alto del renglón | `valign = "center"` en `text`, agregado al motor en L0 |
+| L1a | Una fuente con estilo raro ("Dot Font", estilo "Eng") solo carga con el estilo en el nombre: "Dot Font Eng" | `fontname.py` ya lo resuelve. Lo encontró el worker |
+| L1a | En una skin sin tarjeta de dos tonos, el tono oscuro desaparece sobre un fondo oscuro, igual que en el original | El color que puede perderse va como variable con `label`, para que el usuario lo cambie |
+| L1a | Las skins sin tarjeta tienen una franja vacía arriba (Rainmeter mide la ventana desde 0) | Se puede correr todo hacia arriba para dejar 8 px de margen, anotándolo como supuesto |
 
 ## Antecedente: el pack Fluent (17/12/2026)
 

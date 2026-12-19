@@ -161,6 +161,7 @@ Cada encargo que vuelve se mide por cuánto hubo que corregir. Esta tabla manda 
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Skins TOML con trazados de íconos y marcas de reloj ya calculados, estados con y sin datos y condiciones `show` (G3.2: Red, Anillos, Reloj analógico y Clima de Cristal) | Medio | Ninguna en lo suyo: los 15 trazados y las condiciones salieron exactos. Corregí seis altos que estaban mal en mi encargo, y eso no cuenta contra el modelo. Unos 3 min | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Cambios mecánicos en 10 skins TOML a partir de una tabla de reemplazos (H2.2: lente, sombra en 117 textos, rótulos y 19 variables de color del vidrio líquido) | Medio | Ninguna. El diff tenía solo líneas permitidas (comprobado con un script), `CHECK OK` y sin tocar el diseño | Delegable |
 | 18/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Documentación en español de un cambio de diseño, con valores y secciones pedidas (H3.1: README del pack, principios, catálogo y CHANGELOG) | Medio | Mínima: una frase que le hablaba al lector en vez de contar la decisión | Delegable |
+| 19/12/2026 | OpenCode Muse Ember 1.1 Free `#max` | Traducir skins `.ini` de Rainmeter a `skin.toml` con guía, ficha por skin y skins guía (L1a: cinco relojes de EveryThing-UI) | Medio | Mínima: un color pasado a variable. Midió el avance real de las fuentes en las capturas y encontró una trampa de nombres de fuente. Unos 3 min | Delegable |
 
 ### Aprendizaje del orquestador
 
@@ -169,6 +170,7 @@ Lo que el orquestador hizo mal o lento, y la regla que queda. Se revisa al empez
 | Fecha | Qué pasó | Regla que queda |
 |---|---|---|
 | 19/12/2026 | Al escribir `docs/adaptar-skins.md` pisé la guía que ya existía (la del pack Fluent) sin leerla. La recuperé de git y quedó como historial al final | Antes de crear un documento, `git ls-files <ruta>`: si existe, leerlo y editarlo. Nunca `Write` sobre un archivo no leído |
+| 19/12/2026 | El encargo de L1a no prohibía usar Engram y el worker de OpenCode guardó su informe con `topic_key` de otro tema: pisó la observación de los packs (#2769). La restauré desde su historial | Todo encargo dice "No uses Engram". Al volver un worker, si menciona un ID de Engram, revisar esa observación con `include_history` |
 | 19/12/2026 | El catálogo local de OpenCode decía que `deepseek-v4.1-flash-free` era la versión 1017; el usuario dijo 1214. El catálogo en vivo (models.dev) confirmó 1214 | Para saber qué versión hay detrás de un modelo, mirar el catálogo en vivo, no la copia local, y preguntarle al usuario solo si no coinciden |
 
 ## Plan de implementación
@@ -298,10 +300,11 @@ Rama `widgets/f6-adaptar`, sale de `widgets/cristal-liquido` para que la app com
 - Las skins adaptadas quedan en `skins/local/<pack>/`, fuera de git del proyecto, con su propio repo local para ver el diff de cada worker. Los originales, en `skins/local/_rainmeter/`.
 - En git del proyecto: el roadmap, la guía, `scripts/rainmeter/` y lo que se agregue al motor.
 - Mientras corre un worker, el orquestador no toca las skins de ese lote.
+- **Excepción de esta fase (pedido del usuario, 19/12/2026):** hasta 2 workers a la vez, uno por modelo gratuito. Cada lote usa una copia numerada del ejecutable (`target/adapt/hw-monitor-N.exe`) para poder recompilar el release sin romper a un worker que lo está usando. La regla general de un worker por vez no cambia.
 
 - [x] I0.1 **O** Inventario (`scripts/rainmeter/inventory.py`), guía de equivalencias, roadmap con revisión crítica y este plan
 - [ ] I0.2 **O** L0: pack EveryThing-UI y dos skins guía. Comprobar la regla de `FontSize` × 4/3
-- [ ] I1 L1a (Muse Ember) y L1b (DeepSeek), y revisión de rumbo R1
+- [ ] I1 L1a (Muse Ember, hecho) y L1b (DeepSeek), y revisión de rumbo R1. Desde L1b, dos carriles en paralelo (A: Muse Ember, B: DeepSeek) que toman lotes de la cola del roadmap; el orquestador adelanta lotes 0 de cada pack y el motor (M2, M3)
 - [ ] I2 EveryThing-UI: L2 a L6, con M1
 - [ ] I3 NotWidgets: N0 a N3
 - [ ] I4 Slate: S0 a S4
