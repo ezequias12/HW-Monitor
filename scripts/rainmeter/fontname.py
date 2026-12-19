@@ -5,7 +5,10 @@ Usage: python -I scripts/rainmeter/fontname.py <font file>...
 DirectWrite looks a skin font up by its WWS family: name 21 if the file has it, else the
 legacy family (name 1). The typographic family (16) does not work: "Ndot 57 Aligned" is
 found and "Ndot" is not (lote L0). A style that is not a weight or slant stays in the
-family: "Dot Font" with style "Eng" is found as "Dot Font Eng" (lote L1a).
+family: "Dot Font" with style "Eng" is found as "Dot Font Eng" (lote L1a). But a
+typographic style that is only a number reads as a weight, Univers style: ndot55.ttf
+(family 1 "Ndot 55", 16 "Ndot", 17 "55") is found as "Ndot" and not as "Ndot 55" (lote N2).
+These are rules seen so far, not DirectWrite's: always check the name with a capture.
 """
 
 import struct
@@ -47,9 +50,13 @@ def main(argv: list[str]) -> None:
         found = names(Path(arg).read_bytes())
         family = found.get(21) or found.get(1, "?")
         style = found.get(2, "")
-        if not found.get(21) and style not in STANDARD_STYLES:
+        if not found.get(21) and found.get(16) and found.get(17, "").isdigit():
+            family = found[16]
+        elif not found.get(21) and style not in STANDARD_STYLES:
             family = f"{family} {style}"
-        print(f"{Path(arg).name}: font = \"{family}\"  (estilo: {found.get(2)})")
+        others = {found.get(n) for n in (1, 4, 16)} - {family, None}
+        hint = f"; si no carga, probá {', '.join(sorted(others))}" if others else ""
+        print(f"{Path(arg).name}: font = \"{family}\"  (estilo: {found.get(2)}{hint})")
 
 
 if __name__ == "__main__":
