@@ -1,4 +1,4 @@
-# Checks every change on x64 and ARM64. A tag vX.Y.Z also publishes the installer.
+# Checks every change on x64 and ARM64. A tag vX.Y.Z also publishes the installer and the portable app.
 name: build
 on:
   push:
@@ -75,8 +75,14 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=${{ steps.version.outputs.version }}" "/DBuilt=$PWD\target\installer" packaging\installer.iss
           if ($LASTEXITCODE) { throw "ISCC failed." }
+          packaging\portable.ps1 -Built target\installer
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: installer, path: target/installer/HW-Monitor-Setup.exe, if-no-files-found: error }
+        with:
+          name: installer
+          path: |
+            target/installer/HW-Monitor-Setup.exe
+            target/installer/HW-Monitor-Portable-*.zip
+          if-no-files-found: error
 
   try:
     needs: installer
@@ -94,6 +100,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: installer, path: setup }
+      - shell: powershell
+        run: packaging\test-portable.ps1 -Zip setup\HW-Monitor-Portable-${{ matrix.arch }}.zip -Version ${{ needs.installer.outputs.version }} -Arch ${{ matrix.arch }}
       - shell: powershell
         run: packaging\test-installer.ps1 -Setup setup\HW-Monitor-Setup.exe -Version ${{ needs.installer.outputs.version }} -Arch ${{ matrix.arch }}
       - if: always()
@@ -123,6 +131,6 @@ jobs:
           awk -v start="## [$VERSION]" 'index($0, start) == 1 { on = 1; next } /^## \[|^\[/ { on = 0 } on' CHANGELOG.md \
             | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/#g" > notes.md
           grep -q '[^[:space:]]' notes.md
-          cd setup && sha256sum HW-Monitor-Setup.exe > SHA256SUMS.txt && cd ..
+          cd setup && sha256sum HW-Monitor-Setup.exe HW-Monitor-Portable-*.zip > SHA256SUMS.txt && cd ..
           gh release create "v$VERSION" --verify-tag --title "HW Monitor $VERSION" --notes-file notes.md \
-            setup/HW-Monitor-Setup.exe setup/SHA256SUMS.txt
+            setup/HW-Monitor-Setup.exe setup/HW-Monitor-Portable-*.zip setup/SHA256SUMS.txt

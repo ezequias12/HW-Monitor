@@ -53,14 +53,14 @@ Cada diseño es una *skin*: una carpeta en `skins/<pack>/` (o `skins/local/` par
 
 ## Usar
 
-Hay dos formas, y las dos dejan **HW Monitor** en el menú Inicio:
+Hay tres formas. El instalador y el repositorio dejan **HW Monitor** en el menú Inicio; la portátil no toca nada fuera de su carpeta, salvo que actives "Iniciar con Windows" o instales el lector de temperatura:
 
-| | Instalador | Clonar el repositorio |
-|---|---|---|
-| Para quién | Quien solo la quiere usar | Quien quiere ver o cambiar el código |
-| Qué hacer | Abrir [`HW-Monitor-Setup.exe`](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Setup.exe) | `git clone` y ejecutar `instalar.bat`, que compila si hace falta (ver [Compilar](#compilar)) |
-| Dónde queda | `%LOCALAPPDATA%\Programs\HW Monitor` | La carpeta clonada |
-| Cómo se quita | Configuración de Windows > Aplicaciones | Ver [Permisos](#permisos) y borrar la carpeta |
+| | Instalador | Portátil | Clonar el repositorio |
+|---|---|---|---|
+| Para quién | Quien solo la quiere usar | Quien no quiere instalar nada | Quien quiere ver o cambiar el código |
+| Qué hacer | Abrir [`HW-Monitor-Setup.exe`](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Setup.exe) | Descomprimir el `.zip` para [x64](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Portable-x64.zip) o [ARM64](https://github.com/ezequias12/HW-Monitor/releases/latest/download/HW-Monitor-Portable-arm64.zip) y abrir `hw-monitor.exe` | `git clone` y ejecutar `instalar.bat`, que compila si hace falta (ver [Compilar](#compilar)) |
+| Dónde queda | `%LOCALAPPDATA%\Programs\HW Monitor` | Donde la descomprimas. Tiene que ser una carpeta donde puedas escribir, no Archivos de programa | La carpeta clonada |
+| Cómo se quita | Configuración de Windows > Aplicaciones | Desactivar "Iniciar con Windows", salir y borrar la carpeta. Si instalaste el lector de temperatura, ver [Permisos](#permisos) | Ver [Permisos](#permisos) y borrar la carpeta |
 
 El instalador es uno solo: elige la versión x64 o ARM64 según el equipo y no pide administrador. Como no tiene una firma paga, Windows puede avisar que el editor es desconocido: **Más información > Ejecutar de todas formas**. Su SHA-256 está en `SHA256SUMS.txt`, junto a cada versión.
 
@@ -71,6 +71,7 @@ El instalador es uno solo: elige la versión x64 o ARM64 según el equipo y no p
 ### Actualizar
 
 - **Con el instalador:** en **Configuración > Acerca de**, "Buscar" consulta github.com y "Actualizar" baja la versión nueva, comprueba su SHA-256 y la instala. Se puede activar un aviso diario, que viene apagado. Tu configuración y las skins que agregaste se conservan; las incluidas se reemplazan, así que para cambiar una conviene copiarla con otro nombre.
+- **Con la portátil:** "Buscar" avisa si hay una nueva y "Ver" abre la página de descarga. Salí de la app y descomprimí el `.zip` nuevo encima: `config.json` no viene adentro, así que tu configuración se conserva.
 - **Con el repositorio:** `actualizar.bat` baja los cambios, compila y reemplaza la app.
 
 ### Ventana y bandeja
