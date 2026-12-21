@@ -4,6 +4,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 
 ## [Sin publicar]
 
+## [1.3.0] - 2026-12-21
+
 - Soporte para GPU integrada Qualcomm Adreno (uso y memoria compartida vía Windows/D3DKMT y PDH, sin consultar RAPL). En ARM64, el mensaje de GPU integrada ausente ya no menciona la BIOS.
 - Fallback de temperatura de CPU en ARM64 usando el máximo de las zonas térmicas ACPI activas (`\Thermal Zone Information(*)\High Precision Temperature`), sin privilegios de administrador.
 - La sección **GPU dedicada** se oculta automáticamente en el panel y en el popup cuando no se detecta una GPU NVIDIA ni su driver.
@@ -68,6 +70,7 @@ Primera versión publicada, línea base del proyecto.
 
 - `instalar.bat` agrega HW Monitor al menú Inicio.
 
+[1.3.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.0.0
