@@ -10,10 +10,12 @@ mod pdh;
 mod processes;
 mod storage;
 mod system;
+mod thermal;
 
 use crate::metrics::{Metric, Reading, Section, Table};
 
 pub use intel_gpu::ABSENT as INTEL_ABSENT;
+pub use nvidia::ABSENT as NVIDIA_ABSENT;
 
 /// One pass over the enabled metrics.
 pub struct Sample {
@@ -65,7 +67,7 @@ pub struct Sensors(Vec<Box<dyn Provider>>);
 
 impl Sensors {
     pub fn new() -> Self {
-        // The helper runs last: it completes the Intel GPU readings.
+        // The helper runs last: it completes the integrated GPU readings.
         Self(vec![
             Box::new(cpu::Cpu::new()),
             Box::new(nvidia::Nvidia::new()),

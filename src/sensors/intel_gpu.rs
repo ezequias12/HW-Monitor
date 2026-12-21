@@ -1,5 +1,6 @@
-//! Intel integrated GPU: load and shared memory from the Windows graphics
-//! kernel. Temperature and clock come from the elevated helper.
+//! Integrated GPU (Intel and Qualcomm Adreno): load and shared memory from
+//! the Windows graphics kernel. Intel temperature and clock come from the
+//! elevated helper.
 use super::{Provider, Sample, pdh};
 use crate::metrics::{
     Metric::{IgpuClock, IgpuLoad, IgpuMemory, IgpuPower, IgpuTemp},
@@ -16,16 +17,26 @@ use windows_sys::{
 };
 
 const INTEL: u32 = 0x8086;
-/// Integrated GPUs reserve a token amount of dedicated memory. Arc cards are
-/// also Intel but have gigabytes of it.
+/// "QCOM" in little-endian ASCII, as DXGI reports for Qualcomm Adreno GPUs.
+const QUALCOMM: u32 = 0x4D4F_4351;
+/// Integrated GPUs reserve a token amount of dedicated memory. Discrete cards
+/// such as Intel Arc have gigabytes of it.
 const DEDICATED_LIMIT: usize = 1 << 30;
 const RETRY: Duration = Duration::from_secs(30);
+#[cfg(target_arch = "aarch64")]
+pub const ABSENT: &str = "GPU integrada no detectada";
+#[cfg(not(target_arch = "aarch64"))]
 pub const ABSENT: &str = "GPU integrada no detectada. Revisá que esté activada en la BIOS";
 
 struct Adapter {
     name: String,
+    vendor: u32,
     luid: LUID,
     shared: f64,
+}
+
+fn is_supported_igpu(vendor: u32, dedicated: usize) -> bool {
+    (vendor == INTEL || vendor == QUALCOMM) && dedicated < DEDICATED_LIMIT
 }
 
 fn find() -> Option<Adapter> {
@@ -35,12 +46,15 @@ fn find() -> Option<Adapter> {
         (0..)
             .map_while(|i| factory.EnumAdapters1(i).ok())
             .filter_map(|a| a.GetDesc1().ok())
-            .find(|d| d.VendorId == INTEL && d.DedicatedVideoMemory < DEDICATED_LIMIT)
+            .find(|d| is_supported_igpu(d.VendorId, d.DedicatedVideoMemory))
             .map(|d| Adapter {
                 name: {
                     let end = d.Description.iter().position(|c| *c == 0).unwrap_or(128);
-                    String::from_utf16_lossy(&d.Description[..end]).replace("(R)", "")
+                    String::from_utf16_lossy(&d.Description[..end])
+                        .replace("(R)", "")
+                        .replace("(TM)", "")
                 },
+                vendor: d.VendorId,
                 luid: LUID {
                     LowPart: d.AdapterLuid.LowPart,
                     HighPart: d.AdapterLuid.HighPart,
@@ -80,8 +94,10 @@ impl Active {
             memory: query_pdh.add(&format!(
                 r"\GPU Adapter Memory(luid_0x{HighPart:08X}_0x{LowPart:08X}_phys_0)\Shared Usage"
             )),
-            // PP1 is the graphics power plane of the package.
-            power: query_pdh.add(r"\Energy Meter(RAPL_Package0_PP1)\Power"),
+            // PP1 is the graphics power plane on Intel packages; Qualcomm does not expose RAPL.
+            power: (adapter.vendor == INTEL)
+                .then(|| query_pdh.add(r"\Energy Meter(RAPL_Package0_PP1)\Power"))
+                .flatten(),
             query: query_pdh,
             nodes: busy(adapter.luid)?,
             at: Instant::now(),
@@ -189,5 +205,16 @@ mod tests {
         assert_eq!(offset_of!(D3DKMT_QUERYSTATISTICS, AdapterLuid), 4);
         assert_eq!(offset_of!(D3DKMT_QUERYSTATISTICS, QueryResult), 24);
         assert_eq!(offset_of!(D3DKMT_QUERYSTATISTICS, Anonymous), 800);
+    }
+
+    #[test]
+    fn accepts_intel_and_qualcomm_integrated_gpus_only() {
+        assert!(is_supported_igpu(INTEL, 128 << 20));
+        assert!(is_supported_igpu(QUALCOMM, 128 << 20));
+        assert!(!is_supported_igpu(INTEL, 4 << 30));
+        assert!(!is_supported_igpu(QUALCOMM, DEDICATED_LIMIT));
+        assert!(!is_supported_igpu(0x10DE, 0));
+        assert!(!is_supported_igpu(0x1002, 128 << 20));
+        assert!(!is_supported_igpu(0x1414, 0));
     }
 }

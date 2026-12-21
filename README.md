@@ -66,7 +66,7 @@ El instalador es uno solo: elige la versión x64 o ARM64 según el equipo y no p
 
 **Temperatura del CPU:** necesita un driver firmado y permiso de administrador una sola vez. Se marca en el instalador o se ejecuta `instalar-sensores.bat`. También habilita la temperatura y frecuencia de la GPU Intel. Sin esto la app funciona igual y muestra `N/D` en esas tres métricas.
 
-**En ARM64** no hay temperatura del CPU ni datos de la GPU integrada, porque se leen de componentes Intel. El resto funciona igual.
+**En ARM64**, la temperatura del CPU es la de la zona térmica más caliente que informa Windows, así que es aproximada. En equipos con GPU Qualcomm Adreno se ven su uso y su memoria, pero no su temperatura, su frecuencia ni su consumo. El resto funciona igual.
 
 ### Actualizar
 

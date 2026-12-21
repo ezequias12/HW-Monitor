@@ -4,6 +4,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 
 ## [Sin publicar]
 
+- Soporte para GPU integrada Qualcomm Adreno (uso y memoria compartida vía Windows/D3DKMT y PDH, sin consultar RAPL). En ARM64, el mensaje de GPU integrada ausente ya no menciona la BIOS.
+- Fallback de temperatura de CPU en ARM64 usando el máximo de las zonas térmicas ACPI activas (`\Thermal Zone Information(*)\High Precision Temperature`), sin privilegios de administrador.
+- La sección **GPU dedicada** se oculta automáticamente en el panel y en el popup cuando no se detecta una GPU NVIDIA ni su driver.
+
 ## [1.2.0] - 2026-12-19
 
 - Reorganizada la librería de widgets en packs: los nueve widgets originales pasan a `skins/vercel/` sin cambios visuales y con compatibilidad automática para configuraciones previas.

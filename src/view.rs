@@ -2,6 +2,7 @@
 use crate::{
     Line, MetricView, SectionView,
     metrics::{Kind, Metric, Reading, Section, Table},
+    sensors::NVIDIA_ABSENT,
     settings::{Level, Place, Settings},
     state::{History, State, WINDOW},
 };
@@ -158,7 +159,17 @@ impl Sections {
                     .copied()
                     .filter(|m| m.section() == section && shown(&s.metrics[*m]))
                     .collect();
-                (!metrics.is_empty()).then(|| (section, metrics, state.name(section).to_owned()))
+                if metrics.is_empty() {
+                    return None;
+                }
+                if section == Section::Dgpu
+                    && metrics
+                        .iter()
+                        .all(|&m| state.readings[m] == Reading::missing(NVIDIA_ABSENT))
+                {
+                    return None;
+                }
+                Some((section, metrics, state.name(section).to_owned()))
             })
             .collect();
         let same = shape == self.shape;
@@ -300,12 +311,17 @@ mod tests {
         panel.update(&state, &s, |p| p.panel);
         assert_eq!(rows.row_data(0).unwrap().value, "95");
         assert_eq!(rows.row_data(0).unwrap().level, Level::Critical as i32);
-        s.metrics[Ram].panel = false;
+        for m in [DgpuLoad, DgpuMemory, DgpuTemp, DgpuClock] {
+            state.readings[m] = Reading::missing(NVIDIA_ABSENT);
+        }
         panel.update(&state, &s, |p| p.panel);
         assert_eq!(panel.model.row_count(), 3);
+        s.metrics[Ram].panel = false;
+        panel.update(&state, &s, |p| p.panel);
+        assert_eq!(panel.model.row_count(), 2);
         let mut popup = Sections::default();
         popup.update(&state, &s, |p| p.tray);
-        assert_eq!(popup.model.row_count(), 4);
+        assert_eq!(popup.model.row_count(), 3);
         assert_eq!(tray_level(&state.readings, &s), Level::Critical);
     }
 }

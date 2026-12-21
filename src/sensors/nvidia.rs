@@ -29,6 +29,7 @@ const METRICS: [Metric; 8] = [
     DgpuLimit,
 ];
 const RETRY: Duration = Duration::from_secs(30);
+pub const ABSENT: &str = "GPU NVIDIA o su driver no detectados";
 
 type Device = *mut c_void;
 type Status = u32;
@@ -221,7 +222,7 @@ impl Provider for Nvidia {
         }
         let Some(n) = &self.nvml else {
             for m in METRICS {
-                out.put(m, None, "GPU NVIDIA o su driver no detectados");
+                out.put(m, None, ABSENT);
             }
             return;
         };
