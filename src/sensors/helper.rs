@@ -35,6 +35,7 @@ const RETRY: Duration = Duration::from_secs(30);
 const NOT_INSTALLED: &str = "Falta ejecutar instalar-sensores.bat";
 const STARTING: &str = "Iniciando el lector de sensores";
 const NO_DRIVER: &str = "PawnIO no responde. Ejecutá instalar-sensores.bat";
+#[cfg(target_arch = "aarch64")]
 const NO_ARM: &str = "No disponible en procesadores ARM";
 const NO_FIELD: &str = "Lector viejo o CPU sin soporte. Ver README";
 #[cfg(target_arch = "aarch64")]
