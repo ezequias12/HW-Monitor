@@ -4,6 +4,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las vers
 
 ## [Sin publicar]
 
+## [1.4.0] - 2026-12-21
+
+- Versión portátil: un `.zip` para x64 y otro para ARM64, junto al instalador en cada release. Se descomprime y se abre `hw-monitor.exe`, sin instalar nada.
+
 ## [1.3.0] - 2026-12-21
 
 - Soporte para GPU integrada Qualcomm Adreno (uso y memoria compartida vía Windows/D3DKMT y PDH, sin consultar RAPL). En ARM64, el mensaje de GPU integrada ausente ya no menciona la BIOS.
@@ -70,6 +74,7 @@ Primera versión publicada, línea base del proyecto.
 
 - `instalar.bat` agrega HW Monitor al menú Inicio.
 
+[1.4.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.4.0
 [1.3.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ezequias12/HW-Monitor/releases/tag/v1.1.0
